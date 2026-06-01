@@ -42,8 +42,8 @@ static JSModuleDef* mik__deserialize_builtin(JSContext* ctx, const char* name,
     }
 
     if (JS_VALUE_GET_TAG(obj.get()) != JS_TAG_MODULE) {
-        platform->log(MIK_LOG_ERROR, "mikrojs", "Builtin '%s' bytecode is not a module (tag=%d)", name,
-                 JS_VALUE_GET_TAG(obj.get()));
+        JS_ThrowInternalError(ctx, "builtin '%s' bytecode is not a module (tag=%d)", name,
+                              JS_VALUE_GET_TAG(obj.get()));
         return NULL;
     }
 

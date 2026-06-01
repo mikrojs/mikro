@@ -172,8 +172,13 @@ static JSValue mik__gpio_new_handle(JSContext* ctx, JSClassID class_id, MIKGpioS
     return mik__result_ok(ctx, obj);
 }
 
-static MIKGpioState* mik__gpio_state_new(int gpio, MIKGpioKind kind) {
-    auto* s = new MIKGpioState{};
+/* Returns nullptr on OOM, after releasing the caller's claim on the pin. */
+static MIKGpioState* mik__gpio_state_new(JSContext* ctx, int gpio, MIKGpioKind kind) {
+    auto* s = mik_new<MIKGpioState>(ctx, "gpio state");
+    if (!s) {
+        MIK_ReleaseGpio(gpio, s_owner_names[kind]);
+        return nullptr;
+    }
     s->gpio = gpio;
     s->kind = kind;
     s->self = JS_UNDEFINED;
@@ -320,7 +325,8 @@ static JSValue js_digital_out(JSContext* ctx, JSValueConst this_val, int argc,
                                      esp_err_to_name(err));
     }
 
-    MIKGpioState* s = mik__gpio_state_new(gpio, MIK_GPIO_OUT);
+    MIKGpioState* s = mik__gpio_state_new(ctx, gpio, MIK_GPIO_OUT);
+    if (!s) return JS_EXCEPTION;
     return mik__gpio_new_handle(ctx, mik_digital_out_class_id, s);
 }
 
@@ -373,7 +379,8 @@ static JSValue js_digital_in(JSContext* ctx, JSValueConst this_val, int argc,
                                      esp_err_to_name(err));
     }
 
-    MIKGpioState* s = mik__gpio_state_new(gpio, MIK_GPIO_IN);
+    MIKGpioState* s = mik__gpio_state_new(ctx, gpio, MIK_GPIO_IN);
+    if (!s) return JS_EXCEPTION;
     return mik__gpio_new_handle(ctx, mik_digital_in_class_id, s);
 }
 
@@ -414,7 +421,8 @@ static JSValue js_analog_in(JSContext* ctx, JSValueConst this_val, int argc,
                                      esp_err_to_name(err));
     }
 
-    MIKGpioState* s = mik__gpio_state_new(gpio, MIK_GPIO_ADC);
+    MIKGpioState* s = mik__gpio_state_new(ctx, gpio, MIK_GPIO_ADC);
+    if (!s) return JS_EXCEPTION;
     s->channel = channel;
     s->atten = atten_values[atten];
     return mik__gpio_new_handle(ctx, mik_analog_in_class_id, s);

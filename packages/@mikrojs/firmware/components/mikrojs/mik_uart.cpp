@@ -224,7 +224,7 @@ static JSValue js_uart(JSContext* ctx, JSValue this_val, int argc, JSValue* argv
     if (!s) {
         uart_driver_delete(uart_port);
         MIK_ReleaseGpios(gpios, countof(gpios), "Uart");
-        return JS_ThrowOutOfMemory(ctx);
+        return mik__panic_oom(ctx, "uart state");
     }
     s->port = uart_port;
     s->tx_pin = tx;
@@ -448,7 +448,9 @@ static JSValue js_uart_read(JSContext* ctx, JSValue this_val, int argc, JSValue*
     }
 
     auto* it = static_cast<MIKUartIterState*>(calloc(1, sizeof(MIKUartIterState)));
-    if (!it) return JS_ThrowOutOfMemory(ctx);
+    if (!it) {
+        return mik__panic_oom(ctx, "uart iterator");
+    }
     /* After end() the iterable completes on its first next(). */
     it->ended = ended;
     it->uart = ended ? nullptr : s;
@@ -490,7 +492,10 @@ static JSModuleDef* mik__uart_init(JSContext* ctx) {
 
     /* Allocate per-runtime slot data */
     auto* slot_data = static_cast<MIKUartSlot*>(calloc(1, sizeof(MIKUartSlot)));
-    if (!slot_data) return nullptr;
+    if (!slot_data) {
+        mik__panic_oom(ctx, "uart slot data");
+        return nullptr;
+    }
     mik__uart_slot_data(mik_rt) = slot_data;
 
     JSRuntime* rt = JS_GetRuntime(ctx);

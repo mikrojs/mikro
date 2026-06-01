@@ -4,6 +4,7 @@
  * these; a build without networking implements them as refusals. */
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -40,8 +41,9 @@ struct MIKHttpNativeRequest {
 };
 
 /* Bring the transport up for a native consumer that never imports the JS module.
- * Must be called before mik__http_start_native. Idempotent. */
-void mik__http_ensure_native(struct JSContext* ctx);
+ * Must be called before mik__http_start_native. Idempotent. Returns false after
+ * mik__panic_oom. */
+bool mik__http_ensure_native(struct JSContext* ctx);
 
 /* Start a request whose messages go to `sink`. Returns the request id, or 0 when
  * it could not be started. */

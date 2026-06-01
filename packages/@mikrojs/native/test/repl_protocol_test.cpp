@@ -583,6 +583,37 @@ TEST_CASE("console.error sends MSG_ERROR in protocol mode" * doctest::test_suite
     proto_teardown();
 }
 
+TEST_CASE("Unhandled null rejection reports as likely-OOM with a min watermark" *
+          doctest::test_suite("repl_protocol")) {
+    /* QuickJS rejects with null when it can't allocate the Error, which
+     * Promise.reject(null) imitates. The report says likely OOM and shows the
+     * lowest free system heap since boot. */
+    proto_setup();
+
+    std::vector<uint8_t> input;
+    /* Dangling rejection (discarded value) → unhandled → mik__report_uncaught.
+     * The trailing `0` is the eval result so the rejection isn't awaited. */
+    append_frame(input, MIK_CMD_EVAL, "Promise.reject(null); 0");
+    append_frame(input, MIK_CMD_EXIT, nullptr);
+
+    auto frames = run_protocol(input);
+
+    auto* err = find_frame(frames, MIK_MSG_ERROR);
+    REQUIRE_MESSAGE(err != nullptr, "Unhandled rejection should emit MSG_ERROR");
+    /* "Uncaught" vs "Uncaught (in promise)" depends on whether the report
+     * fires during a REPL eval; assert the parts that hold either way. */
+    CHECK_MESSAGE(err->payload.find("Uncaught") != std::string::npos,
+                  "Should be an uncaught report");
+    CHECK_MESSAGE(err->payload.find("null") != std::string::npos,
+                  "Should render the null rejection value");
+    CHECK_MESSAGE(err->payload.find("likely OOM") != std::string::npos,
+                  "null rejections should be labeled likely-OOM");
+    CHECK_MESSAGE(err->payload.find("systemMinFree=") != std::string::npos,
+                  "Should attach the low-water mark, not just report-time free");
+
+    proto_teardown();
+}
+
 TEST_CASE("Multiple console.log calls produce multiple MSG_LOG frames" * doctest::test_suite("repl_protocol")) {
     proto_setup();
 

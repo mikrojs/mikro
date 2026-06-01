@@ -366,7 +366,9 @@ static JSValue js_i2s(JSContext* ctx, JSValue this_val, int argc, JSValue* argv)
     if (!JS_IsUndefined(invalid)) return invalid;
 
     auto* s = static_cast<MIKI2sState*>(calloc(1, sizeof(MIKI2sState)));
-    if (!s) return JS_ThrowOutOfMemory(ctx);
+    if (!s) {
+        return mik__panic_oom(ctx, "i2s state");
+    }
     s->rt = MIK_GetRuntime(ctx);
     s->port = port;
     s->pdm = pdm;
@@ -646,7 +648,10 @@ static JSModuleDef* mik__i2s_init(JSContext* ctx) {
     if (mik__i2s_slot < 0) mik__i2s_slot = MIK_ReserveModuleSlot();
 
     auto* slot_data = static_cast<MIKI2sSlot*>(calloc(1, sizeof(MIKI2sSlot)));
-    if (!slot_data) return nullptr;
+    if (!slot_data) {
+        mik__panic_oom(ctx, "i2s slot data");
+        return nullptr;
+    }
     mik__i2s_slot_data(mik_rt) = slot_data;
 
     JSRuntime* rt = JS_GetRuntime(ctx);

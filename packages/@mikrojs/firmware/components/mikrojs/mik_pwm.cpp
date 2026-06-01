@@ -319,7 +319,7 @@ static JSValue js_pwm(JSContext* ctx, JSValue this_val, int argc, JSValue* argv)
         MIK_ReleaseGpio(gpio, "Pwm");
         mik__pwm_free_channel(ch);
         mik__pwm_free_timer(timer);
-        return JS_ThrowOutOfMemory(ctx);
+        return mik__panic_oom(ctx, "pwm state");
     }
     s->gpio = gpio;
     s->channel = ch;
@@ -473,7 +473,9 @@ static JSValue js_pwm_fade(JSContext* ctx, JSValue this_val, int argc, JSValue* 
     if (!fades) {
         fades = static_cast<MIKPwmFadePending*>(
             calloc(MIK_PWM_MAX_PENDING_FADES, sizeof(MIKPwmFadePending)));
-        if (!fades) return JS_ThrowOutOfMemory(ctx);
+        if (!fades) {
+            return mik__panic_oom(ctx, "pwm fade queue");
+        }
         for (int j = 0; j < MIK_PWM_MAX_PENDING_FADES; j++) {
             MIK_ClearPromise(ctx, &fades[j].promise);
         }

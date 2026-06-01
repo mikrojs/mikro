@@ -158,7 +158,12 @@ static esp_err_t mik__hs_handler(httpd_req_t* req) {
         }
     }
 
-    auto* ex = new MIKHsExchange();
+    auto* ex = new (std::nothrow) MIKHsExchange();
+    if (!ex) {
+        free(body);
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "out of memory");
+        return ESP_OK;
+    }
     ex->cmd_ready = xSemaphoreCreateBinary();
     if (!ex->cmd_ready) {
         delete ex;
@@ -565,7 +570,9 @@ static JSValue mik__hs_respond_chunk(JSContext* ctx, JSValue this_val, int argc,
         if (!p) return JS_EXCEPTION;
         if (chunk_len > 0) {
             chunk = static_cast<uint8_t*>(malloc(chunk_len));
-            if (!chunk) return JS_ThrowOutOfMemory(ctx);
+            if (!chunk) {
+                return mik__panic_oom(ctx, "http-server response chunk");
+            }
             memcpy(chunk, p, chunk_len);
         }
     }
@@ -650,27 +657,32 @@ static JSValue mik__hs_get_header(JSContext* ctx, JSValue this_val, int argc, JS
 
 /* ── Module init ───────────────────────────────────────────────────── */
 
-static void mik__hs_ensure_initialized(JSContext* ctx) {
+/* Returns false after mik__panic_oom; the module load then fails. */
+static bool mik__hs_ensure_initialized(JSContext* ctx) {
     MIKRuntime* rt = MIK_GetRuntime(ctx);
     CHECK_NOT_NULL(rt);
-    if (mik__hs_st(rt)) return;
+    if (mik__hs_st(rt)) return true;
 
-    auto* state = new MIKHttpServerState();
+    auto* state = mik_new<MIKHttpServerState>(ctx, "http-server state");
+    if (!state) return false;
     state->server = nullptr;
     state->request_queue = xQueueCreate(8, sizeof(MIKHsMsg));
     state->ack_queue = xQueueCreate(8, sizeof(MIKHsAck));
-    CHECK_NOT_NULL(state->request_queue);
-    CHECK_NOT_NULL(state->ack_queue);
+    if (!state->request_queue || !state->ack_queue) {
+        mik__panic_oom(ctx, "http-server queues");
+        return false;
+    }
     state->max_body_size = MIK_HS_DEFAULT_MAX_BODY;
     state->stopping = false;
     state->next_id = 1;
     state->reqs = nullptr;
     state->next_promise_active = false;
     mik__hs_st(rt) = state;
+    return true;
 }
 
 static int mik__hs_module_init(JSContext* ctx, JSModuleDef* m) {
-    mik__hs_ensure_initialized(ctx);
+    if (!mik__hs_ensure_initialized(ctx)) return -1;
     JS_SetModuleExport(ctx, m, "start", JS_NewCFunction(ctx, mik__hs_start, "start", 2));
     JS_SetModuleExport(ctx, m, "stop", JS_NewCFunction(ctx, mik__hs_stop, "stop", 0));
     JS_SetModuleExport(ctx, m, "nextRequest",
@@ -726,7 +738,13 @@ void mik__http_server_consume(JSContext* ctx) {
 
     MIKHsMsg msg;
     while (xQueueReceive(state->request_queue, &msg, 0) == pdTRUE) {
-        auto* r = new MIKHsReq();
+        auto* r = mik_new<MIKHsReq>(ctx, "http-server request");
+        if (!r) {
+            free(msg.method);
+            free(msg.uri);
+            free(msg.body);
+            return;
+        }
         r->id = state->next_id++;
         r->exchange = msg.exchange;
         r->method = msg.method;

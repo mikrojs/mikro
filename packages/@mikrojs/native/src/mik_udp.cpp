@@ -610,7 +610,11 @@ static JSValue mik__udp_bind(JSContext* ctx, JSValue this_val, int argc, JSValue
     }
 
     /* Build state + JS object */
-    UdpSocketState* s = new UdpSocketState();
+    UdpSocketState* s = mik_new<UdpSocketState>(ctx, "udp socket");
+    if (!s) {
+        close(fd);
+        return JS_EXCEPTION;
+    }
     s->ctx = ctx;
     s->fd = fd;
     s->family = family;

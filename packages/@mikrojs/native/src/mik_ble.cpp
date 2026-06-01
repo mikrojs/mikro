@@ -382,7 +382,8 @@ static int mik__ble_build_gatt_table(JSContext* ctx, JSValue services_val,
         return 0;
     }
 
-    auto* table = new MIKBleGattTable();
+    auto* table = mik_new<MIKBleGattTable>(ctx, "ble gatt table");
+    if (!table) return MIK_ERR_BLE_GATT_REGISTRATION_FAILED;
     table->services.reserve(service_count);
     table->svc_defs.reserve(service_count + 1);
 
@@ -1461,14 +1462,18 @@ static JSModuleDef* mik__ble_init(JSContext* ctx) {
     CHECK_NOT_NULL(mik_rt);
     if (mik__ble_slot < 0) mik__ble_slot = MIK_ReserveModuleSlot();
 
-    auto* state = new MIKBleState();
+    auto* state = mik_new<MIKBleState>(ctx, "ble state");
+    if (!state) return nullptr;
     mik__ble_st(mik_rt) = state;
 
     /* Create the event queue lazily on first module import. Shared between
      * the NimBLE host task (producers) and the JS loop thread (consumer). */
     if (!s_ble_event_queue) {
         s_ble_event_queue = xQueueCreate(MIK_BLE_EVENT_QUEUE_DEPTH, sizeof(MIKBleEvent));
-        CHECK_NOT_NULL(s_ble_event_queue);
+        if (!s_ble_event_queue) {
+            mik__panic_oom(ctx, "ble event queue");
+            return nullptr;
+        }
     }
 
     JSModuleDef* m = JS_NewCModule(ctx, "native:mikro/ble", mik__ble_module_init);

@@ -460,7 +460,12 @@ static JSValue make_subscription(JSContext* ctx, JSValue subscriber_val) {
         JS_FreeValue(ctx, subscriber_val);
         return obj;
     }
-    auto* d = new SubscriptionData{subscriber_val};
+    auto* d = mik_new<SubscriptionData>(ctx, "subscription", subscriber_val);
+    if (!d) {
+        JS_FreeValue(ctx, subscriber_val);
+        JS_FreeValue(ctx, obj);
+        return JS_EXCEPTION;
+    }
     JS_SetOpaque(obj, d);
     return obj;
 }
@@ -562,15 +567,15 @@ static JSValue subscribe_with_callback(JSContext* ctx, JSValueConst subscribe_cb
         JS_FreeValue(ctx, complete_fn);
         return subscriber_val;
     }
-    auto* d = new SubscriberData{
-        ctx,
-        false,
-        false,
-        observer_dup,
-        next_fn,
-        complete_fn,
-        {},
-    };
+    auto* d = mik_new<SubscriberData>(ctx, "subscriber", ctx, false, false, observer_dup, next_fn,
+                                      complete_fn);
+    if (!d) {
+        JS_FreeValue(ctx, observer_dup);
+        JS_FreeValue(ctx, next_fn);
+        JS_FreeValue(ctx, complete_fn);
+        JS_FreeValue(ctx, subscriber_val);
+        return JS_EXCEPTION;
+    }
     JS_SetOpaque(subscriber_val, d);
 
     subscriber_val = start_subscriber(ctx, subscribe_cb, subscriber_val, d);
@@ -609,7 +614,13 @@ static JSValue observable_constructor(JSContext* ctx, JSValueConst new_target, i
     }
     JSValue obj = JS_NewObjectClass(ctx, observable_class_id);
     if (JS_IsException(obj)) return obj;
-    auto* d = new ObservableData{JS_DupValue(ctx, argv[0])};
+    JSValue cb = JS_DupValue(ctx, argv[0]);
+    auto* d = mik_new<ObservableData>(ctx, "observable", cb);
+    if (!d) {
+        JS_FreeValue(ctx, cb);
+        JS_FreeValue(ctx, obj);
+        return JS_EXCEPTION;
+    }
     JS_SetOpaque(obj, d);
     return obj;
 }
@@ -623,7 +634,12 @@ static JSValue make_observable_with_cb(JSContext* ctx, JSValue subscribe_cb_taki
         JS_FreeValue(ctx, subscribe_cb_taking_ownership);
         return obj;
     }
-    auto* d = new ObservableData{subscribe_cb_taking_ownership};
+    auto* d = mik_new<ObservableData>(ctx, "observable", subscribe_cb_taking_ownership);
+    if (!d) {
+        JS_FreeValue(ctx, subscribe_cb_taking_ownership);
+        JS_FreeValue(ctx, obj);
+        return JS_EXCEPTION;
+    }
     JS_SetOpaque(obj, d);
     return obj;
 }
@@ -835,7 +851,13 @@ static JSValue observable_from(JSContext* ctx, JSValueConst this_val, int argc,
         if (JS_IsFunction(ctx, then_method.get())) {
             JSValue ctx_obj = JS_NewObjectClass(ctx, from_promise_class_id);
             if (JS_IsException(ctx_obj)) return ctx_obj;
-            auto* c = new FromPromiseCtx{JS_DupValue(ctx, src)};
+            JSValue dup = JS_DupValue(ctx, src);
+            auto* c = mik_new<FromPromiseCtx>(ctx, "from(promise)", dup);
+            if (!c) {
+                JS_FreeValue(ctx, dup);
+                JS_FreeValue(ctx, ctx_obj);
+                return JS_EXCEPTION;
+            }
             JS_SetOpaque(ctx_obj, c);
             JSValue subscribe_cb =
                 JS_NewCFunctionData(ctx, from_promise_subscribe, 1, 0, 1, &ctx_obj);
@@ -850,7 +872,13 @@ static JSValue observable_from(JSContext* ctx, JSValueConst this_val, int argc,
         if (!JS_IsException(iter_test.get())) {
             JSValue ctx_obj = JS_NewObjectClass(ctx, from_iter_class_id);
             if (JS_IsException(ctx_obj)) return ctx_obj;
-            auto* c = new FromIterableCtx{JS_DupValue(ctx, src)};
+            JSValue dup = JS_DupValue(ctx, src);
+            auto* c = mik_new<FromIterableCtx>(ctx, "from(iterable)", dup);
+            if (!c) {
+                JS_FreeValue(ctx, dup);
+                JS_FreeValue(ctx, ctx_obj);
+                return JS_EXCEPTION;
+            }
             JS_SetOpaque(ctx_obj, c);
             JSValue subscribe_cb =
                 JS_NewCFunctionData(ctx, from_iterable_subscribe, 1, 0, 1, &ctx_obj);
@@ -1046,7 +1074,8 @@ static int multicast_new(JSContext* ctx, JSValue* observable, JSValue* next,
                          JSValue* complete) {
     MIKValue mc_obj(ctx, JS_NewObjectClass(ctx, multicast_class_id));
     if (JS_IsException(mc_obj.get())) return -1;
-    auto* m = new MulticastState{ctx, false, {}};
+    auto* m = mik_new<MulticastState>(ctx, "multicast state", ctx, false);
+    if (!m) return -1;
     JS_SetOpaque(mc_obj.get(), m);
     JSValueConst data = mc_obj.get();
 
@@ -1310,10 +1339,14 @@ static JSValue op_timer_fire(JSContext* ctx, JSValueConst this_val, int argc, JS
 static JSValue make_upstream(JSContext* ctx, JSValueConst state, int index) {
     JSValue sub_val = JS_NewObjectClass(ctx, subscriber_class_id);
     if (JS_IsException(sub_val)) return sub_val;
-    auto* d = new SubscriberData{
-        ctx, false, false, JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED, {}, JS_DupValue(ctx, state),
-        index,
-    };
+    auto* d = mik_new<SubscriberData>(ctx, "subscriber", ctx, false, false, JS_UNDEFINED,
+                                      JS_UNDEFINED, JS_UNDEFINED, std::vector<JSValue>{},
+                                      JS_DupValue(ctx, state), index);
+    if (!d) {
+        JS_FreeValue(ctx, state);
+        JS_FreeValue(ctx, sub_val);
+        return JS_EXCEPTION;
+    }
     JS_SetOpaque(sub_val, d);
     return sub_val;
 }
@@ -1567,7 +1600,11 @@ static JSValue op_subscribe(JSContext* ctx, JSValueConst this_val, int argc, JSV
 
     JSValue state = JS_NewObjectClass(ctx, op_state_class_id);
     if (JS_IsException(state)) return state;
-    auto* s = new OpState();
+    auto* s = mik_new<OpState>(ctx, "operator state");
+    if (!s) {
+        JS_FreeValue(ctx, state);
+        return JS_EXCEPTION;
+    }
     s->kind = kind;
     s->down = JS_DupValue(ctx, argv[0]);
     JS_SetOpaque(state, s);
@@ -1964,7 +2001,8 @@ JSModuleDef* mik__observable_init(JSContext* ctx) {
 
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
     if (mik_rt && !mik_rt->observable_dispatch) {
-        mik_rt->observable_dispatch = new MIKObservableDispatch();
+        mik_rt->observable_dispatch = mik_new<MIKObservableDispatch>(ctx, "observable dispatch");
+        if (!mik_rt->observable_dispatch) return nullptr;
         for (int i = 0; i < OBS_ATOM_COUNT; i++) {
             mik_rt->observable_dispatch->atoms[i] = JS_NewAtom(ctx, observable_atom_names[i]);
         }

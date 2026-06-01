@@ -1614,7 +1614,11 @@ JSValue mik__matter_new_handle(JSContext* ctx, int index) {
     const MIKMatterType* type = &kTypes[s_records[index].type];
     JSValue obj = JS_NewObjectProtoClass(ctx, rt->protos[type->kind], s_class_id);
     if (JS_IsException(obj)) return obj;
-    auto* h = new MIKMatterHandle{};
+    auto* h = mik_new<MIKMatterHandle>(ctx, "matter endpoint");
+    if (!h) {
+        JS_FreeValue(ctx, obj);
+        return JS_EXCEPTION;
+    }
     h->index = index;
     for (int i = 0; i < 3; i++) h->change[i] = h->identify[i] = JS_UNDEFINED;
     JS_SetOpaque(obj, h);
@@ -1892,7 +1896,10 @@ JSModuleDef* mik__matter_init(JSContext* ctx) {
     if (s_slot < 0) s_slot = MIK_ReserveModuleSlot();
     if (!s_queue) {
         s_queue = xQueueCreate(16, sizeof(MIKMatterMsg));
-        CHECK_NOT_NULL(s_queue);
+        if (!s_queue) {
+            mik__panic_oom(ctx, "matter event queue");
+            return nullptr;
+        }
     }
     s_js_task = xTaskGetCurrentTaskHandle();
 
@@ -1900,7 +1907,8 @@ JSModuleDef* mik__matter_init(JSContext* ctx) {
     MIK_NewClassID(rt, &s_class_id);
     JS_NewClass(rt, s_class_id, &s_class);
 
-    auto* st = new MIKMatterRt{};
+    auto* st = mik_new<MIKMatterRt>(ctx, "matter state");
+    if (!st) return nullptr;
     st->start.p = st->start.rfuncs[0] = st->start.rfuncs[1] = JS_UNDEFINED;
     for (int i = 0; i < 3; i++) st->event[i] = JS_UNDEFINED;
     for (int i = 0; i < KIND_COUNT; i++) {

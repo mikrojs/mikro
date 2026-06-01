@@ -158,6 +158,9 @@ struct MIKRuntime {
      * reported. Created with the runtime, freed after JS_FreeContext. */
     JSAtom reported_atom;
     JSValue env_obj;  /* Frozen object with env vars, set on import.meta.env */
+    /* Thrown by mik__panic_oom. Built at startup: with the heap full, QuickJS
+     * throws null instead of an Error. */
+    JSValue oom_error;
     struct {
         JSValue on_data;  /* JS callback for stdin data, JS_UNDEFINED when not listening */
     } stdin_state;
@@ -259,6 +262,8 @@ void mik__flush_unhandled_rejections(JSContext* ctx);
  * loop consumer calls MIK_Wake; a consumer's own deadlines wait for the caller's cap. */
 int64_t mik__next_wake_us(MIKRuntime* mik_rt);
 JSModuleDef* mik__load_builtin(JSContext* ctx, const char* name);
+/* Leaves the error for a builtin that mik__load_builtin returned NULL for. */
+void mik__throw_builtin_load_error(JSContext* ctx, const char* name);
 [[nodiscard]] int mik__load_file(JSContext* ctx, DynBuf* dbuf, const char* filename);
 void mik__resolve_fs_path(JSContext* ctx, const char* module_name, char* out, size_t out_size);
 [[nodiscard]] int mik__resolve_fs_root(JSContext* ctx, const char* path, char* out,

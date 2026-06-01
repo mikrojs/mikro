@@ -249,6 +249,7 @@ MIKRuntime* MIK_NewRuntimeInternal(MIKRunOptions* options) {
     JSRuntime* rt = NULL;
     JSContext* ctx = NULL;
     MIKRuntime* mik_rt = static_cast<MIKRuntime*>(mik__mallocz(sizeof(*mik_rt)));
+    if (!mik_rt) mik__panic_oom_boot("runtime");
 
     /* Placement-new to initialize C++ members (vectors, strings) */
     new (mik_rt) MIKRuntime();
@@ -266,7 +267,7 @@ MIKRuntime* MIK_NewRuntimeInternal(MIKRunOptions* options) {
     mik__set_quickjs_heap_psram(options->use_psram_heap);
 
     rt = JS_NewRuntime2(&mik_mf, NULL);
-    CHECK_NOT_NULL(rt);
+    if (!rt) mik__panic_oom_boot("JS runtime");
     mik_rt->rt = rt;
 
     /* Seed Math.random() with real entropy.
@@ -286,17 +287,15 @@ MIKRuntime* MIK_NewRuntimeInternal(MIKRunOptions* options) {
      * are cheap enough to keep for language/standards completeness. Eval
      * must be kept because the JS_Eval C API crashes without it. */
     ctx = JS_NewContextRaw(rt);
-    CHECK_NOT_NULL(ctx);
+    if (!ctx) mik__panic_oom_boot("JS context");
     if (JS_AddIntrinsicBaseObjects(ctx) || JS_AddIntrinsicDate(ctx) ||
         JS_AddIntrinsicEval(ctx) || JS_AddIntrinsicRegExp(ctx) ||
         JS_AddIntrinsicJSON(ctx) || JS_AddIntrinsicProxy(ctx) ||
         JS_AddIntrinsicMapSet(ctx) || JS_AddIntrinsicTypedArrays(ctx) ||
         JS_AddIntrinsicPromise(ctx) || JS_AddIntrinsicWeakRef(ctx) ||
         JS_AddPerformance(ctx)) {
-        JS_FreeContext(ctx);
-        ctx = NULL;
+        mik__panic_oom_boot("JS intrinsics");
     }
-    CHECK_NOT_NULL(ctx);
 
     settimeofday(&tv_orig, NULL);
     mik_rt->ctx = ctx;
@@ -311,6 +310,7 @@ MIKRuntime* MIK_NewRuntimeInternal(MIKRunOptions* options) {
     mik_rt->http_body_consumed_ctor = JS_UNDEFINED;
     mik_rt->inspect_cache.object_proto = JS_UNDEFINED;
     mik_rt->reported_atom = JS_ATOM_NULL;
+    mik_rt->oom_error = JS_UNDEFINED;
 
     /* Default fs read cap: 64 KiB. Large enough for typical config/JSON
      * payloads on MCU; small enough that a runaway readFile() can't
@@ -401,6 +401,18 @@ MIKRuntime* MIK_NewRuntimeInternal(MIKRunOptions* options) {
     /* Build import.meta.env as a frozen object from stored env vars. */
     mik_rt->env_obj = mik__build_env_object(ctx);
 
+    /* See MIKRuntime::oom_error. Uncatchable like QuickJS's own OOM error, and
+     * with an empty stack so it doesn't print a startup backtrace. */
+    mik_rt->oom_error = JS_NewInternalError(ctx, "out of memory");
+    if (JS_IsException(mik_rt->oom_error)) {
+        /* mik__panic_oom falls back to JS_ThrowOutOfMemory. */
+        JS_FreeValue(ctx, JS_GetException(ctx));
+        mik_rt->oom_error = JS_UNDEFINED;
+    } else {
+        JS_DefinePropertyValueStr(ctx, mik_rt->oom_error, "stack", JS_NewString(ctx, ""),
+                                  JS_PROP_C_W_E);
+    }
+
     /* Stdin */
     mik_rt->stdin_state.on_data = JS_UNDEFINED;
 
@@ -445,6 +457,8 @@ void MIK_FreeRuntime(MIKRuntime* mik_rt) {
     /* Destroy the JS engine. */
     JS_FreeValue(mik_rt->ctx, mik_rt->env_obj);
     mik_rt->env_obj = JS_UNDEFINED;
+    JS_FreeValue(mik_rt->ctx, mik_rt->oom_error);
+    mik_rt->oom_error = JS_UNDEFINED;
     JS_FreeValue(mik_rt->ctx, mik_rt->result_ok_void_singleton);
     mik_rt->result_ok_void_singleton = JS_UNDEFINED;
     JS_FreeValue(mik_rt->ctx, mik_rt->http_body_consumed_ctor);

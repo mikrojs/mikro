@@ -105,7 +105,7 @@ export default defineConfig({
 - **16-32 KB**: if your app doesn't use the network stack (for example a sensor logger over UART, or a BLE-only app). Firmware built without WiFi and BLE defaults to 16 KB.
 - **Don't go below ~8 KB.** Native subsystems always need some room.
 
-If JavaScript runs out of memory, the runtime throws an uncatchable `InternalError`. `try`, `catch`, and `finally` blocks are skipped, so the runtime panics, prints the stack trace, and restarts the device. If native code exhausts the system heap, the chip does a hard reset. `memReserved` keeps JavaScript from exhausting native memory first.
+If JavaScript runs out of memory, the runtime throws an uncatchable `InternalError`. `try`, `catch`, and `finally` blocks are skipped, so the runtime panics, prints the stack trace, and restarts the device. If a native allocation in a Mikro.js module fails, the runtime prints which one (`[panic] out of memory (wifi state)`) and panics the same way, following your `onPanic` setting. Allocations inside ESP-IDF itself, such as WiFi, lwIP and TLS buffers, can still fail there and reset the chip with no message. `memReserved` keeps JavaScript from exhausting native memory first.
 
 Two rules describe how the reserve works:
 

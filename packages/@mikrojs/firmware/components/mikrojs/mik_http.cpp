@@ -587,7 +587,11 @@ uint32_t mik__http_start_native(MIKRuntime* rt, const MIKHttpNativeRequest* spec
             ? esp_timer_get_time() + static_cast<int64_t>(spec->timeout_ms) * 1000
             : 0;
 
-    auto* conn = new MIKHttpConn;
+    auto* conn = new (std::nothrow) MIKHttpConn;
+    if (!conn) {
+        mik__http_free_request(&req);
+        return 0;
+    }
     pending.conn = conn;
 
     auto* task_args = static_cast<MIKHttpTaskArgs*>(malloc(sizeof(MIKHttpTaskArgs)));
@@ -642,7 +646,9 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
     MIKHttpRequest req = {};
     req.url = strdup(url);
     JS_FreeCString(ctx, url);
-    if (!req.url) return JS_ThrowOutOfMemory(ctx);
+    if (!req.url) {
+        return mik__panic_oom(ctx, "http request url");
+    }
     req.method = HTTP_METHOD_GET;
 
     if (argc > 1 && JS_IsObject(argv[1])) {
@@ -673,7 +679,7 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
                 if (!req.body) {
                     JS_FreeValue(ctx, body_val);
                     mik__http_free_request(&req);
-                    return JS_ThrowOutOfMemory(ctx);
+                    return mik__panic_oom(ctx, "http request body");
                 }
                 memcpy(req.body, body_ptr, body_size);
                 req.body_len = body_size;
@@ -693,7 +699,7 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
                 if (!req.headers) {
                     JS_FreeValue(ctx, headers_val);
                     mik__http_free_request(&req);
-                    return JS_ThrowOutOfMemory(ctx);
+                    return mik__panic_oom(ctx, "http request headers");
                 }
                 req.header_count = 0;
                 bool oom = false;
@@ -725,7 +731,7 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
                 if (oom) {
                     JS_FreeValue(ctx, headers_val);
                     mik__http_free_request(&req);
-                    return JS_ThrowOutOfMemory(ctx);
+                    return mik__panic_oom(ctx, "http request header strings");
                 }
             }
         }
@@ -750,7 +756,12 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
         return JS_EXCEPTION;
     }
 
-    auto* conn = new MIKHttpConn;
+    auto* conn = mik_new<MIKHttpConn>(ctx, "http connection");
+    if (!conn) {
+        mik__http_free_request(&req);
+        MIK_FreePromise(ctx, &pending.headers_promise);
+        return JS_EXCEPTION;
+    }
     pending.conn = conn;
 
     auto* task_args = static_cast<MIKHttpTaskArgs*>(malloc(sizeof(MIKHttpTaskArgs)));
@@ -758,7 +769,7 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
         mik__http_free_request(&req);
         MIK_FreePromise(ctx, &pending.headers_promise);
         delete conn;
-        return JS_ThrowOutOfMemory(ctx);
+        return mik__panic_oom(ctx, "http task args");
     }
     task_args->id = pending.id;
     task_args->req = req;
@@ -940,40 +951,45 @@ static void mik__ensure_netif_initialized() {
  * consumer: every request would fail to start and no response would ever be
  * drained. Idempotent, and safe either side of a JS import — the loop consumer
  * registration de-duplicates. */
-void mik__http_ensure_native(JSContext* ctx);
+bool mik__http_ensure_native(JSContext* ctx);
 void mik__http_consume(JSContext* ctx);
 void mik__http_destroy(JSContext* ctx);
 
-static void mik__http_ensure_initialized(JSContext* ctx) {
+/* Returns false after mik__panic_oom; the module load then fails. */
+static bool mik__http_ensure_initialized(JSContext* ctx) {
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
     CHECK_NOT_NULL(mik_rt);
-    if (mik__http_st(mik_rt)) return;
+    if (mik__http_st(mik_rt)) return true;
 
     mik__ensure_netif_initialized();
 
-    auto* state = new MIKHttpState();
+    auto* state = mik_new<MIKHttpState>(ctx, "http state");
+    if (!state) return false;
     /* Queue depth: enough for HEADERS + CHUNKs + END across all requests. */
     state->result_queue =
         xQueueCreate(MIK_HTTP_MAX_PENDING * 2 + MIK_HTTP_MAX_CHUNKS_INFLIGHT, sizeof(MIKHttpMsg));
     state->inflight =
         xSemaphoreCreateCounting(MIK_HTTP_MAX_CHUNKS_INFLIGHT, MIK_HTTP_MAX_CHUNKS_INFLIGHT);
-    CHECK_NOT_NULL(state->result_queue);
     state->sock_mutex = xSemaphoreCreateMutex();
-    CHECK_NOT_NULL(state->inflight);
-    CHECK_NOT_NULL(state->sock_mutex);
+    if (!state->result_queue || !state->inflight || !state->sock_mutex) {
+        mik__panic_oom(ctx, "http queue and semaphores");
+        return false;
+    }
     mik__http_st(mik_rt) = state;
+    return true;
 }
 
-void mik__http_ensure_native(JSContext* ctx) {
+bool mik__http_ensure_native(JSContext* ctx) {
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
-    if (!mik_rt) return;
+    if (!mik_rt) return true;
     if (mik__http_slot < 0) mik__http_slot = MIK_ReserveModuleSlot();
-    mik__http_ensure_initialized(ctx);
+    if (!mik__http_ensure_initialized(ctx)) return false;
     MIK_RegisterLoopConsumer(mik_rt, mik__http_consume, mik__http_destroy);
+    return true;
 }
 
 static int mik__http_module_init(JSContext* ctx, JSModuleDef* m) {
-    mik__http_ensure_initialized(ctx);
+    if (!mik__http_ensure_initialized(ctx)) return -1;
     JS_SetModuleExport(ctx, m, "request",
                        JS_NewCFunction(ctx, mik__http_request, "request", 2));
     JS_SetModuleExport(ctx, m, "nextMessage",
@@ -1129,19 +1145,21 @@ void mik__http_consume(JSContext* ctx) {
             mik__pending_drop(state, idx);
         } else {
             if (!mik__enqueue_msg(p, msg)) {
-                /* OOM: drop this frame. Mirror the delivery-path cleanup so
-                 * the inflight semaphore and payload don't leak. A dropped
-                 * terminal message can hang a JS iterator — callers should
-                 * apply fetch() timeoutMs to bound the wait. */
+                /* Free what the delivery path would; destroy drains the rest. */
                 if (msg.kind == MIK_HTTP_MSG_CHUNK) {
                     xSemaphoreGive(state->inflight);
                     free(msg.chunk_data);
                 } else if (msg.kind == MIK_HTTP_MSG_ERROR) {
                     free(msg.error_message);
                 }
+                if (msg.kind == MIK_HTTP_MSG_END || msg.kind == MIK_HTTP_MSG_ERROR) {
+                    delete p->conn;
+                    p->conn = nullptr;
+                }
+                mik__panic_oom(ctx, "http delivery queue entry");
+                return;
             }
-            /* chunk_data / error_message ownership transferred to queue entry
-             * (or already freed on the OOM drop above). */
+            /* chunk_data / error_message ownership transferred to queue entry. */
             /* Terminal message means the background task has exited its loop
              * and will never read the shared conn again. Free and
              * null it so destroy/cancel don't touch stale memory. */

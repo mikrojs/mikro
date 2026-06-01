@@ -230,3 +230,20 @@ TEST_CASE("result chains and text codecs fail cleanly at every allocation point"
               "export const done = 1\n",
               nullptr);
 }
+
+TEST_CASE("a module missing from the build still fails to resolve" * doctest::test_suite("oom")) {
+    MIKRuntime* rt = MIK_NewRuntime();
+    REQUIRE(rt != nullptr);
+    JSContext* ctx = MIK_GetJSContext(rt);
+    const char* src = "import {x} from 'mikro/not_in_this_build'\n";
+    JSValue result = MIK_EvalModuleContent(ctx, "<absent>", src, strlen(src));
+    JSValue reason = JS_IsException(result) ? JS_GetException(ctx) : JS_PromiseResult(ctx, result);
+    const char* str = JS_ToCString(ctx, reason);
+    REQUIRE(str != nullptr);
+    CHECK(std::string(str).find("Failed to resolve module specifier 'mikro/not_in_this_build'") !=
+          std::string::npos);
+    JS_FreeCString(ctx, str);
+    JS_FreeValue(ctx, reason);
+    JS_FreeValue(ctx, result);
+    MIK_FreeRuntime(rt);
+}

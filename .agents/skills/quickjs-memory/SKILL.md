@@ -189,6 +189,7 @@ JS_NewClass(JS_GetRuntime(ctx), my_class_id, &my_class);
 
 // Creating an instance:
 MyState* s = (MyState*)calloc(1, sizeof(MyState));
+if (!s) return mik__panic_oom(ctx, "my state");  // native OOM: print the site, restart
 JSValue obj = JS_NewObjectClass(ctx, my_class_id);
 JS_SetOpaque(obj, s);  // GC now owns s, will call finalizer
 ```

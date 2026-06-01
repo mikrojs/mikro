@@ -30,6 +30,21 @@ void mik_assert(const struct AssertionInfo info) {
     abort();
 }
 
+JSValue mik__panic_oom(JSContext* ctx, const char* where) {
+    mik__print_error_line("[panic] out of memory (%s)", where);
+    MIKRuntime* rt = MIK_GetRuntime(ctx);
+    if (rt) MIK_Stop(rt);
+    /* QuickJS throws null when the heap can't hold a new Error. */
+    if (rt && JS_IsObject(rt->oom_error)) return JS_Throw(ctx, JS_DupValue(ctx, rt->oom_error));
+    return JS_ThrowOutOfMemory(ctx);
+}
+
+void mik__panic_oom_boot(const char* where) {
+    mik__print_error_line("[panic] out of memory (%s): restarting", where);
+    MIK_GetPlatform()->restart();
+    abort(); /* restart() does not return */
+}
+
 static void mik_dump_obj(JSContext* ctx, FILE* f, JSValue val) {
     const char* str = JS_ToCString(ctx, val);
     if (str) {

@@ -1053,11 +1053,15 @@ JSModuleDef* mik__ota_client_init(JSContext* ctx) {
     int bytecode_version = (bc_buf && bc_len > 0) ? bc_buf[0] : 0;
     if (bc_buf) js_free(ctx, bc_buf);
 
-    auto* state = new MIKOtaClientState();
+    auto* state = mik_new<MIKOtaClientState>(ctx, "ota client state");
+    if (!state) return nullptr;
     state->ctx = ctx;
     /* The client drives HTTP from C and never imports native:mikro/http, so
      * nothing else would bring the transport up. */
-    mik__http_ensure_native(ctx);
+    if (!mik__http_ensure_native(ctx)) {
+        delete state;
+        return nullptr;
+    }
 
     const MIKOtaEnv* env = mik__ota_env_for(mik_rt, bytecode_version);
     state->env = env;

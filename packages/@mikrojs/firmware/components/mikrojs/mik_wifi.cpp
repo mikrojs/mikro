@@ -1313,9 +1313,13 @@ static JSModuleDef* mik__wifi_init(JSContext* ctx) {
     CHECK_NOT_NULL(mik_rt);
     if (mik__wifi_slot < 0) mik__wifi_slot = MIK_ReserveModuleSlot();
 
-    auto* state = new MIKWifiState();
+    auto* state = mik_new<MIKWifiState>(ctx, "wifi state");
+    if (!state) return nullptr;
     state->event_queue = xQueueCreate(8, sizeof(MIKWifiEvent));
-    CHECK_NOT_NULL(state->event_queue);
+    if (!state->event_queue) {
+        mik__panic_oom(ctx, "wifi event queue");
+        return nullptr;
+    }
     state->connect_pending = false;
     state->scan_pending = false;
     state->on_connect.reserve(4);
