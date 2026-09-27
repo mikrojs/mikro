@@ -107,6 +107,10 @@ static enum { CONSOLE_UART, CONSOLE_USB_SERIAL_JTAG } s_console = CONSOLE_USB_SE
 static bool s_usj_installed = false;
 #endif
 
+#if MIK_CONSOLE_HAS_UART
+static bool s_uart_installed = false;
+#endif
+
 #if SOC_USB_SERIAL_JTAG_SUPPORTED
 /* Install USB-Serial/JTAG via the public driver API only. No VFS
  * registration, no `fileno(stdin)`, no newlib integration — that's
@@ -182,6 +186,7 @@ void mik__console_init(void) {
     /* IRAM ISR keeps UART alive during flash writes (LittleFS deploys). */
     if (uart_driver_install(UART_NUM_0, 4096, 0, 0, NULL, ESP_INTR_FLAG_IRAM) == ESP_OK) {
         uart_set_select_notif_callback(UART_NUM_0, mik__uart0_rx_notify);
+        s_uart_installed = true;
         MIK_ClaimGpio(U0TXD_GPIO_NUM, "console");
         MIK_ClaimGpio(U0RXD_GPIO_NUM, "console");
     }
@@ -288,6 +293,17 @@ int mik__console_write(const void* buf, size_t len) {
 #else
     /* No console backend installed — drop the bytes. */
     return (int)len;
+#endif
+}
+
+void mik__console_drain_tx(void) {
+#if MIK_CONSOLE_HAS_UART
+#if SOC_USB_SERIAL_JTAG_SUPPORTED
+    if (s_console != CONSOLE_UART) return;
+#endif
+    if (s_uart_installed) {
+        uart_wait_tx_done(UART_NUM_0, pdMS_TO_TICKS(50));
+    }
 #endif
 }
 

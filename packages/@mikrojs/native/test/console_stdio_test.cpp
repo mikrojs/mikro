@@ -147,6 +147,29 @@ TEST_CASE_FIXTURE(CaptureFixture, "console format specifiers" * doctest::test_su
     CHECK(contains(out, "1, false, null")); /* non-string first arg: inspect-join */
 }
 
+TEST_CASE_FIXTURE(CaptureFixture, "console single-string output is byte-exact" *
+                                      doctest::test_suite("console")) {
+    /* With no extra args only %% collapses; other specifiers stay literal */
+    run(ctx,
+        "console.log('a % b %s %% %d %')\n"
+        "console.log('%%%')\n"
+        "console.info('line\\n')\n"
+        "console.debug('')\n"
+        "console.error('e %% x')\n"
+        "console.warn('w\\n')\n");
+    CHECK(g_stdout == "a % b %s % %d %\r\n%%\r\nline\n\r\n\r\n");
+    CHECK(g_stderr == "e % x\r\nw\n\r\n");
+}
+
+TEST_CASE_FIXTURE(CaptureFixture, "console long literal runs are byte-exact" *
+                                      doctest::test_suite("console")) {
+    std::string run_text(300, 'x');
+    std::string src = "console.log('" + run_text + "')\n" + "console.log('" + run_text + " %d " +
+                      run_text + " end', 7)\n";
+    run(ctx, src.c_str());
+    CHECK(g_stdout == run_text + "\r\n" + run_text + " 7 " + run_text + " end\r\n");
+}
+
 TEST_CASE_FIXTURE(CaptureFixture, "console.error prints the whole error: fields, stack, cause" *
                                       doctest::test_suite("console")) {
     run(ctx,

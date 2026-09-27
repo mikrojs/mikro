@@ -51,6 +51,10 @@ void MIK_WakeFromISR(void);
 /* Write to the active console.  Returns bytes written. */
 int mik__console_write(const void* buf, size_t len);
 
+/* Wait (bounded) until the UART console has sent what is queued. No-op when
+ * the console is USB Serial/JTAG. */
+void mik__console_drain_tx(void);
+
 /* Tap installed by mik_logfile so console output is mirrored into the
  * on-device log file. Called from mik__console_write before the actual
  * UART/USB-JTAG write, so output is captured even when no host is

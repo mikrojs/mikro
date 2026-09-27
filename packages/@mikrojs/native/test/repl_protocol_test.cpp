@@ -573,6 +573,51 @@ TEST_CASE("Multiple console.log calls produce multiple MSG_LOG frames" * doctest
     proto_teardown();
 }
 
+static std::vector<ParsedFrame> g_tapped;
+
+static void record_tap(uint8_t msg_type, const void* data, size_t len) {
+    g_tapped.push_back({msg_type, std::string((const char*)data, len)});
+}
+
+TEST_CASE("console frames and the log tap carry the exact body" *
+          doctest::test_suite("repl_protocol")) {
+    proto_setup();
+    g_tapped.clear();
+    mik__set_log_emit_tap(record_tap);
+
+    std::vector<uint8_t> input;
+    append_frame(input, MIK_CMD_EVAL,
+                 "console.log('plain'); console.info('100%% %s'); console.debug('nl\\n');"
+                 "console.warn('w'); console.error('e %d', 5)");
+    append_frame(input, MIK_CMD_EXIT, nullptr);
+
+    auto frames = run_protocol(input);
+    mik__set_log_emit_tap(nullptr);
+
+    const std::vector<ParsedFrame> expected = {{MIK_MSG_LOG, "plain"},
+                                               {MIK_MSG_INFO, "100% %s"},
+                                               {MIK_MSG_DEBUG, "nl\n"},
+                                               {MIK_MSG_WARN, "w"},
+                                               {MIK_MSG_ERROR, "e 5"}};
+    std::vector<ParsedFrame> console_frames;
+    for (auto& f : frames) {
+        if (f.type == MIK_MSG_LOG || f.type == MIK_MSG_INFO || f.type == MIK_MSG_DEBUG ||
+            f.type == MIK_MSG_WARN || f.type == MIK_MSG_ERROR) {
+            console_frames.push_back(f);
+        }
+    }
+    REQUIRE(console_frames.size() == expected.size());
+    REQUIRE(g_tapped.size() == expected.size());
+    for (size_t i = 0; i < expected.size(); i++) {
+        CHECK(console_frames[i].type == expected[i].type);
+        CHECK(console_frames[i].payload == expected[i].payload);
+        CHECK(g_tapped[i].type == expected[i].type);
+        CHECK(g_tapped[i].payload == expected[i].payload);
+    }
+
+    proto_teardown();
+}
+
 /* ── Tests: CMD_DIRECTIVE ────────────────────────────────────────── */
 
 TEST_CASE("CMD_DIRECTIVE /help returns MSG_INFO" * doctest::test_suite("repl_protocol")) {

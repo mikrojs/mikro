@@ -2,7 +2,6 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
-#include <unistd.h>
 
 #include <quickjs.h>
 
@@ -25,15 +24,19 @@ static std::string mik__format(JSContext* ctx, int argc, JSValue* argv, bool col
         return out;
     }
 
-    const char* fmt = JS_ToCString(ctx, argv[0]);
+    size_t fmt_len;
+    const char* fmt = JS_ToCStringLen(ctx, &fmt_len, argv[0]);
     if (!fmt) return "";
 
     std::string result;
+    result.reserve(fmt_len + 2);  /* the literal text and the caller's line ending */
     int arg_idx = 1;  /* next arg to consume */
 
     for (const char* p = fmt; *p; p++) {
         if (*p != '%') {
-            result += *p;
+            size_t run = strcspn(p, "%");
+            result.append(p, run);
+            p += run - 1;
             continue;
         }
 
@@ -123,54 +126,11 @@ static std::string mik__format(JSContext* ctx, int argc, JSValue* argv, bool col
 
 /* ── Console methods ─────────────────────────────────────────────── */
 
-static JSValue mik__console_log(JSContext* ctx, JSValue this_val, int argc, JSValue* argv) {
-    std::string output = mik__format(ctx, argc, argv, true);
-
-    if (mik__repl_is_protocol_mode()) {
-        mik__repl_proto_send_output(MIK_MSG_LOG, output.c_str(), output.size());
-        return JS_UNDEFINED;
-    }
-
-    output += "\r\n";
-    MIK_GetPlatform()->stdout_write(output.c_str(), output.size());
-    fsync(fileno(stdout));
-    return JS_UNDEFINED;
-}
-
-static JSValue mik__console_info(JSContext* ctx, JSValue this_val, int argc, JSValue* argv) {
-    std::string output = mik__format(ctx, argc, argv, true);
-
-    if (mik__repl_is_protocol_mode()) {
-        mik__repl_proto_send_output(MIK_MSG_INFO, output.c_str(), output.size());
-        return JS_UNDEFINED;
-    }
-
-    output += "\r\n";
-    MIK_GetPlatform()->stdout_write(output.c_str(), output.size());
-    fsync(fileno(stdout));
-    return JS_UNDEFINED;
-}
-
-static JSValue mik__console_debug(JSContext* ctx, JSValue this_val, int argc, JSValue* argv) {
-    std::string output = mik__format(ctx, argc, argv, true);
-
-    if (mik__repl_is_protocol_mode()) {
-        mik__repl_proto_send_output(MIK_MSG_DEBUG, output.c_str(), output.size());
-        return JS_UNDEFINED;
-    }
-
-    output += "\r\n";
-    MIK_GetPlatform()->stdout_write(output.c_str(), output.size());
-    fsync(fileno(stdout));
-    return JS_UNDEFINED;
-}
-
-static JSValue mik__console_error_warn(JSContext* ctx, JSValue this_val, int argc, JSValue* argv,
-                                       int magic) {
-    uint8_t msg_type = magic == 0 ? MIK_MSG_ERROR : MIK_MSG_WARN;
-
-    /* Error arguments render through inspect: name, message, extra fields,
-     * stack and cause chain. Same output as console.log for the same value. */
+/* magic is the MIK_MSG_* type. Error arguments render through inspect:
+ * name, message, extra fields, stack and cause chain. */
+static JSValue mik__console_print(JSContext* ctx, JSValue this_val, int argc, JSValue* argv,
+                                  int magic) {
+    uint8_t msg_type = (uint8_t)magic;
     std::string output = mik__format(ctx, argc, argv, true);
 
     if (mik__repl_is_protocol_mode()) {
@@ -179,7 +139,12 @@ static JSValue mik__console_error_warn(JSContext* ctx, JSValue this_val, int arg
     }
 
     output += "\r\n";
-    MIK_GetPlatform()->stderr_write(output.c_str(), output.size());
+    const MIKPlatform* platform = MIK_GetPlatform();
+    if (msg_type == MIK_MSG_ERROR || msg_type == MIK_MSG_WARN) {
+        platform->stderr_write(output.c_str(), output.size());
+    } else {
+        platform->stdout_write(output.c_str(), output.size());
+    }
     return JS_UNDEFINED;
 }
 
@@ -477,15 +442,16 @@ static JSValue mik__test_file_done(JSContext* /*ctx*/, JSValue /*this_val*/, int
 
 void mik__console_init(JSContext* ctx, JSValue global_obj) {
     JSValue console = JS_NewObject(ctx);
-    JS_SetPropertyStr(ctx, console, "log", JS_NewCFunction(ctx, mik__console_log, "log", 0));
-    JS_SetPropertyStr(ctx, console, "info", JS_NewCFunction(ctx, mik__console_info, "info", 0));
-    JS_SetPropertyStr(ctx, console, "debug", JS_NewCFunction(ctx, mik__console_debug, "debug", 0));
-    JS_SetPropertyStr(ctx, console, "warn",
-                      JS_NewCFunctionMagic(ctx, mik__console_error_warn, "warn", 0,
-                                           JS_CFUNC_generic_magic, 1));
-    JS_SetPropertyStr(ctx, console, "error",
-                      JS_NewCFunctionMagic(ctx, mik__console_error_warn, "error", 0,
-                                           JS_CFUNC_generic_magic, 0));
+    static const struct {
+        const char* name;
+        uint8_t msg_type;
+    } methods[] = {{"log", MIK_MSG_LOG},   {"info", MIK_MSG_INFO},   {"debug", MIK_MSG_DEBUG},
+                   {"warn", MIK_MSG_WARN}, {"error", MIK_MSG_ERROR}};
+    for (const auto& m : methods) {
+        JS_SetPropertyStr(ctx, console, m.name,
+                          JS_NewCFunctionMagic(ctx, mik__console_print, m.name, 0,
+                                               JS_CFUNC_generic_magic, m.msg_type));
+    }
     JS_SetPropertyStr(ctx, global_obj, "console", console);
 }
 
