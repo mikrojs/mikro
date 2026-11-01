@@ -1,3 +1,4 @@
+#include <atomic>
 #include <cerrno>
 #include <stdio.h>
 #include <string.h>
@@ -72,9 +73,21 @@
 /* RX data wakes the sleeping serve loop through each driver's select-notify
  * hook, its only ISR-level RX signal; the VFS layer that would own it is unused. */
 #if SOC_USB_SERIAL_JTAG_SUPPORTED
-static void mik__usj_rx_notify(usj_select_notif_t notif, int* task_woken) {
+/* A write gave up on a full TX ring: nothing is reading, so writes drop without
+ * waiting. The ISR empties the ring only after the host takes a packet, so its
+ * write notify proves the host is back; so do bytes from the host. */
+static std::atomic<bool> s_usj_tx_stalled{false};
+static std::atomic<TickType_t> s_usj_host_seen{0};
+
+static void mik__usj_host_seen(TickType_t now) {
+    s_usj_host_seen = now;
+    s_usj_tx_stalled = false;
+}
+
+static void mik__usj_notify(usj_select_notif_t notif, int* task_woken) {
     (void)task_woken;  // the wake yields itself
     if (notif == USJ_SELECT_READ_NOTIF) MIK_WakeFromISR();
+    if (notif == USJ_SELECT_WRITE_NOTIF) mik__usj_host_seen(xTaskGetTickCountFromISR());
 }
 #endif
 #if MIK_CONSOLE_HAS_UART
@@ -125,7 +138,9 @@ static bool mik__usj_install_with_default_config(void) {
     if (usb_serial_jtag_driver_install(&usj_cfg) != ESP_OK) return false;
     /* Per install: the driver object that holds the hook is freed on uninstall
      * (light sleep detaches and re-attaches). */
-    usb_serial_jtag_set_select_notif_callback(mik__usj_rx_notify);
+    usb_serial_jtag_set_select_notif_callback(mik__usj_notify);
+    /* The new ring is empty, and with no data the ISR would never clear the stall. */
+    mik__usj_host_seen(xTaskGetTickCount());
     return true;
 }
 #endif
@@ -178,7 +193,10 @@ int mik__console_read(void* buf, size_t len) {
     if (s_console == CONSOLE_USB_SERIAL_JTAG) {
         if (s_usj_installed) {
             int n = usb_serial_jtag_read_bytes(buf, len, 0);
-            if (n > 0) return n;
+            if (n > 0) {
+                mik__usj_host_seen(xTaskGetTickCount());
+                return n;
+            }
         }
 #if MIK_CONSOLE_HAS_UART
         /* Auto-detect: probe UART0 too so the first byte on either
@@ -230,7 +248,7 @@ int mik__console_write(const void* buf, size_t len) {
         /* No host attached: the ring buffer would fill and block writes
          * forever. Drop silently so boot-time TLV sends (MSG_READY etc.)
          * don't stall on bus/battery-only power. */
-        if (!s_usj_installed || !usb_serial_jtag_is_connected()) {
+        if (!s_usj_installed || !usb_serial_jtag_is_connected() || s_usj_tx_stalled) {
             return (int)len;
         }
         /* Chunk writes below the TX ring size. `usb_serial_jtag_write_bytes`
@@ -239,23 +257,28 @@ int mik__console_write(const void* buf, size_t len) {
          * regardless of how fast the host drains. 64 sits well under any
          * reasonable ring config.
          *
-         * Bail after ~10 s of zero-progress iterations (host gone AWOL) so
-         * the runtime can't hang forever. */
+         * A computer keeps the bus up with no program reading the port, so
+         * give up 2 s after the host last took a packet. A ring that fills
+         * later than that doesn't wait at all; a reader that pauses mid-burst
+         * still holds the app back. Dropping whole writes from then on cuts at
+         * most one TLV frame; the CLI's parser takes that frame's length of
+         * what follows as its payload, then finds the next frame. */
         const size_t max_chunk = 64;
+        const TickType_t patience = pdMS_TO_TICKS(2000);
         const uint8_t* p = (const uint8_t*)buf;
         size_t remaining = len;
-        int no_progress_ticks = 0;
         while (remaining > 0) {
             if (!usb_serial_jtag_is_connected()) return (int)len;
             size_t chunk = remaining < max_chunk ? remaining : max_chunk;
-            int n = usb_serial_jtag_write_bytes(p, chunk, pdMS_TO_TICKS(200));
-            if (n > 0) {
-                p += n;
-                remaining -= (size_t)n;
-                no_progress_ticks = 0;
-            } else if (++no_progress_ticks > 50) {
+            TickType_t elapsed = xTaskGetTickCount() - s_usj_host_seen;
+            TickType_t wait = elapsed < patience ? patience - elapsed : 0;
+            int n = usb_serial_jtag_write_bytes(p, chunk, wait);
+            if (n <= 0) {
+                s_usj_tx_stalled = true;
                 return (int)len;
             }
+            p += n;
+            remaining -= (size_t)n;
         }
         return (int)len;
     }

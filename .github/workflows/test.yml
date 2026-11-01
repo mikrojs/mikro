@@ -30,6 +30,8 @@ jobs:
       # The unpack path parses bytes served by the registry, so it is the one
       # place a hostile build reaches the device before any JS runs.
       - run: pnpm test:ota-unpack
+      # No device test can simulate a computer with no program reading the port.
+      - run: pnpm test:console-host
 
       - name: Coverage summary
         if: always()
