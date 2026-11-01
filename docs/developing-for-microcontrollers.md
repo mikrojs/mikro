@@ -163,6 +163,7 @@ Use [`rtcStorage`](/api/kv) to persist state across sleep cycles. It survives de
 Mikro.js runs a single-threaded event loop, like Node.js. WiFi, timers, and everything else depends on it.
 
 - Break long computations into chunks with `await sleep(0)` to yield
+- Wait for something with an event or `await sleep(10)`; `sleep(0)` returns without a delay, so a loop on it keeps the CPU busy
 - Don't use tight `while(true)` loops without an `await` inside
 - WiFi events are delivered through the event loop; blocking it delays reconnection handling
 

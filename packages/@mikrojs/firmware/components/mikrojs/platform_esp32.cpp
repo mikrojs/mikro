@@ -77,14 +77,22 @@ static void esp32_feed_watchdog(void) {
  * starve. Like mik__maybe_yield, sleep one tick per second of that. */
 static int64_t s_last_block_us = 0;
 
+/* A sleep lasts until the next tick: one per pass caps a busy loop at one pass per
+ * tick. Short, because IDLE frees exited tasks' stacks only while the task sleeps. */
+#define MIK__YIELD_SLEEP_INTERVAL_US (100 * 1000)
+
 static void esp32_yield(void) {
     /* Every cooperative yield feeds the TWDT: between jobs and when the
      * serve loop has work due now. */
 #if CONFIG_ESP_TASK_WDT_EN
     esp_task_wdt_reset();
 #endif
-    vTaskDelay(1);
-    s_last_block_us = esp_timer_get_time();
+    if (esp_timer_get_time() - s_last_block_us >= MIK__YIELD_SLEEP_INTERVAL_US) {
+        vTaskDelay(1);
+        s_last_block_us = esp_timer_get_time();
+    } else {
+        taskYIELD();
+    }
 }
 
 /* The task that blocks in esp32_wait (the main task), bound on its first
