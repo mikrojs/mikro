@@ -3,9 +3,12 @@
 #include <string>
 #include <vector>
 
+/* First: esp_freertos_hooks.h includes portmacro.h, which needs the config
+ * from FreeRTOS.h to define portYIELD_CORE on dual-core chips. */
+#include "freertos/FreeRTOS.h"
+
 #include "esp_freertos_hooks.h"
 #include "esp_timer.h"
-#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mikrojs.h"
 #include "mikrojs/platform.h"
