@@ -40,8 +40,10 @@ typedef struct MIKPlatform {
     void (*yield)(void);
     /** Block the calling task until wake() is called or `timeout_us` elapses.
      *  A wake that arrives before the wait is kept: the next wait returns at
-     *  once. NULL where the platform has no blocking primitive; the serve
-     *  loop then falls back to yield() between passes. */
+     *  once. The wait may end early, since the caller works out the timeout
+     *  again; a wait that ends late delays the timer it was for. NULL where
+     *  the platform has no blocking primitive; the serve loop then falls
+     *  back to yield() between passes. */
     void (*wait)(int64_t timeout_us);
     /** End a wait in progress, from task context. NULL when wait is NULL. */
     void (*wake)(void);
