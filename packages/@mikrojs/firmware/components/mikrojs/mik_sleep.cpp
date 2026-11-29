@@ -288,6 +288,9 @@ static JSValue mik__sleep_light(JSContext* ctx, JSValue this_val, int argc, JSVa
      * not a silent enumerated-but-asleep device. This lets `mikro dev`
      * trigger its existing reconnect path. Restored after wake. */
     mik__serial_io_detach_usb();
+    /* Light sleep suspends UART TX instead of flushing it, so a line logged
+     * just before this call would otherwise come out after wake. */
+    mik__console_drain_tx();
     esp_err_t err = esp_light_sleep_start();
     mik__serial_io_attach_usb();
     if (wake_gpio >= 0) mik__gpio_wake_done(wake_gpio);
