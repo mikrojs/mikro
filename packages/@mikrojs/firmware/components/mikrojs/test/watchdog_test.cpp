@@ -109,6 +109,56 @@ TEST_CASE("yield skips most tick sleeps and still lets IDLE run", "[watchdog]") 
     TEST_ASSERT_GREATER_OR_EQUAL_UINT32(3, s_idle_runs);
 }
 
+/* How long platform->wait(timeout_us) took, in microseconds. */
+static uint32_t timed_wait(int64_t timeout_us) {
+    const int64_t t0 = esp_timer_get_time();
+    MIK_GetPlatform()->wait(timeout_us);
+    return (uint32_t)(esp_timer_get_time() - t0);
+}
+
+/* Leaves no wake pending: the first call may only bind the task. */
+static void take_pending_wake() {
+    MIK_GetPlatform()->wait(1);
+    MIK_GetPlatform()->wait(1);
+}
+
+TEST_CASE("wait ends at a deadline between ticks", "[watchdog]") {
+    take_pending_wake();
+    for (uint32_t timeout_us : {3500u, 16000u}) {
+        /* Start on a tick. A wait timed in ticks would end on the next one
+         * (10 ms at 100 Hz) and the one after (20 ms). */
+        vTaskDelay(1);
+        const uint32_t elapsed = timed_wait(timeout_us);
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT32(timeout_us, elapsed);
+        TEST_ASSERT_LESS_THAN_UINT32(timeout_us + 2000, elapsed);
+    }
+}
+
+static void wake_loop(void*) { MIK_Wake(); }
+
+TEST_CASE("a wake ends a wait before its deadline", "[watchdog]") {
+    esp_timer_create_args_t args = {};
+    args.callback = wake_loop;
+    args.name = "test_wake";
+    esp_timer_handle_t timer;
+    TEST_ASSERT_EQUAL(ESP_OK, esp_timer_create(&args, &timer));
+    take_pending_wake();
+
+    MIK_Wake();
+    const uint32_t pending = timed_wait(50000);
+
+    esp_timer_start_once(timer, 3000);
+    const uint32_t woken = timed_wait(50000);
+    /* The deadline of the wait that was cut short is 47 ms away. */
+    const uint32_t next = timed_wait(70000);
+    esp_timer_delete(timer);
+
+    TEST_ASSERT_LESS_THAN_UINT32_MESSAGE(1000, pending, "a pending wake returns at once");
+    TEST_ASSERT_UINT32_WITHIN_MESSAGE(1000, 3500, woken, "a wake during the wait ends it");
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32_MESSAGE(70000, next,
+                                                "an old deadline must not end a later wait");
+}
+
 /* ── Blocking deadline ───────────────────────────────────────────── */
 
 TEST_CASE("blocking watchdog interrupts a runaway loop", "[watchdog]") {

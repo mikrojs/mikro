@@ -107,23 +107,47 @@ static_assert(configTASK_NOTIFICATION_ARRAY_ENTRIES > MIK__WAKE_INDEX,
               "CONFIG_FREERTOS_TASK_NOTIFICATION_ARRAY_ENTRIES=2 in sdkconfig, or delete sdkconfig "
               "and re-run `mikro idf set-target` so sdkconfig.defaults applies");
 
+/* A wait shorter than this ends at its deadline, on s_wait_timer. A tick timeout
+ * ends on a tick, which is up to 10 ms late at the default 100 Hz. */
+#define MIK__WAIT_TIMER_BELOW_US (100 * 1000)
+
+/* One-shot, running only while the task blocks in a short wait. */
+static esp_timer_handle_t s_wait_timer = nullptr;
+
+/* Runs on the esp_timer task (ESP_TIMER_TASK dispatch), not in an ISR. */
+static void esp32_wait_timer_cb(void*) {
+    xTaskNotifyGiveIndexed(s_loop_task, MIK__WAKE_INDEX);
+}
+
 static void esp32_wait(int64_t timeout_us) {
     if (!s_loop_task) {
         /* Bind and return: a wake that raced this first call is not lost. */
         s_loop_task = xTaskGetCurrentTaskHandle();
+        esp_timer_create_args_t args = {};
+        args.callback = esp32_wait_timer_cb;
+        args.dispatch_method = ESP_TIMER_TASK;
+        args.name = "mik_wait";
+        esp_timer_create(&args, &s_wait_timer);
         return;
     }
 #if CONFIG_ESP_TASK_WDT_EN
     esp_task_wdt_reset();
 #endif
-    /* Whole ticks, rounded up; FreeRTOS counts from the current partial tick,
-     * so the wait can still end up to one tick early and the next pass waits
-     * the remainder. */
-    TickType_t ticks = (TickType_t)((timeout_us + portTICK_PERIOD_MS * 1000 - 1) /
-                                    (portTICK_PERIOD_MS * 1000));
-    if (ticks == 0) ticks = 1;
     if (ulTaskNotifyTakeIndexed(MIK__WAKE_INDEX, pdTRUE, 0) == 0) {
-        ulTaskNotifyTakeIndexed(MIK__WAKE_INDEX, pdTRUE, ticks);
+        /* Whole ticks, rounded down. FreeRTOS counts from the current partial
+         * tick, so a block of n ticks lasts between n - 1 and n ticks. */
+        TickType_t ticks = (TickType_t)(timeout_us * configTICK_RATE_HZ / 1000000);
+        if (timeout_us < MIK__WAIT_TIMER_BELOW_US &&
+            esp_timer_start_once(s_wait_timer, timeout_us) == ESP_OK) {
+            /* Two ticks more, so the tick timeout ends after the timer. A callback
+             * on its way when the timer stops leaves a wake for the next wait. */
+            ulTaskNotifyTakeIndexed(MIK__WAKE_INDEX, pdTRUE, ticks + 2);
+            esp_timer_stop(s_wait_timer);
+        } else {
+            /* Ends early or on time, and the next pass waits the rest. Only a
+             * wait under one tick, when the timer did not start, ends late. */
+            ulTaskNotifyTakeIndexed(MIK__WAKE_INDEX, pdTRUE, ticks ? ticks : 1);
+        }
         s_last_block_us = esp_timer_get_time();
     } else if (esp_timer_get_time() - s_last_block_us >= 1000 * 1000) {
         vTaskDelay(1);

@@ -92,7 +92,7 @@ The standalone library tests use the POSIX platform. The Node.js addon has its o
 | `get_rtc_us`          | RTC timer (persists across deep sleep)        |
 | `random`              | `esp_random()` (hardware RNG)                 |
 | `yield`               | `taskYIELD()`, `vTaskDelay(1)` every 100 ms   |
-| `wait` / `wake`       | Task notification index 1 on the main task    |
+| `wait` / `wake`       | Task notification index 1 and an `esp_timer`  |
 | `restart`             | `esp_restart()`                               |
 | `get_reset_reason`    | `esp_reset_reason()` mapped to a string       |
 | `get_wakeup_cause`    | `esp_sleep_get_wakeup_causes()` as a string   |
@@ -118,7 +118,7 @@ The standalone library tests use the POSIX platform. The Node.js addon has its o
 
 `yield()` is called between loop iterations that have work due now. It need not sleep on every call, since a sleep on FreeRTOS lasts until the next tick and would limit the loop to one pass per tick. On FreeRTOS, it runs tasks of equal priority on every call and sleeps often enough for the idle task to run; the WiFi stack and Bluetooth run at higher priorities and preempt the loop regardless. On POSIX, a short sleep avoids burning CPU.
 
-`wait(timeout_us)` blocks the loop's task when nothing is due, until the timeout or a `wake()`. A wake that lands before the wait is kept, so a producer never has to know whether the loop is asleep. Both are optional; without them the loop yields between passes. Code outside the runtime calls `wake()` through `MIK_Wake()`. An interrupt handler needs the port's own variant, such as the ESP32 port's `MIK_WakeFromISR()` in `mikrojs_esp32.h`. See [Event loop](event-loop.md#waiting-between-passes).
+`wait(timeout_us)` blocks the loop's task when nothing is due, until the timeout or a `wake()`. A wake that lands before the wait is kept, so a producer never has to know whether the loop is asleep. The wait may end early, since the loop works out the next timeout again on every pass, but a wait that ends late delays the timer it was for. The ESP32 port therefore ends a short wait with a one-shot `esp_timer` at the deadline, because a FreeRTOS timeout counts whole ticks. Both are optional; without them the loop yields between passes. Code outside the runtime calls `wake()` through `MIK_Wake()`. An interrupt handler needs the port's own variant, such as the ESP32 port's `MIK_WakeFromISR()` in `mikrojs_esp32.h`. See [Event loop](event-loop.md#waiting-between-passes).
 
 ### Memory and filesystem info
 
