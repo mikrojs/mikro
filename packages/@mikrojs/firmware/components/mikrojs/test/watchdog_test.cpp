@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "esp_freertos_hooks.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -78,6 +79,34 @@ TEST_CASE("feed_watchdog follows CONFIG_ESP_TASK_WDT_EN", "[watchdog]") {
 #else
     TEST_ASSERT_NULL(platform->feed_watchdog);
 #endif
+}
+
+static volatile uint32_t s_idle_runs;
+
+static bool count_idle_run(void) {
+    s_idle_runs = s_idle_runs + 1;
+    return true;
+}
+
+TEST_CASE("yield skips most tick sleeps and still lets IDLE run", "[watchdog]") {
+    const MIKPlatform* platform = MIK_GetPlatform();
+    const BaseType_t core = xPortGetCoreID();
+    s_idle_runs = 0;
+    TEST_ASSERT_EQUAL(ESP_OK, esp_register_freertos_idle_hook_for_cpu(count_idle_run, core));
+    uint32_t yields = 0;
+    const TickType_t t0 = xTaskGetTickCount();
+    const int64_t start = esp_timer_get_time();
+    while (esp_timer_get_time() - start < 1000 * 1000) {
+        platform->yield();
+        yields++;
+    }
+    const uint32_t ticks = xTaskGetTickCount() - t0;
+    esp_deregister_freertos_idle_hook_for_cpu(count_idle_run, core);
+    /* A sleep on every yield would make these about equal. */
+    TEST_ASSERT_GREATER_THAN_UINT32(ticks * 5, yields);
+    /* About ten sleeps in the second; one that starts just before a tick can
+     * end before IDLE gets to its hook. */
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(3, s_idle_runs);
 }
 
 /* ── Blocking deadline ───────────────────────────────────────────── */

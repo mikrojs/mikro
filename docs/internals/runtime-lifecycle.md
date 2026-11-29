@@ -115,6 +115,8 @@ while (MIK_Loop(mik_rt) == 0) {
 
 A return value of `0` means "keep going." A non-zero return means the runtime must stop (either an unhandled exception or a stop request). See [Event Loop](/internals/event-loop) for what happens inside each iteration.
 
+This loop never blocks. On ESP-IDF `yield()` does not sleep on every call, so an idle runtime driven this way keeps the CPU busy. The protocol serve loop blocks in `wait()` when nothing is due; see [Waiting between passes](/internals/event-loop#waiting-between-passes).
+
 ## Stopping
 
 The runtime can be stopped in several ways:
