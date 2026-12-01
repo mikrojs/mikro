@@ -252,9 +252,12 @@ describe('build', () => {
 
   describe('log level', () => {
     // A production build unless `env` says otherwise: the level it resolved, and
-    // whether the minified entry kept the call.
+    // which of the calls the minified entry kept.
     async function buildConsoleLog(options: {logLevel?: LogLevel; env?: MikroEnv} = {}) {
-      writeFileSync(pathlib.join(tempDir, 'app', 'main.ts'), "console.log('hi')\n")
+      writeFileSync(
+        pathlib.join(tempDir, 'app', 'main.ts'),
+        "console.log('hi')\nconsole.debug('detail')\n",
+      )
       const buildDir = pathlib.join(tempDir, 'out')
       const events = await lastValueFrom(
         build('app/main.ts', buildDir, {
@@ -268,7 +271,11 @@ describe('build', () => {
         (e): e is Extract<BuildEvent, {type: 'settings'}> => e.type === 'settings',
       )
       const code = readFileSync(pathlib.join(buildDir, 'app', 'main.js'), 'utf-8')
-      return {logLevel: settings?.logLevel, keepsLog: code.includes('console.log')}
+      return {
+        logLevel: settings?.logLevel,
+        keepsLog: code.includes('console.log'),
+        keepsDebug: code.includes('console.debug'),
+      }
     }
 
     function configureLogLevel(logLevel: LogLevel) {
@@ -278,20 +285,29 @@ describe('build', () => {
       )
     }
 
-    it('drops console.log from a production build by default', async () => {
-      expect(await buildConsoleLog()).to.deep.equal({logLevel: 'warn', keepsLog: false})
+    it('keeps console.log and drops console.debug in a production build by default', async () => {
+      expect(await buildConsoleLog()).to.deep.equal({
+        logLevel: 'info',
+        keepsLog: true,
+        keepsDebug: false,
+      })
     })
 
-    it('keeps console.log in a development build by default', async () => {
+    it('keeps every call in a development build by default', async () => {
       expect(await buildConsoleLog({env: 'development'})).to.deep.equal({
         logLevel: 'debug',
         keepsLog: true,
+        keepsDebug: true,
       })
     })
 
     it('uses build.logLevel from mikro.config.ts over the production default', async () => {
-      configureLogLevel('debug')
-      expect(await buildConsoleLog()).to.deep.equal({logLevel: 'debug', keepsLog: true})
+      configureLogLevel('warn')
+      expect(await buildConsoleLog()).to.deep.equal({
+        logLevel: 'warn',
+        keepsLog: false,
+        keepsDebug: false,
+      })
     })
 
     it('uses --loglevel over mikro.config.ts', async () => {
@@ -299,6 +315,7 @@ describe('build', () => {
       expect(await buildConsoleLog({logLevel: 'warn'})).to.deep.equal({
         logLevel: 'warn',
         keepsLog: false,
+        keepsDebug: false,
       })
     })
   })

@@ -489,9 +489,9 @@ export function build(
       const minifier = options.minifier ?? config?.build?.minifier ?? 'esbuild'
       const minifyLevel = options.minifyLevel ?? config?.build?.minifyLevel ?? 'default'
       // --loglevel, then mikro.config.ts, then per environment: production
-      // drops console.debug/log/info, development and test keep every call.
+      // drops console.debug, development and test keep every call.
       const logLevel =
-        options.logLevel ?? config?.build?.logLevel ?? (env === 'production' ? 'warn' : 'debug')
+        options.logLevel ?? config?.build?.logLevel ?? (env === 'production' ? 'info' : 'debug')
       const pureFuncs = LOG_LEVEL_PURE_FUNCS[logLevel]
       const entryJs = entry.replace(/\.ts$/, '.js')
       const entryOutputPath =

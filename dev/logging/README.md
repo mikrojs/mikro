@@ -16,8 +16,11 @@ Dev fixture for two related but separate concerns:
 ```sh
 pnpm install
 
-# Default (deploy defaults to --loglevel=warn): strips debug, log, info
+# Default (deploy defaults to --loglevel=info): strips debug
 pnpm run deploy
+
+# Strip debug, log and info
+pnpm run deploy -- --loglevel=warn
 
 # Keep everything
 pnpm run deploy -- --loglevel=debug
@@ -31,7 +34,7 @@ pnpm run dev
 
 ## What to look for
 
-With `--loglevel=warn` (the deploy default), you should only see `Warn!` and `Error!` in the console output. With `--loglevel=debug`, all five levels appear.
+With `--loglevel=info` (the deploy default), you should see every level except `Debug!`. With `--loglevel=warn`, only `Warn!` and `Error!` appear. With `--loglevel=debug`, all five levels appear.
 
 ## Pulling the log file
 
