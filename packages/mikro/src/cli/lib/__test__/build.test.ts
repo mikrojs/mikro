@@ -365,6 +365,16 @@ describe('build', () => {
     expect(listed).to.deep.equal(['/app/main.js', '/app/mikro.config.json', '/app/package.json'])
   })
 
+  it('refuses an app whose package.json lacks "type": "module"', async () => {
+    writeFileSync(
+      pathlib.join(tempDir, 'package.json'),
+      JSON.stringify({name: 'fixture', version: '0.0.0'}),
+    )
+    const buildDir = pathlib.join(tempDir, 'out')
+    await expect(runBuild('app/main.ts', buildDir)).rejects.toThrow(/"type": "module"/)
+    expect(existsSync(buildDir)).to.equal(false)
+  })
+
   it('reports trace problems as a UserError, so the CLI prints them without a stack', async () => {
     writeFileSync(pathlib.join(tempDir, 'app', 'main.ts'), "import 'lalala'\n")
     await expect(runBuild('app/main.ts', pathlib.join(tempDir, 'out'))).rejects.toBeInstanceOf(
