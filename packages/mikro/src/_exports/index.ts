@@ -90,6 +90,17 @@ export interface MikroJSBuildConfig {
    * CLI `--loglevel` flag overrides this setting. Default: 'info' in the
    * production environment, 'debug' in development and test (see {@link MikroEnv}). */
   logLevel?: LogLevel
+  /** Glob patterns, relative to the project root, for files to deploy at their
+   * project paths besides the ones the build finds. The build deploys a file
+   * the app reads with `readFile` or `readStream` from `mikro/fs` when it can
+   * work out the path: a relative string, or `import.meta.dirname` followed by
+   * a string. List here the files it reads by a computed path:
+   *
+   * ```ts
+   * build: {include: ['app/static/**']}
+   * ```
+   */
+  include?: string[]
 }
 
 export interface MikroJSWifiConfig {

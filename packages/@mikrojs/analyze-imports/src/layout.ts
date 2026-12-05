@@ -15,6 +15,8 @@ export interface SourceFile {
   source: string
   /** Import specifiers to replace so the device loads them by relative path. */
   rewrites: Rewrite[]
+  /** A module reads the file with `mikro/fs`: deploy it as it is. */
+  asset?: true
 }
 
 /** A file the layout writes itself: a package's deployed package.json. */
@@ -114,15 +116,17 @@ export function layout(graph: Graph, root: string): Layout {
   }
 
   function deployPath(module: TracedModule): string | undefined {
+    // A file read keeps its name: the module reads it by that name.
+    const named = (path: string) => (module.asset ? path : outputName(path))
     if (isAppFile(module.path)) {
-      return outputName(relative(root, module.path).split(sep).join('/'))
+      return named(relative(root, module.path).split(sep).join('/'))
     }
     if (module.package === undefined) return undefined
     const inPackage = relative(module.package, module.path).split(sep).join('/')
     // The device finds a package by name through node_modules/<dir>/package.json.
     // That path is for the package.json the layout writes (or leaves out), so
     // the package's own deploys under another name.
-    const name = inPackage === 'package.json' ? '_package.json' : outputName(inPackage)
+    const name = inPackage === 'package.json' ? '_package.json' : named(inPackage)
     return deployDirs.get(module.package) + '/' + name
   }
 
@@ -139,7 +143,7 @@ export function layout(graph: Graph, root: string): Layout {
       continue
     }
     paths.set(module.path, path)
-    files.set(path, {source: module.path, rewrites: []})
+    files.set(path, {source: module.path, rewrites: [], ...(module.asset ? {asset: true} : {})})
   }
 
   // Per named package, the subpaths the app imports it by and the file each
@@ -148,6 +152,21 @@ export function layout(graph: Graph, root: string): Layout {
   const externals = new Map<string, 'static' | 'dynamic'>()
   for (const module of graph.modules.values()) {
     const from = paths.get(module.path)
+    // The device reads the file at the path the module names, so it must deploy
+    // there: in the app, or in the module's own package.
+    for (const read of module.reads) {
+      const target = graph.modules.get(read.target)!
+      const leaves =
+        read.from === 'root' || isAppFile(module.path)
+          ? !isAppFile(target.path)
+          : isAppFile(target.path) || target.package !== module.package
+      if (paths.has(target.path) && !leaves) continue
+      const shown = relative(root, target.path).split(sep).join('/')
+      problems.push(
+        `Cannot deploy "${shown}", read in "${from ?? module.path}": it is outside ` +
+          (read.from === 'root' || isAppFile(module.path) ? 'the app directory' : 'its package'),
+      )
+    }
     for (const ref of module.imports) {
       if (ref.target.type === 'external') {
         if (externals.get(ref.specifier) !== 'static') externals.set(ref.specifier, ref.kind)

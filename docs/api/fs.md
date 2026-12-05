@@ -22,9 +22,9 @@ import {
 
 File I/O against the on-device LittleFS partition. Absolute paths start at the root of the partition, where your data goes. Relative paths start at `/build`, the deployed app, as if it were the current directory. `..` segments are normalized and cannot go above the root.
 
-## Static files
+## App files
 
-Files in a `static/` folder next to the entry, or in a folder above it, deploy with the app and keep their place relative to the modules. Read them through [`import.meta.dirname`](/api/globals#import-meta), the folder of the current module:
+A file that the app reads with `readFile` or `readStream` deploys with the app, at its project path, when the build can tell which file it is. That is the case for a relative path written as a string, and for [`import.meta.dirname`](/api/globals#import-meta), the folder of the current module, followed by a string. A `const` that holds such a path works too. The file deploys as it is, and the build fails when it is missing.
 
 ```ts twoslash
 import {readFile} from 'mikro/fs'
@@ -34,6 +34,8 @@ const logo = readFile(`${import.meta.dirname}/static/logo.pbm`).orPanic('missing
 ```
 
 The app deploys to `/build` with the folders of the project, so a relative path reads the app's files the way it does from the project root: `readFile('app/static/logo.pbm')`. Don't hard-code `/build`: such a path only exists on the device. For a file next to a module, prefer `import.meta.dirname`, which keeps working when you move the folder or publish the code as a package.
+
+The build cannot see a file whose path is made at runtime, such as `` `${import.meta.dirname}/static/${name}` ``. List those files in [`build.include`](/config#buildinclude). The [`no-untraced-file-read`](/eslint-rules#no-untraced-file-read) lint rule points out these reads.
 
 `/build` is read-only, and so is `/.mikro`, where the device keeps its own files. Writing to either fails with `FSError.AccessDenied`. A relative path starts in `/build`, so write with absolute paths. Store data anywhere else, such as `/readings.csv` or `/data/`.
 

@@ -187,6 +187,22 @@ import {app} from 'mikro/sys'
 console.log('%s %s', app.name, app.version)
 ```
 
+### `@mikrojs/no-untraced-file-read` {#no-untraced-file-read}
+
+**Severity:** warn
+
+Flags a `readFile` or `readStream` from `mikro/fs` whose path starts as an app file but is made at runtime. The build only deploys the files it can tell the app reads (see [App files](/api/fs#app-files)), so such a file is missing on the device unless [`build.include`](/config#buildinclude) lists it.
+
+```typescript
+// Flagged: the build can't tell which file this is
+readFile(`${import.meta.dirname}/static/${name}`)
+
+// Good: the build deploys app/static/logo.pbm
+readFile(`${import.meta.dirname}/static/logo.pbm`)
+```
+
+A path that starts with a variable is not flagged, since it may be an absolute path to data.
+
 ### `@mikrojs/no-sparse-arrays` {#no-sparse-arrays}
 
 **Severity:** warn

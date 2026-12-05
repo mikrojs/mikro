@@ -6,10 +6,11 @@ import {
   applyRewrites,
   type DeployedFile,
   type DuplicatePackage,
+  findFileReads,
   type Rewrite,
   traceImports,
 } from '@mikrojs/analyze-imports'
-import {mkdir, readdir, readFile, rm, stat, unlink, writeFile} from 'fs/promises'
+import {glob, mkdir, readdir, readFile, realpath, rm, stat, unlink, writeFile} from 'fs/promises'
 import {
   concat,
   defer,
@@ -173,6 +174,30 @@ function mikrojsExternalsPlugin(
           return {path: args.path, external: true}
         }
         return null
+      })
+    },
+  }
+}
+
+/** A bundle reports its own folder as `import.meta.dirname`, which is the entry's.
+ *  Point each module's back at the folder it deploys to unbundled. */
+function moduleDirnamePlugin(entryDir: string): import('esbuild').Plugin {
+  return {
+    name: 'mikrojs-module-dirname',
+    setup(build) {
+      build.onLoad({filter: /\.[cm]?[jt]s$/}, async (args) => {
+        const source = await readFile(args.path, 'utf-8')
+        if (!source.includes('import.meta.dirname')) return null
+        const folder = await deployFolder(pathlib.dirname(args.path))
+        if (folder === undefined) return null
+        const rel = pathlib.posix.relative(toPosix(entryDir), folder)
+        if (rel === '') return null
+        // Textual, so a string literal that spells it out changes too.
+        const contents = source.replaceAll(
+          /\bimport\.meta\.dirname\b/g,
+          `(import.meta.dirname + ${JSON.stringify('/' + rel)})`,
+        )
+        return {contents, loader: /\.[cm]?ts$/.test(args.path) ? 'ts' : 'js'}
       })
     },
   }
@@ -360,7 +385,13 @@ export async function trace(entries: string[]) {
   for (const [id, owner] of nativeOwners) {
     recordNative(nativeImports, id, externals.get(id) === 'dynamic' ? 'dynamic' : 'static', owner)
   }
-  return {files, duplicatePackages, builtinImports, nativeImports}
+  // Files the app reads with mikro/fs: they deploy as they are.
+  const assets = [...files].filter(([, file]) => 'asset' in file).map(([path]) => path)
+  // Real paths of the files that deploy as modules.
+  const modules = [...files.values()].flatMap((file) =>
+    'source' in file && !file.asset ? [file.source] : [],
+  )
+  return {files, duplicatePackages, builtinImports, nativeImports, assets, modules}
 }
 
 const REWRITABLE = ['.ts', '.js', '.mjs']
@@ -377,11 +408,16 @@ function writeTraced(
   entries: string[],
   buildDir: string,
   options: TransformOptions,
-  onImports: (builtins: Map<string, BuiltinImportKind>, natives: Map<string, NativeImport>) => void,
+  onImports: (
+    builtins: Map<string, BuiltinImportKind>,
+    natives: Map<string, NativeImport>,
+    assets: string[],
+    modules: string[],
+  ) => void,
 ): Observable<BuildEvent> {
   return defer(() => trace(entries)).pipe(
-    mergeMap(({files, duplicatePackages, builtinImports, nativeImports}) => {
-      onImports(builtinImports, nativeImports)
+    mergeMap(({files, duplicatePackages, builtinImports, nativeImports, assets, modules}) => {
+      onImports(builtinImports, nativeImports, assets, modules)
       return concat(
         duplicatePackagesEvent(duplicatePackages),
         writeTracedFiles(files, buildDir, options),
@@ -399,6 +435,8 @@ function writeTracedFiles(
     mergeMap(async ([path, file]) => {
       // A package.json the trace wrote, so the package is importable by name.
       if ('contents' in file) return output(buildDir, path, file.contents)
+      // A file the app reads with mikro/fs deploys as it is.
+      if (file.asset) return output(buildDir, path, await readFile(file.source))
       const {source, rewrites} = file
       const contents = await transform(source, await readFile(source), rewrites, options)
       return output(buildDir, path, contents)
@@ -508,14 +546,20 @@ export function build(
       // emitted after it.
       let builtinImports: Map<string, BuiltinImportKind> | undefined
       let nativeImports: Map<string, NativeImport> | undefined
+      // Deploy paths of the files that deploy as they are, not as bytecode.
+      const plainFiles: string[] = []
+      // Real paths of the app's modules, which build.include cannot list.
+      const moduleSources = new Set<string>()
 
       const writeFilesUnbundled = writeTraced(
         [entry],
         buildDir,
         {minify: options.minify, minifier, minifyLevel, pureFuncs},
-        (traced, natives) => {
+        (traced, natives, assets, modules) => {
           builtinImports = traced
           nativeImports = natives
+          plainFiles.push(...assets)
+          modules.forEach((m) => moduleSources.add(m))
         },
       )
 
@@ -545,6 +589,7 @@ export function build(
             outdir: virtualOutdir,
             outbase: entryDir,
             write: false,
+            metafile: true,
             minify: useEsbuildMinify,
             treeShaking: true,
             target: 'es2024',
@@ -560,6 +605,7 @@ export function build(
                 },
                 (id, kind, owner) => recordNative(bundleNatives, id, kind, owner),
               ),
+              moduleDirnamePlugin(entryDir),
             ],
             ...(pureFuncs.length > 0 ? {pure: pureFuncs} : undefined),
           })
@@ -588,6 +634,12 @@ export function build(
           const outputPath =
             outputPrefix === '.' || outputPrefix === '' ? rel : pathlib.join(outputPrefix, rel)
           await output(buildDir, outputPath, code)
+        }
+        const inputs = Object.keys(result.metafile.inputs)
+        for (const input of inputs) moduleSources.add(pathlib.resolve(input))
+        for (const [path, source] of await bundleReads(inputs)) {
+          await output(buildDir, path, await readFile(source))
+          plainFiles.push(path)
         }
       }).pipe(ignoreElements())
 
@@ -624,39 +676,10 @@ export function build(
         )
       })
 
-      // Locate the project's static/ directory by walking up from the
-      // entry's parent until we find one. This handles both the
-      // `mikro deploy` case (entry = app/main.ts → static at app/static/)
-      // and the `mikro test` case (entry = app/**/x.test.ts → still
-      // resolves the same app/static/ by walking up). The search stops
-      // at the cwd so a user running from the wrong directory doesn't
-      // accidentally pick up an unrelated static dir.
-      const staticDir = (() => {
-        let dir = pathlib.dirname(entry)
-        while (dir !== '.' && dir !== '' && dir !== '/') {
-          const candidate = pathlib.join(dir, 'static')
-          if (existsSync(candidate)) return candidate
-          const parent = pathlib.dirname(dir)
-          if (parent === dir) break
-          dir = parent
-        }
-        const rootCandidate = 'static'
-        if (existsSync(rootCandidate)) return rootCandidate
-        return null
-      })()
-      // The static dir deploys at its project path, so a module reads it
-      // relative to import.meta.dirname as it sits in the project.
-      let staticFiles: string[] = []
-      const writeStatic = defer(async () => {
-        if (!staticDir) return
-        try {
-          const s = await stat(staticDir)
-          if (s.isDirectory()) {
-            staticFiles = await copyStaticDir(staticDir, buildDir)
-          }
-        } catch {
-          // No static directory — nothing to copy
-        }
+      const writeIncluded = defer(async () => {
+        plainFiles.push(
+          ...(await writeIncludes(config?.build?.include ?? [], buildDir, moduleSources)),
+        )
       })
 
       return concat(
@@ -681,24 +704,8 @@ export function build(
         ),
         writePackageJson.pipe(ignoreElements()),
         writeConfig.pipe(ignoreElements()),
-        writeStatic.pipe(ignoreElements()),
-        options.bytecode
-          ? concat(
-              phase('Compiling bytecode'),
-              defer(() => {
-                const keepPlain = new Set([
-                  pathlib.resolve(buildDir, 'package.json'),
-                  pathlib.resolve(buildDir, 'mikro.config.json'),
-                  ...staticFiles,
-                ])
-                return compileJson(buildDir, keepPlain)
-              }).pipe(ignoreElements()),
-              defer(() => {
-                const skip = new Set(staticFiles)
-                return compileBytecode(buildDir, skip)
-              }).pipe(ignoreElements()),
-            )
-          : EMPTY,
+        writeIncluded.pipe(ignoreElements()),
+        options.bytecode ? defer(() => compileAll(buildDir, plainFiles)) : EMPTY,
         defer(() => collectOutputFiles(buildDir)).pipe(mergeMap((events) => from(events))),
         of({type: 'done' as const}),
       )
@@ -751,13 +758,20 @@ export function buildTests(
       let builtinImports: Map<string, BuiltinImportKind> | undefined
       let nativeImports: Map<string, NativeImport> | undefined
 
+      // Deploy paths of the files that deploy as they are, not as bytecode.
+      const plainFiles: string[] = []
+      // Real paths of the app's modules, which build.include cannot list.
+      const moduleSources = new Set<string>()
+
       const writeFiles = writeTraced(
         entries,
         buildDir,
         {minify: options.minify, minifier, minifyLevel, pureFuncs},
-        (traced, natives) => {
+        (traced, natives, assets, modules) => {
           builtinImports = traced
           nativeImports = natives
+          plainFiles.push(...assets)
+          modules.forEach((m) => moduleSources.add(m))
         },
       )
 
@@ -782,32 +796,10 @@ export function buildTests(
         return output(buildDir, 'mikro.config.json', JSON.stringify(serializeRuntimeConfig(config)))
       })
 
-      // Locate static/ by walking up from the first entry (same heuristic
-      // as build()). All tests in one project share one static dir.
-      const staticDir = (() => {
-        let dir = pathlib.dirname(entries[0]!)
-        while (dir !== '.' && dir !== '' && dir !== '/') {
-          const candidate = pathlib.join(dir, 'static')
-          if (existsSync(candidate)) return candidate
-          const parent = pathlib.dirname(dir)
-          if (parent === dir) break
-          dir = parent
-        }
-        const rootCandidate = 'static'
-        if (existsSync(rootCandidate)) return rootCandidate
-        return null
-      })()
-      let staticFiles: string[] = []
-      const writeStatic = defer(async () => {
-        if (!staticDir) return
-        try {
-          const s = await stat(staticDir)
-          if (s.isDirectory()) {
-            staticFiles = await copyStaticDir(staticDir, buildDir)
-          }
-        } catch {
-          // No static directory — nothing to copy
-        }
+      const writeIncluded = defer(async () => {
+        plainFiles.push(
+          ...(await writeIncludes(config?.build?.include ?? [], buildDir, moduleSources)),
+        )
       })
 
       return concat(
@@ -822,24 +814,8 @@ export function buildTests(
         ),
         writePackageJson.pipe(ignoreElements()),
         writeConfig.pipe(ignoreElements()),
-        writeStatic.pipe(ignoreElements()),
-        options.bytecode
-          ? concat(
-              phase('Compiling bytecode'),
-              defer(() => {
-                const keepPlain = new Set([
-                  pathlib.resolve(buildDir, 'package.json'),
-                  pathlib.resolve(buildDir, 'mikro.config.json'),
-                  ...staticFiles,
-                ])
-                return compileJson(buildDir, keepPlain)
-              }).pipe(ignoreElements()),
-              defer(() => {
-                const skip = new Set(staticFiles)
-                return compileBytecode(buildDir, skip)
-              }).pipe(ignoreElements()),
-            )
-          : EMPTY,
+        writeIncluded.pipe(ignoreElements()),
+        options.bytecode ? defer(() => compileAll(buildDir, plainFiles)) : EMPTY,
         defer(() => collectOutputFiles(buildDir)).pipe(mergeMap((events) => from(events))),
         of({type: 'done' as const}),
       )
@@ -914,21 +890,152 @@ function compileJson(buildDir: string, keepPlain: Set<string>) {
   )
 }
 
-/** Copies `srcDir` (cwd-relative) into `buildDir` at the same path. */
-async function copyStaticDir(srcDir: string, buildDir: string): Promise<string[]> {
-  const copied: string[] = []
-  const entries = await readdir(srcDir, {withFileTypes: true})
-  for (const entry of entries) {
-    const srcPath = pathlib.join(srcDir, entry.name)
-    if (entry.isDirectory()) {
-      copied.push(...(await copyStaticDir(srcPath, buildDir)))
-    } else {
-      const data = await readFile(srcPath)
-      await output(buildDir, srcPath, data)
-      copied.push(pathlib.resolve(buildDir, srcPath))
+/** Compiles the JS and JSON in `buildDir` to bytecode, except `plain` (deploy
+ *  paths) and the package.json and mikro.config.json the device reads. */
+function compileAll(buildDir: string, plain: string[]): Observable<BuildEvent> {
+  const keepPlain = new Set(
+    ['package.json', 'mikro.config.json', ...plain].map((path) => pathlib.resolve(buildDir, path)),
+  )
+  return concat(
+    phase('Compiling bytecode'),
+    compileJson(buildDir, keepPlain).pipe(ignoreElements()),
+    compileBytecode(buildDir, keepPlain).pipe(ignoreElements()),
+  )
+}
+
+function outsideProject(path: string) {
+  return pathlib.isAbsolute(path) || path === '..' || path.startsWith('..' + pathlib.sep)
+}
+
+const toPosix = (path: string) => path.split(pathlib.sep).join('/')
+
+/** Where the files of `dir` deploy, as an unbundled build lays them out: an app
+ *  folder at its project path, a package's under node_modules/<name>/.
+ *  Undefined for a folder in no named package. */
+async function deployFolder(dir: string): Promise<string | undefined> {
+  const rel = pathlib.relative(process.cwd(), dir)
+  if (!outsideProject(rel) && !rel.split(pathlib.sep).includes('node_modules')) {
+    return toPosix(rel)
+  }
+  for (let pkg = dir; pkg !== pathlib.dirname(pkg); pkg = pathlib.dirname(pkg)) {
+    const pjson = pathlib.join(pkg, 'package.json')
+    if (!existsSync(pjson)) continue
+    const {name} = JSON.parse(await readFile(pjson, 'utf-8')) as {name?: unknown}
+    if (typeof name !== 'string') continue
+    return pathlib.posix.join('node_modules', name, toPosix(pathlib.relative(pkg, dir)))
+  }
+  return undefined
+}
+
+/** Files the bundled modules read with mikro/fs, by deploy path. A bundled
+ *  module keeps the folder it deploys to unbundled as import.meta.dirname
+ *  (moduleDirnamePlugin), so each file deploys there too. */
+async function bundleReads(inputs: string[]): Promise<Map<string, string>> {
+  const files = new Map<string, string>()
+  const problems: string[] = []
+  const modules = new Set(
+    inputs.filter((i) => /\.[cm]?[jt]s$/.test(i)).map((i) => pathlib.resolve(i)),
+  )
+  for (const input of inputs) {
+    if (!/\.[cm]?[jt]s$/.test(input)) continue
+    const module = pathlib.resolve(input)
+    const moduleDir = pathlib.dirname(module)
+    for (const read of await findFileReads(module, await readFile(module, 'utf-8'))) {
+      const fromModule = read.from === 'module'
+      const source = pathlib.resolve(fromModule ? moduleDir : process.cwd(), read.path)
+      const shown = toPosix(pathlib.relative(process.cwd(), source))
+      const folder = fromModule ? await deployFolder(moduleDir) : '.'
+      const path =
+        folder === undefined
+          ? undefined
+          : pathlib.posix.normalize(pathlib.posix.join(folder, read.path))
+      // The file must deploy where the module reads it: in the app, or in the
+      // module's own package.
+      const at = await deployFolder(pathlib.dirname(source))
+      if (
+        path === undefined ||
+        at === undefined ||
+        pathlib.posix.join(at, pathlib.basename(source)) !== path
+      ) {
+        const where =
+          fromModule && (folder ?? '').startsWith('node_modules/')
+            ? 'its package'
+            : 'the app directory'
+        problems.push(`Cannot deploy "${shown}", read in "${input}": it is outside ${where}`)
+        continue
+      }
+      const kind = await stat(source).catch((err: NodeJS.ErrnoException) => {
+        if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return undefined
+        throw err
+      })
+      if (!kind?.isFile()) {
+        problems.push(
+          `Cannot deploy "${shown}", read in "${input}": ` +
+            (kind === undefined ? 'there is no such file' : 'it is not a file'),
+        )
+        continue
+      }
+      // Bundled, it is not on the device to read; unbundled, it deploys built.
+      if (modules.has(source)) {
+        problems.push(`Cannot deploy "${shown}": it is imported as a module and read as a file`)
+        continue
+      }
+      const other = files.get(path)
+      if (other !== undefined && other !== source) {
+        const otherShown = toPosix(pathlib.relative(process.cwd(), other))
+        problems.push(`Cannot deploy "${shown}" and "${otherShown}": both deploy to "${path}"`)
+        continue
+      }
+      files.set(path, source)
     }
   }
-  return copied
+  if (problems.length > 0) throw new UserError(problems.join('\n'))
+  return files
+}
+
+/** Copies the files `patterns` (build.include) match into `buildDir` at their
+ *  project paths, and returns those paths. Runs after everything else is
+ *  written, so it can refuse to replace a file the build wrote. `modules` are
+ *  the real paths of the app's modules. */
+async function writeIncludes(
+  patterns: string[],
+  buildDir: string,
+  modules: Set<string>,
+): Promise<string[]> {
+  const files = new Map<string, string>()
+  for (const pattern of patterns) {
+    let matched = false
+    for await (const entry of glob(pattern, {withFileTypes: true})) {
+      if (!entry.isFile()) continue
+      const source = pathlib.resolve(entry.parentPath, entry.name)
+      const path = pathlib.relative(process.cwd(), source)
+      if (outsideProject(path)) {
+        throw new UserError(
+          `build.include: "${pattern}" matches "${source}", which is outside the project`,
+        )
+      }
+      matched = true
+      files.set(path.split(pathlib.sep).join('/'), source)
+    }
+    if (!matched) throw new UserError(`build.include: "${pattern}" matches no files`)
+  }
+  for (const [path, source] of files) {
+    if (modules.has(await realpath(source))) {
+      throw new UserError(
+        `build.include: "${path}" is part of the built app, so it cannot be included`,
+      )
+    }
+    const dest = pathlib.join(buildDir, path)
+    if (existsSync(dest)) {
+      // Read and listed: the file is in place already.
+      if ((await readFile(dest)).equals(await readFile(source))) continue
+      throw new UserError(
+        `build.include: "${path}" is part of the built app, so it cannot be included`,
+      )
+    }
+    await output(buildDir, path, await readFile(source))
+  }
+  return [...files.keys()]
 }
 
 /** The contents a traced source file deploys with. `rewrites` are offsets into

@@ -20,11 +20,12 @@ it('lays out a graph without reading anything', () => {
             },
             {specifier: 'mikro/wifi', kind: 'dynamic', target: {type: 'external'}},
           ],
+          reads: [],
         },
       ],
       [
         '/store/font@2/index.js',
-        {path: '/store/font@2/index.js', package: '/store/font@2', imports: []},
+        {path: '/store/font@2/index.js', package: '/store/font@2', imports: [], reads: []},
       ],
     ]),
     packages: new Map([
@@ -55,8 +56,8 @@ it('lays out a graph without reading anything', () => {
 it('reports two sources that deploy to one path', () => {
   const graph: Graph = {
     modules: new Map([
-      ['/ws/app/a.ts', {path: '/ws/app/a.ts', imports: []}],
-      ['/ws/app/a.js', {path: '/ws/app/a.js', imports: []}],
+      ['/ws/app/a.ts', {path: '/ws/app/a.ts', imports: [], reads: []}],
+      ['/ws/app/a.js', {path: '/ws/app/a.js', imports: [], reads: []}],
     ]),
     packages: new Map(),
     problems: [],
@@ -70,7 +71,7 @@ it('reports two sources that deploy to one path', () => {
 it('treats an app that sits under a node_modules as an app', () => {
   const root = '/ws/node_modules/app'
   const graph: Graph = {
-    modules: new Map([[`${root}/main.js`, {path: `${root}/main.js`, package: root, imports: []}]]),
+    modules: new Map([[`${root}/main.js`, {path: `${root}/main.js`, package: root, imports: [], reads: []}]]),
     packages: new Map([[root, {dir: root, name: 'app'}]]),
     problems: [],
   }
