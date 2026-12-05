@@ -33,6 +33,9 @@ export default defineConfig({
             // dist files. The mikro:* conditions ungate the feature-gated
             // subpaths (mikro/wifi, mikro/ble, ...) so docs samples resolve.
             customConditions: ['development', 'mikro:wifi', 'mikro:ble', 'mikro:i2s'],
+            // Samples import .ts files, as the mikro/tsconfig preset allows.
+            allowImportingTsExtensions: true,
+            rewriteRelativeImportExtensions: true,
           },
         },
       }),

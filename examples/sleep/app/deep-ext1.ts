@@ -20,7 +20,7 @@
 import {canWakeFromExt1, deepSleep, sleep} from 'mikro/sleep'
 import {board, getWakeupCause} from 'mikro/sys'
 
-import {blinkLed} from './led.js'
+import {blinkLed} from './led.ts'
 
 const BUTTON = 0 // RTC-capable on every XIAO chip with EXT1
 

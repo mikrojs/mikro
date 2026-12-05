@@ -50,7 +50,7 @@ WiFi + HTTPS is the biggest consumer. A simple blinky uses almost nothing, but a
 
 ```ts
 if (sensorConnected) {
-  const {readSensor} = await import('./sensor.js')
+  const {readSensor} = await import('./sensor.ts')
   readSensor()
 }
 ```
@@ -70,7 +70,7 @@ export function runPhase(input: unknown) {
 import {withUnload} from 'mikro/module'
 declare const input: unknown
 // ---cut---
-const status = await withUnload(import('./phases/modem.js'), (modem) => modem.runPhase(input))
+const status = await withUnload(import('./phases/modem.ts'), (modem) => modem.runPhase(input))
 // The modem phase is unloaded and its heap reclaimed by the time
 // this resolves.
 ```

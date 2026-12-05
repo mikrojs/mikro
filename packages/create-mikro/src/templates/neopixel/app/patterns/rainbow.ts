@@ -2,7 +2,7 @@ import type { NeoPixel } from "mikro/neopixel";
 import { ok } from "mikro/result";
 import { sleep } from "mikro/sleep";
 
-import { hsv } from "../color.js";
+import { hsv } from "../color.ts";
 
 /** Rainbow: rotate a full spectrum around the ring */
 export async function rainbow(pixels: NeoPixel, numLeds: number, brightness: number, ms: number) {

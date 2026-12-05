@@ -3,7 +3,7 @@
  *
  *  ```ts
  *  const status = await withUnload(
- *    import('./phases/modem.js'),
+ *    import('./phases/modem.ts'),
  *    (modem) => modem.runPhase(input),
  *  )
  *  ```
