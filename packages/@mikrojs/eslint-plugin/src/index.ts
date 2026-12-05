@@ -10,6 +10,7 @@ import {noThrow} from './rules/no-throw.ts'
 import {noTryCatch} from './rules/no-try-catch.ts'
 import {noUnhandledResult} from './rules/no-unhandled-result.ts'
 import {noUnsafeBuiltins} from './rules/no-unsafe-builtins.ts'
+import {preferTsExtension} from './rules/prefer-ts-extension.ts'
 
 const plugin = {
   meta: {
@@ -29,6 +30,8 @@ const plugin = {
     'no-temporal': noTemporal,
     'no-sparse-arrays': noSparseArrays,
     'no-device-imports-in-config': noDeviceImportsInConfig,
+    // Opt-in: not in `recommended`.
+    'prefer-ts-extension': preferTsExtension,
   },
   configs: {} as Record<string, unknown[]>,
 }

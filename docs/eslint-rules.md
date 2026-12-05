@@ -177,3 +177,17 @@ Flags access to the `Temporal` API. The Temporal API is not available in QuickJS
 **Severity:** warn
 
 Flags array literals with holes (for example `[1,,3]`) and `delete` on array elements. Use `Array.prototype.splice()` or `filter` instead.
+
+## Opt-in rules
+
+The recommended config leaves these off. Turn one on in your `eslint.config.ts`:
+
+```ts
+import mikrojs from '@mikrojs/eslint-plugin'
+
+export default [...mikrojs.configs.recommended, {rules: {'@mikrojs/prefer-ts-extension': 'error'}}]
+```
+
+### `@mikrojs/prefer-ts-extension` {#prefer-ts-extension}
+
+Flags a relative import that names a `.js` file when only the `.ts` (or `.tsx`) source exists, such as `import {x} from './util.js'` next to `util.ts`. `--fix` rewrites it to `./util.ts`. Imports of real `.js` files are left alone.

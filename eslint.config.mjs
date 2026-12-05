@@ -98,6 +98,8 @@ export default [
       'simple-import-sort/imports': 'error',
       'simple-import-sort/exports': 'error',
       'import/no-duplicates': ['error', {'prefer-inline': true}],
+      // Relative imports name the .ts source; tsc rewrites them on emit.
+      '@mikrojs/prefer-ts-extension': 'error',
     },
   },
 
