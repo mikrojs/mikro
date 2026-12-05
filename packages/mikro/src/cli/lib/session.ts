@@ -43,6 +43,7 @@ import {
 } from 'rxjs'
 
 import {customFirmwareOf, genericBoardOf} from './bundledFirmware.js'
+import {DEVICE_BUILD_UPLOAD} from './deviceDirs.js'
 import {decodeDeviceName} from './deviceName.js'
 import {describeError, UserError} from './errorMessage.js'
 import {
@@ -371,7 +372,7 @@ export interface ReplSession {
 
   /** Erase the deployed app on the device without re-deploying anything.
    * Sends ERASE + DONE + optional RESTART. Unlike deploy({files: [], erase: true}),
-   * this leaves nothing behind: no staged dir, no .checksums stamp, no /app at all. */
+   * this leaves nothing behind: no staged dir, no .checksums stamp, no app at all. */
   eraseApp(options?: {restart?: boolean}): Promise<void>
 
   /** Config operations */
@@ -408,11 +409,12 @@ export interface ReplSession {
 
 // ── Checksums manifest ─────────────────────────────────────────────
 
-const CHECKSUMS_PATH = '/app/.checksums'
+/** Deploy names are relative to the device's app dir. */
+const CHECKSUMS_PATH = '/.checksums'
 
-/** Staged-file name for a build deploy. Leading slash so the device lands it
- *  at <deploy-tmp>/.build.tgz, where the DEPLOY_BUILD handler reads it back. */
-const BUILD_DEPLOY_NAME = '/.build.tgz'
+/** Deploy name for a build archive. The device stores it beside its staging
+ *  dir, where the DEPLOY_BUILD handler reads it back. */
+const BUILD_DEPLOY_NAME = DEVICE_BUILD_UPLOAD
 
 function buildChecksumsManifest(hashes: Map<string, Buffer>): Buffer {
   const lines: string[] = []
@@ -989,7 +991,7 @@ export function connectRepl(
 
         // PUT checksums manifest — but only if we actually have files to track.
         // Otherwise an empty-files + erase deploy would write a stub .checksums
-        // file back into /app and defeat the erase.
+        // file back into the app dir and defeat the erase.
         if (filesToPut.length > 0 || filesToKeep.length > 0) {
           const manifest = buildChecksumsManifest(localHashes)
           await streamPutFile(CHECKSUMS_PATH, manifest)
@@ -1175,8 +1177,8 @@ export function connectRepl(
 
   /** Erase the deployed app without going through the full deploy flow.
    * Sends CMD_DEPLOY_ERASE + CMD_DEPLOY_DONE directly, so the device wipes
-   * /appfs/app and the DONE handler's stamp_checksums_manifest() silently
-   * no-ops because /appfs/app no longer exists. Nothing gets staged or
+   * its app dir and the DONE handler's stamp_checksums_manifest() silently
+   * no-ops because the app dir no longer exists. Nothing gets staged or
    * written back. Optionally restarts the device afterwards. */
   async function eraseApp(options: {restart?: boolean} = {}): Promise<void> {
     const {restart: shouldRestart = true} = options

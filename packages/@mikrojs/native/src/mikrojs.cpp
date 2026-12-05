@@ -498,6 +498,8 @@ void MIK_SetFSBasePath(MIKRuntime* mik_rt, const char* base_path) {
     mik_rt->fs_base_path = base_path;
 }
 
+void MIK_SetAppDir(MIKRuntime* mik_rt, const char* app_dir) { mik_rt->app_dir = app_dir; }
+
 void MIK_SetFSRoot(MIKRuntime* mik_rt, const char* fs_root) {
     mik_rt->fs_root = fs_root;
 }
@@ -1000,7 +1002,8 @@ int mik__load_file(JSContext* ctx, DynBuf* dbuf, const char* filename) {
 void mik__resolve_fs_path(JSContext* ctx, const char* module_name, char* out, size_t out_size) {
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
     if (mik_rt && mik_rt->fs_base_path) {
-        snprintf(out, out_size, "%s%s", mik_rt->fs_base_path, module_name);
+        snprintf(out, out_size, "%s%s%s", mik_rt->fs_base_path,
+                 mik_rt->app_dir ? mik_rt->app_dir : "", module_name);
     } else {
         snprintf(out, out_size, "%s", module_name);
     }

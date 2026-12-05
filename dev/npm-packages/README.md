@@ -63,7 +63,7 @@ find build -type f | sort
 ```
 
 `pnpm build` builds the app without bytecode and minification, so the files are
-readable. The paths below are relative to `build/app/`. Make sure of these:
+readable. The paths below are relative to `build/`. Make sure of these:
 
 - The app imports `pretty-ms` 9, so that copy deploys at
   `node_modules/pretty-ms/`, with a generated `package.json`.

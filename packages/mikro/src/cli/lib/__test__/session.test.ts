@@ -417,7 +417,7 @@ describe('session', () => {
       // Auto-respond to each command with MSG_OK.
       // Deploy with one file + restart:false sends:
       //   PAUSE, PUT-begin /app/main.js, PUT_CHUNK,
-      //   PUT-begin /app/.checksums, PUT_CHUNK,
+      //   PUT-begin /.checksums, PUT_CHUNK,
       //   DONE, RESUME
       let okCount = 0
       const autoRespond = setInterval(() => {

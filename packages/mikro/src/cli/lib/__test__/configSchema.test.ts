@@ -106,18 +106,13 @@ describe('writeDevManifest', () => {
     rmSync(buildDir, {recursive: true, force: true})
   })
 
-  // The build tree has no app/ directory yet (dev sync builds incrementally):
-  // the manifest write must create it, matching writeManifest, instead of
-  // failing with a raw ENOENT on every dev round.
-  it('writes the app/ manifest with the materialized defaults, creating app/', async () => {
+  it('writes the manifest with the materialized defaults at the build root', async () => {
     writeFileSync(
       pathlib.join(dir, 'mikro.config.ts'),
       `export default {otaConfigSchema: {kind: 'object', shape: {interval: {kind: 'number', default: 60}}}}\n`,
     )
     await writeDevManifest({projectRoot: dir, buildDir})
-    const manifest = JSON.parse(
-      readFileSync(pathlib.join(buildDir, 'app', 'mikro.app.json'), 'utf-8'),
-    )
+    const manifest = JSON.parse(readFileSync(pathlib.join(buildDir, 'mikro.app.json'), 'utf-8'))
     expect(manifest).toEqual({
       app: 'probe',
       version: '1.2.3',
@@ -128,7 +123,7 @@ describe('writeDevManifest', () => {
   it('does nothing for apps without a schema', async () => {
     writeFileSync(pathlib.join(dir, 'mikro.config.ts'), 'export default {}\n')
     await writeDevManifest({projectRoot: dir, buildDir})
-    expect(existsSync(pathlib.join(buildDir, 'app', 'mikro.app.json'))).toBe(false)
+    expect(existsSync(pathlib.join(buildDir, 'mikro.app.json'))).toBe(false)
   })
 })
 

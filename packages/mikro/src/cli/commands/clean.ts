@@ -6,6 +6,7 @@ import {filter, firstValueFrom} from 'rxjs'
 import {SerialPort} from 'serialport'
 
 import {BAUD_RATE, resolvePort} from '../lib/deploy.js'
+import {DEVICE_APP_DIR} from '../lib/deviceDirs.js'
 import {triggerSafeMode} from '../lib/recover.js'
 import {connectRepl, failOnDisconnect, type ReplSession} from '../lib/session.js'
 import {createSerialTransport, serialOpenError} from '../lib/transport.js'
@@ -85,7 +86,7 @@ async function cleanDeviceFull(session: ReplSession): Promise<void> {
   }
   log(`${green(figures.tick)} Cleared environment variables`)
 
-  // Delete non-/app files via eval (since /app is read-only from JS).
+  // Delete everything but the app dir via eval (it is read-only from JS).
   // Uses dynamic import() because the REPL evaluates as global script, not module.
   await evalAndWait(
     session,
@@ -112,7 +113,7 @@ async function cleanDeviceFull(session: ReplSession): Promise<void> {
     const root = readDir('/')
     if (root.ok) {
       for (const entry of root.value) {
-        if (safeName(entry.name) && entry.name !== 'app') {
+        if (safeName(entry.name) && '/' + entry.name !== ${JSON.stringify(DEVICE_APP_DIR)}) {
           rmrf('/' + entry.name)
         }
       }
@@ -121,7 +122,7 @@ async function cleanDeviceFull(session: ReplSession): Promise<void> {
   )
   log(`${green(figures.tick)} Removed all files`)
 
-  // Erase the read-only /app directory + restart
+  // Erase the read-only app dir + restart
   await session.eraseApp({restart: true})
 }
 

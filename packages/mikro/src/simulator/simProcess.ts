@@ -35,6 +35,12 @@ import {type Observable, scan, takeWhile, tap} from 'rxjs'
 
 import {allFeatures} from '../cli/lib/capabilities.js'
 import {
+  DEVICE_APP_DIR,
+  DEVICE_BUILD_UPLOAD,
+  DEVICE_ROLLBACK_DIR,
+  DEVICE_STAGING_DIR,
+} from '../cli/lib/deviceDirs.js'
+import {
   buildFrame,
   CMD_COMPLETE,
   CMD_CONFIG_DELETE,
@@ -150,9 +156,10 @@ function writeStore(path: string, store: NvsStore): void {
 
 // ── Filesystem helpers ──────────────────────────────────────────────
 
-const appDir = pathlib.join(fsRoot, 'app')
-const stagingDir = pathlib.join(fsRoot, '.deploy-tmp')
-const oldDir = pathlib.join(fsRoot, '.deploy-old')
+const appDir = pathlib.join(fsRoot, DEVICE_APP_DIR)
+const stagingDir = pathlib.join(fsRoot, DEVICE_STAGING_DIR)
+const oldDir = pathlib.join(fsRoot, DEVICE_ROLLBACK_DIR)
+const buildUpload = pathlib.join(fsRoot, DEVICE_BUILD_UPLOAD)
 
 /** Resolve a path and verify it stays within the given base directory. */
 function resolveSandboxPath(base: string, userPath: string): string {
@@ -510,7 +517,8 @@ function fileRunStream(
 async function runTestManifest(tests: string[]): Promise<void> {
   for (let i = 0; i < tests.length; i++) {
     const entry = tests[i]!
-    const logicalPath = '/' + pathlib.relative(fsRoot, entry).split(pathlib.sep).join('/')
+    // The name the firmware supervisor announces: rooted at the app dir.
+    const logicalPath = '/' + pathlib.relative(appDir, entry)
     send(MSG_DEBUG, `[supervisor] running ${i + 1}/${tests.length}: ${logicalPath}`)
 
     /* Hand fileRunStream to bootRuntime as the message composer so the
@@ -589,7 +597,8 @@ function handleDeployPut(payload: Buffer): void {
   const name = payload.subarray(2, 2 + nameLen).toString('utf-8')
   const totalSize = payload.readUInt32LE(2 + nameLen)
 
-  const filePath = resolveSandboxPath(stagingDir, name)
+  // A build archive goes beside the staging dir, as on firmware.
+  const filePath = name === DEVICE_BUILD_UPLOAD ? buildUpload : resolveSandboxPath(stagingDir, name)
   ensureDir(pathlib.dirname(filePath))
   // Truncate to size 0 so subsequent chunks append into a known-empty file.
   writeFileSync(filePath, Buffer.alloc(0))
@@ -618,10 +627,10 @@ function handleDeployPutChunk(payload: Buffer): void {
   sendOk()
 }
 
-/** Stage a live file for the next DONE. Firmware uses FS_BASE + name as the
- *  source (e.g. /appfs + /app/main.bjs). */
+/** Stage a live file for the next DONE. Deploy names are relative to the app
+ *  dir, as on firmware. */
 function keepFile(name: string): void {
-  const src = resolveSandboxPath(fsRoot, name)
+  const src = resolveSandboxPath(appDir, name)
   const dst = resolveSandboxPath(stagingDir, name)
   ensureDir(pathlib.dirname(dst))
 
@@ -666,7 +675,7 @@ function handleDeployChecksumList(): void {
   // Reply: u16le file_count | the manifest lines whose file is on disk. Like
   // the firmware, this trusts the manifest rather than hashing each file.
   const present = manifestEntries().filter((line) =>
-    existsSync(resolveSandboxPath(fsRoot, line.slice(66))),
+    existsSync(resolveSandboxPath(appDir, line.slice(66))),
   )
   send(
     MSG_OK,
@@ -679,8 +688,8 @@ function handleDeployChecksum(payload: Buffer): void {
   const name = payload.subarray(2, 2 + nameLen).toString('utf-8')
   const expectedHash = payload.subarray(2 + nameLen, 2 + nameLen + 32)
 
-  // Firmware checks FS_BASE + name (e.g. /appfs + /app/main.bjs)
-  const filePath = resolveSandboxPath(fsRoot, name)
+  // Firmware checks the app dir + name
+  const filePath = resolveSandboxPath(appDir, name)
   if (!existsSync(filePath)) {
     // File doesn't exist: no match
     send(MSG_CHECKSUM_RESULT, Buffer.concat([Buffer.from([0x00]), manifestFileCount()]))
@@ -711,30 +720,27 @@ function handleDeployDone(): void {
     return
   }
 
-  // Atomic swap: .deploy-tmp/app → app (matches firmware behavior)
-  const stagedApp = pathlib.join(stagingDir, 'app')
-  rmSync(oldDir, {force: true, recursive: true})
-
-  if (existsSync(appDir)) {
-    renameSync(appDir, oldDir)
-  }
-
-  ensureDir(pathlib.dirname(appDir))
-  if (existsSync(stagedApp)) {
-    renameSync(stagedApp, appDir)
-  }
-
-  // Clean up staging dir and old backup
-  rmSync(stagingDir, {force: true, recursive: true})
-  rmSync(oldDir, {force: true, recursive: true})
-
+  promote(stagingDir)
   sendOk()
 }
 
 function handleDeployAbort(): void {
   clearPut()
   rmSync(stagingDir, {force: true, recursive: true})
+  rmSync(buildUpload, {force: true})
   sendOk()
+}
+
+/** Swap `staged` in as the app dir (matches firmware's mik__app_commit). With
+ *  nothing staged the live app stays. */
+function promote(staged: string): void {
+  rmSync(oldDir, {force: true, recursive: true})
+  if (!existsSync(staged)) return
+  if (existsSync(appDir)) {
+    renameSync(appDir, oldDir)
+  }
+  renameSync(staged, appDir)
+  rmSync(oldDir, {force: true, recursive: true})
 }
 
 /** Outcome of the last CMD_DEPLOY_BUILD install, replayed by
@@ -764,9 +770,9 @@ function handleDeployResult(): void {
 /** Install a streamed `.tgz` as the live app (mirrors the firmware
  * MIK_CMD_DEPLOY_BUILD path, which stages for a boot-time install; the sim
  * has no boot to defer to, so it installs synchronously). The build was
- * streamed via PUT("/.build.tgz") + chunks into <stagingDir>/.build.tgz; here
- * we verify its checksum, unpack it, and swap its `app/` member into the live
- * app dir. Payload: u16le checksum_len | checksum. */
+ * streamed via PUT(DEVICE_BUILD_UPLOAD) + chunks beside the staging dir; here
+ * we verify its checksum, unpack it into the staging dir, and swap that in.
+ * Payload: u16le checksum_len | checksum. */
 function handleDeployBuild(payload: Buffer): void {
   clearPut()
   if (payload.length < 2) {
@@ -776,7 +782,7 @@ function handleDeployBuild(payload: Buffer): void {
   const chkLen = payload.readUInt16LE(0)
   const checksum = payload.subarray(2, 2 + chkLen).toString('utf-8')
 
-  const tgzPath = pathlib.join(stagingDir, '.build.tgz')
+  const tgzPath = buildUpload
   if (!existsSync(tgzPath)) {
     sendErr('build not staged')
     return
@@ -789,31 +795,24 @@ function handleDeployBuild(payload: Buffer): void {
     }
   }
 
-  const unpackDir = pathlib.join(stagingDir, '.build-unpack')
-  rmSync(unpackDir, {force: true, recursive: true})
-  ensureDir(unpackDir)
+  rmSync(stagingDir, {force: true, recursive: true})
+  ensureDir(stagingDir)
   try {
-    execFileSync('tar', ['-xzf', tgzPath, '-C', unpackDir])
+    execFileSync('tar', ['-xzf', tgzPath, '-C', stagingDir])
   } catch {
+    rmSync(stagingDir, {force: true, recursive: true})
     sendErr('unpack build')
     return
   }
+  rmSync(tgzPath, {force: true})
 
-  const stagedApp = pathlib.join(unpackDir, 'app')
-  if (!existsSync(stagedApp)) {
-    sendErr('build missing app/')
+  if (!existsSync(pathlib.join(stagingDir, 'package.json'))) {
+    rmSync(stagingDir, {force: true, recursive: true})
+    sendErr('build archive has no package.json at its root')
     return
   }
 
-  // Atomic-ish swap: app → old, unpacked app/ → app, then drop staging.
-  rmSync(oldDir, {force: true, recursive: true})
-  if (existsSync(appDir)) {
-    renameSync(appDir, oldDir)
-  }
-  ensureDir(pathlib.dirname(appDir))
-  renameSync(stagedApp, appDir)
-  rmSync(stagingDir, {force: true, recursive: true})
-  rmSync(oldDir, {force: true, recursive: true})
+  promote(stagingDir)
   lastDeployResult = {status: 1, checksum, reason: '', detail: ''}
   sendOk()
 }
@@ -1314,6 +1313,11 @@ function sendReady(): void {
 
 async function main(): Promise<void> {
   ensureDir(fsRoot)
+  // As firmware does: drop the app a CLI before 0.24 left, until the first deploy.
+  const legacyApp = pathlib.join(fsRoot, 'app')
+  if (!existsSync(appDir) && existsSync(pathlib.join(legacyApp, 'package.json'))) {
+    rmSync(legacyApp, {force: true, recursive: true})
+  }
 
   // Boot runtime (runs deployed app, or iterates through a tests manifest
   // if one is present — matching the firmware supervisor flow).

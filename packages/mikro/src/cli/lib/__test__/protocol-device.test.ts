@@ -102,7 +102,7 @@ describe.skipIf(!DEVICE_TEST)('protocol (on-device)', () => {
       session.deploy({
         files: [
           {path: '/app/main.js', data: Buffer.from('globalThis.__testMarker = 42\n')},
-          {path: '/app/package.json', data: Buffer.from(JSON.stringify({main: './main.js'}))},
+          {path: '/package.json', data: Buffer.from(JSON.stringify({main: './app/main.js'}))},
         ],
         force: true,
         restart: true,
@@ -330,7 +330,7 @@ describe.skipIf(!DEVICE_TEST)('protocol (on-device)', () => {
       session.deploy({
         files: [
           {path: '/app/main.js', data: Buffer.from('throw new Error("crash on boot")\n')},
-          {path: '/app/package.json', data: Buffer.from(JSON.stringify({main: './main.js'}))},
+          {path: '/package.json', data: Buffer.from(JSON.stringify({main: './app/main.js'}))},
         ],
         force: true,
         restart: true,
@@ -345,7 +345,7 @@ describe.skipIf(!DEVICE_TEST)('protocol (on-device)', () => {
       session.deploy({
         files: [
           {path: '/app/main.js', data: Buffer.from('globalThis.__recovered = true\n')},
-          {path: '/app/package.json', data: Buffer.from(JSON.stringify({main: './main.js'}))},
+          {path: '/package.json', data: Buffer.from(JSON.stringify({main: './app/main.js'}))},
         ],
         force: true,
         restart: true,

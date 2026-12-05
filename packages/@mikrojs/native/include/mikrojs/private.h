@@ -110,6 +110,7 @@ struct MIKRuntime {
     /* Boot-clock stamp of the current pause; 0 = not paused. */
     int64_t pause_start_us;
     const char* fs_base_path;
+    const char* app_dir; /* Module root under fs_base_path; see MIK_SetAppDir */
     const char* fs_root;  /* Sandbox root for mikrojs/fs operations (separate from module resolution) */
     size_t fs_limit;      /* Max bytes for fs_root (0 = unlimited) */
     /* Cached bytes used under fs_root. Populated lazily on the first quota

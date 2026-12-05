@@ -627,37 +627,6 @@ describe('an app', () => {
   })
 })
 
-describe('a deploy directory below the app directory', () => {
-  it('holds the files outside it, and the specifiers follow', async () => {
-    const {app, files, fs} = pnpmInstall(
-      'app',
-      {'a@1.0.0': {files: {'index.js': 'export {}\n'}}},
-      {a: '1.0.0'},
-      '',
-    )
-    files[`${app}/src/main.js`] = "import 'a/index.js'\nimport '../test/helper.js'\n"
-    files[`${app}/test/helper.js`] = 'export {}\n'
-    const result = await traceImports([`${app}/src/main.js`], {
-      root: app,
-      deployDir: 'src',
-      fs: fs(),
-    })
-
-    expect(result.problems).toEqual([])
-    expect([...result.files.keys()].sort()).toEqual([
-      'src/main.js',
-      'src/node_modules/a/index.js',
-      'src/node_modules/a/package.json',
-      'src/test/helper.js',
-    ])
-    const main = result.files.get('src/main.js')!
-    expect('rewrites' in main && main.rewrites.map(({text}) => text)).toEqual([
-      './node_modules/a/index.js',
-      './test/helper.js',
-    ])
-  })
-})
-
 describe('a deployed package', () => {
   it('gets a package.json for the REPL that maps what the app imports, not its own', async () => {
     const {app, fs} = pnpmInstall(

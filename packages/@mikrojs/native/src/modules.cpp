@@ -405,8 +405,14 @@ int js_module_set_import_meta(JSContext* ctx, JSValue func_val, bool use_realpat
     }
 
     if (use_realpath) {
-        /* On LittleFS paths are already absolute, so construct file:// URL directly */
+        /* On LittleFS paths are already absolute, so construct file:// URL directly.
+         * A rooted module name is relative to the app dir; the url and paths carry
+         * the dir, so they work as JS fs paths. */
         js__pstrcpy(buf, sizeof(buf), "file://");
+        MIKRuntime* rt = MIK_GetRuntime(ctx);
+        if (rt && rt->app_dir && module_name[0] == MIK__PATHSEP) {
+            js__pstrcat(buf, sizeof(buf), rt->app_dir);
+        }
         js__pstrcat(buf, sizeof(buf), module_name);
 
         /* Extract dirname and basename from the absolute path */
@@ -800,6 +806,19 @@ static char* mik__module_normalizer_impl(JSContext* ctx, const char* base_name,
     /* Absolute paths are already fully qualified — don't prepend the
      * caller's directory. */
     if (name[0] == MIK__PATHSEP_POSIX) {
+        /* Module names are relative to the app dir, so one that starts with it
+         * is an fs path (import.meta.dirname or path), which would not load. */
+        MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
+        const char* app_dir = mik_rt ? mik_rt->app_dir : nullptr;
+        size_t n = app_dir ? strlen(app_dir) : 0;
+        if (n > 0 && strncmp(name, app_dir, n) == 0 && (name[n] == '/' || name[n] == '\0')) {
+            JS_ThrowTypeError(ctx,
+                              "Cannot import '%s': import.meta.dirname and import.meta.path are "
+                              "file paths for mikro/fs. Import modules with a relative "
+                              "specifier, such as './x.js'.",
+                              name);
+            return NULL;
+        }
         return js_strdup(ctx, name);
     }
 

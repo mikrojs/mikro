@@ -17,10 +17,7 @@ bool path_exists(const char* path) {
     return stat(path, &st) == 0;
 }
 
-/* An app is a directory. `stat` succeeds for a regular file too, so a build
- * archive carrying a *file* named `app` would otherwise pass the staged-app
- * guard below: commit would stash the live app, move that file into the app
- * slot, and drop the stash, leaving the device with no app and no rollback. */
+/* `stat` succeeds for a regular file too; the staged app must be a directory. */
 static bool dir_exists(const char* path) {
     struct stat st;
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
@@ -122,18 +119,13 @@ MIKAppCommitResult mik__app_commit(const char* base, bool erased) {
     char app[512];
     char tmp[512];
     char old[512];
-    char staged_app[512];
-    snprintf(app, sizeof(app), "%s/app", base);
-    snprintf(tmp, sizeof(tmp), "%s/.deploy-tmp", base);
-    snprintf(old, sizeof(old), "%s/.deploy-old", base);
-    snprintf(staged_app, sizeof(staged_app), "%s/app", tmp);
+    snprintf(app, sizeof(app), "%s" MIK_APP_DIR, base);
+    snprintf(tmp, sizeof(tmp), "%s" MIK_STAGING_DIR, base);
+    snprintf(old, sizeof(old), "%s" MIK_ROLLBACK_DIR, base);
 
-    /* No-staged guard (hardening over the original): if nothing was staged,
-     * leave the live app untouched and just clean up. The original logic
-     * would have deleted the live app in this degenerate case. */
-    if (!dir_exists(staged_app)) {
+    /* If nothing was staged, leave the live app untouched and just clean up. */
+    if (!dir_exists(tmp)) {
         mik__rmdir_recursive(old);
-        mik__rmdir_recursive(tmp);
         return MIK_APP_COMMIT_OK;
     }
 
@@ -145,7 +137,7 @@ MIKAppCommitResult mik__app_commit(const char* base, bool erased) {
         }
     }
 
-    if (rename(staged_app, app) != 0) {
+    if (rename(tmp, app) != 0) {
         if (path_exists(old)) {
             rename(old, app);
         }
@@ -153,7 +145,6 @@ MIKAppCommitResult mik__app_commit(const char* base, bool erased) {
     }
 
     mik__rmdir_recursive(old);
-    mik__rmdir_recursive(tmp);
     return MIK_APP_COMMIT_OK;
 }
 
@@ -161,9 +152,9 @@ void mik__app_recover(const char* base) {
     char app[512];
     char tmp[512];
     char old[512];
-    snprintf(app, sizeof(app), "%s/app", base);
-    snprintf(tmp, sizeof(tmp), "%s/.deploy-tmp", base);
-    snprintf(old, sizeof(old), "%s/.deploy-old", base);
+    snprintf(app, sizeof(app), "%s" MIK_APP_DIR, base);
+    snprintf(tmp, sizeof(tmp), "%s" MIK_STAGING_DIR, base);
+    snprintf(old, sizeof(old), "%s" MIK_ROLLBACK_DIR, base);
 
     bool has_app = path_exists(app);
     bool has_old = path_exists(old);

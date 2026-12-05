@@ -1,4 +1,4 @@
-import {existsSync, readFileSync, statSync} from 'node:fs'
+import {existsSync, statSync} from 'node:fs'
 import {glob} from 'node:fs/promises'
 import * as pathlib from 'node:path'
 
@@ -17,7 +17,7 @@ import {
 } from 'rxjs'
 
 import type {Minifier, MinifyLevel} from '../../_exports/index.js'
-import {type BuildFeatures, buildTests, entryRootDir} from './build.js'
+import {type BuildFeatures, buildTests} from './build.js'
 import {collectFiles, type EnvVar} from './deploy.js'
 import {formatDuplicatePackagesNotice} from './duplicatePackages.js'
 import {UserError} from './errorMessage.js'
@@ -37,34 +37,6 @@ import {
 } from './heapSnapshots.js'
 import {resolveProjectRoot} from './projectRoot.js'
 import type {DeployEvent, ReplEvent, ReplSession, TestEvent} from './session.js'
-
-/**
- * Resolve the deploy root directory for a test run.
- *
- * Firmware and sim deploy-done atomically promote only `<staging>/app/` to the
- * live app dir; anything outside that subtree is dropped. So the build output
- * must live under an `app/` root that matches the user's project convention.
- *
- * We derive this from the package.json "main" field (e.g. `./app/main.ts` →
- * `app`). Fall back to `app` if main is missing, matching the convention used
- * by every example in this repo.
- */
-function resolveAppRoot(cwd: string): string {
-  const pkgPath = pathlib.join(cwd, 'package.json')
-  if (existsSync(pkgPath)) {
-    try {
-      const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'))
-      if (typeof pkg.main === 'string') {
-        const rel = pathlib.relative(cwd, pathlib.resolve(cwd, pkg.main))
-        const dir = entryRootDir(rel)
-        if (dir !== '.') return dir
-      }
-    } catch {
-      // Fall through to default
-    }
-  }
-  return 'app'
-}
 
 export type HeapSnapshotAction = 'created' | 'ok' | 'exceeded' | 'updated' | 'stale' | 'skipped'
 
@@ -222,7 +194,6 @@ export async function runTestManifest(
   checkBoot = true,
 ): Promise<TestFileResult[]> {
   const cwd = process.cwd()
-  const rootDir = resolveAppRoot(cwd)
   const relPaths = testFiles.map((f) => pathlib.relative(cwd, f))
 
   cb.log?.('Building test manifest...')
@@ -233,7 +204,6 @@ export async function runTestManifest(
       bytecode: options.bytecode,
       minifier: options.minifier,
       minifyLevel: options.minifyLevel,
-      rootDir,
       // Tests resolve the `test` config env. (The granular .env.<mode> the run
       // loads is tracked separately via mikroEnv.)
       env: 'test',
@@ -680,38 +650,19 @@ export async function collectManifestEvents(
 
   /**
    * Match the firmware supervisor's announcement:
-   *   `[supervisor] running N/M: /app/test/foo.test.js`
+   *   `[supervisor] running N/M: /test/foo.test.js`
    * We read the path as the authoritative file identity. MSG_READY frames
    * can arrive any time the CLI sends CMD_HELLO, so they're not reliable
    * boot signals; the supervisor announce is. */
   const SUPERVISOR_ANNOUNCE_RE = /^\[supervisor\] running \d+\/\d+: (.+?\.(?:js|bjs))$/
 
-  /** Match a device path like `/app/test/foo.test.js` back to its testFiles
-   * index. The device path has a `<rootDir>/` prefix that the CLI's absolute
-   * testFiles don't share, so we match by longest-path-suffix first, then
-   * fall back to a basename match ONLY if it's unambiguous — two test files
-   * sharing a basename must not silently collapse to one index. */
+  /** The device names a test by its module name: its project path, rooted,
+   *  with the built extension (`test/foo.test.ts` → `/test/foo.test.js`). */
+  const deviceNames = testFiles.map(
+    (f) => '/' + pathlib.relative(process.cwd(), pathlib.resolve(f)).replace(/\.ts$/, '.js'),
+  )
   function matchDevicePathToIndex(devicePath: string): number {
-    // Strip one leading path component (the rootDir) from the device path,
-    // so `/app/test/foo.test.js` → `test/foo.test.js`.
-    const deviceTail = devicePath.replace(/^\/[^/]+\//, '')
-    for (let i = 0; i < testFiles.length; i++) {
-      const cliPath = testFiles[i]!.replace(/\.ts$/, '.js')
-      if (devicePath.endsWith(cliPath) || cliPath.endsWith(deviceTail)) return i
-    }
-    // Basename-only fallback — only if exactly one testFile matches, so we
-    // never mis-attribute events between e.g. unit/foo.test.ts and
-    // integration/foo.test.ts.
-    const deviceBase = devicePath.split('/').pop()
-    let basenameMatch = -1
-    for (let i = 0; i < testFiles.length; i++) {
-      const cliBase = testFiles[i]!.replace(/\.ts$/, '.js').split('/').pop()
-      if (cliBase === deviceBase) {
-        if (basenameMatch >= 0) return -1
-        basenameMatch = i
-      }
-    }
-    return basenameMatch
+    return deviceNames.indexOf(devicePath.replace(/\.bjs$/, '.js'))
   }
 
   const initialState: ManifestState = {
@@ -722,7 +673,7 @@ export async function collectManifestEvents(
     done: false,
     doneReason: null,
     /* No initial onFileStart here — we let the firmware supervisor's
-     * `[supervisor] running N/M: /app/path` announcement drive it. This
+     * `[supervisor] running N/M: /test/path.js` announcement drive it. This
      * keeps a single side-effect path and makes announcements the single
      * source of truth for file identity, which matters when the device
      * crash-reboots and re-runs files out of ordinal sequence. */

@@ -3,7 +3,7 @@
  * firmware supervisor's event stream into one TestFileResult per test file.
  *
  * The device supervisor emits:
- *   - `[supervisor] running N/M: /app/path.js` (MSG_DEBUG) before each file
+ *   - `[supervisor] running N/M: /test/path.js` (MSG_DEBUG) before each file
  *   - test events (MSG_TEST) during the file
  *   - `e:6` run_done at the end of each file
  *   - MSG_MANIFEST_DONE after the last file
@@ -109,8 +109,15 @@ function recorder(): {cb: TestManifestCallbacks; rec: Recorded} {
 describe('collectManifestEvents', () => {
   const TIMEOUT = 60_000
 
+  // Test files are named by their path relative to the project (the cwd).
+  let cwd: {mockRestore(): void}
+  beforeEach(() => {
+    cwd = vi.spyOn(process, 'cwd').mockReturnValue('/cwd')
+  })
+  afterEach(() => cwd.mockRestore())
+
   const testFiles = ['/cwd/test/a.test.ts', '/cwd/test/b.test.ts', '/cwd/test/c.test.ts']
-  const devicePaths = ['/app/test/a.test.js', '/app/test/b.test.js', '/app/test/c.test.js']
+  const devicePaths = ['/test/a.test.js', '/test/b.test.js', '/test/c.test.js']
 
   it('normal flow: announcement drives index, e:6 closes file, manifest_done ends run', async () => {
     const {session, emit} = mockSession()
@@ -346,7 +353,7 @@ describe('collectManifestEvents', () => {
     const {cb, rec} = recorder()
 
     const ambigFiles = ['/cwd/unit/foo.test.ts', '/cwd/integration/foo.test.ts']
-    const ambigDevice = ['/app/unit/foo.test.js', '/app/integration/foo.test.js']
+    const ambigDevice = ['/unit/foo.test.js', '/integration/foo.test.js']
 
     const promise = collectManifestEvents(session, ambigFiles, TIMEOUT, cb)
     await Promise.resolve()
@@ -394,13 +401,19 @@ describe('collectManifestEvents', () => {
 describe('collectManifestEvents heap figures', () => {
   const TIMEOUT = 60_000
   const testFiles = ['/cwd/test/a.test.ts']
+  // Test files are named by their path relative to the project (the cwd).
+  let cwd: {mockRestore(): void}
+  beforeEach(() => {
+    cwd = vi.spyOn(process, 'cwd').mockReturnValue('/cwd')
+  })
+  afterEach(() => cwd.mockRestore())
 
   async function reduce(events: TestEvent[]): Promise<TestFileResult> {
     const {session, emit} = mockSession()
     const {cb} = recorder()
     const promise = collectManifestEvents(session, testFiles, TIMEOUT, cb)
     await Promise.resolve()
-    emit(announce(1, 1, '/app/test/a.test.js'))
+    emit(announce(1, 1, '/test/a.test.js'))
     for (const event of events) emit(event)
     emit(manifestDone())
     return (await promise)[0]!

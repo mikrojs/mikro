@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "mikrojs/app_store.h"
 #include "mikrojs/errors.h"
 #include "mikrojs/platform.h"
 #include "mikrojs/private.h"
@@ -33,7 +34,7 @@ typedef struct {
  *   "/a/b/../c"   → "/a/c"
  *   "/a/../../x"  → "/x"       (clamped at root)
  *   "/./a/./b"    → "/a/b"
- *   "/../app"     → "/app"     (then blocked by /app check below)
+ *   "/../.build" → "/.build" (then blocked by the app dir check below)
  */
 static void mik__normalize_path(char* path) {
     /* Stack of component start offsets within `path` */
@@ -116,7 +117,9 @@ int mik__resolve_fs_root(JSContext* ctx, const char* path, char* out, size_t out
     return 0;
 }
 
-/* Returns true if the normalized virtual path is under /app (read-only zone) */
+/* Returns true if the normalized virtual path is the app dir, something in it,
+ * or a sibling named MIK_APP_DIR.* (staging, rollback, build upload). Whole
+ * components are compared, so "/.builder" is writable. */
 static bool mik__is_readonly_path(const char* path) {
     char normalized[PATH_MAX];
     if (path[0] == '/') {
@@ -125,7 +128,9 @@ static bool mik__is_readonly_path(const char* path) {
         snprintf(normalized, sizeof(normalized), "/%s", path);
     }
     mik__normalize_path(normalized);
-    return strncmp(normalized, "/app", 4) == 0 && (normalized[4] == '/' || normalized[4] == '\0');
+    const size_t n = sizeof(MIK_APP_DIR) - 1;
+    return strncmp(normalized, MIK_APP_DIR, n) == 0 &&
+           (normalized[n] == '/' || normalized[n] == '\0' || normalized[n] == '.');
 }
 
 /* Create directories recursively (like mkdir -p) */

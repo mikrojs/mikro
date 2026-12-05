@@ -681,7 +681,7 @@ mikro sim env delete KEY
 
 ### mikro sim clean
 
-Remove the deployed app from the simulator (`sim-fs/app/`), leaving environment variables intact.
+Remove the deployed app from the simulator, leaving environment variables intact.
 
 ```sh
 mikro sim clean

@@ -1,9 +1,10 @@
-import {mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
+import {DEVICE_APP_DIR} from '../../cli/lib/deviceDirs.js'
 import {createDevRunner, type DevRunner} from '../devRunner.js'
 
 /* The tick loop must sleep (setTimeout, at most the idle cap) rather than
@@ -28,7 +29,8 @@ describe('devRunner idle scheduling', () => {
   })
 
   function boot(source: string): DevRunner {
-    const script = join(fsRoot, 'main.js')
+    mkdirSync(join(fsRoot, DEVICE_APP_DIR), {recursive: true})
+    const script = join(fsRoot, DEVICE_APP_DIR, 'main.js')
     writeFileSync(script, source)
     runner = createDevRunner({script, fsRoot})
     runner.messages$.subscribe(() => {})

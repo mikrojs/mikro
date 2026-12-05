@@ -4,7 +4,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <dirent.h>
 #include <sys/stat.h>
 
 #include "mikrojs/platform.h"
@@ -109,37 +108,6 @@ static char* mik__read_json_file(const char* filepath, struct stat* st) {
     fclose(f);
     buf[n] = '\0';
     return buf;
-}
-
-/* Search for package.json: first at base_path, then in immediate subdirectories.
- * Writes the found path into out_path and returns a malloc'd buffer (caller frees),
- * or returns NULL if not found. */
-static char* mik__find_package_json(const char* base_path, char* out_path, size_t out_size,
-                                    struct stat* st) {
-    /* Try base_path/package.json first */
-    snprintf(out_path, out_size, "%s/package.json", base_path);
-    char* buf = mik__read_json_file(out_path, st);
-    if (buf) return buf;
-
-    /* Scan immediate subdirectories */
-    DIR* dir = opendir(base_path);
-    if (!dir) return nullptr;
-    struct dirent* ent;
-    while ((ent = readdir(dir)) != nullptr) {
-        if (ent->d_name[0] == '.') continue;
-        char subdir[PATH_MAX];
-        snprintf(subdir, sizeof(subdir), "%s/%s", base_path, ent->d_name);
-        struct stat dir_st;
-        if (stat(subdir, &dir_st) != 0 || !S_ISDIR(dir_st.st_mode)) continue;
-        snprintf(out_path, out_size, "%s/%s/package.json", base_path, ent->d_name);
-        buf = mik__read_json_file(out_path, st);
-        if (buf) {
-            closedir(dir);
-            return buf;
-        }
-    }
-    closedir(dir);
-    return nullptr;
 }
 
 /* Locate the value of a top-level key within a JSON object, respecting
@@ -250,26 +218,15 @@ static int mik__json_get_string_array(const char* json, const char* key, char***
     return 0;
 }
 
-int MIK_LoadTests(const char* base_path, char*** out_paths, size_t* out_count) {
+int MIK_LoadTests(const char* app_dir, char*** out_paths, size_t* out_count) {
     *out_paths = nullptr;
     *out_count = 0;
 
     char path[PATH_MAX];
     struct stat st;
-    char* buf = mik__find_package_json(base_path, path, sizeof(path), &st);
+    snprintf(path, sizeof(path), "%s/package.json", app_dir);
+    char* buf = mik__read_json_file(path, &st);
     if (!buf) return 0;
-
-    /* Derive the same prefix MIK_LoadConfig uses for "main", so test paths
-     * are resolved relative to the app directory rather than base_path. */
-    const char* pkg_dir = path + strlen(base_path);
-    char prefix[128] = "";
-    const char* last_slash = strrchr(pkg_dir, '/');
-    if (last_slash && last_slash != pkg_dir) {
-        size_t plen = last_slash - pkg_dir;
-        if (plen >= sizeof(prefix)) plen = sizeof(prefix) - 1;
-        memcpy(prefix, pkg_dir, plen);
-        prefix[plen] = '\0';
-    }
 
     char** raw_items = nullptr;
     size_t raw_count = 0;
@@ -280,7 +237,7 @@ int MIK_LoadTests(const char* base_path, char*** out_paths, size_t* out_count) {
         return rc;
     }
 
-    /* Apply the same prefix MIK_LoadConfig uses for "main". */
+    /* Root each entry at the app dir, as MIK_LoadConfig does for "main". */
     char** resolved = static_cast<char**>(calloc(raw_count, sizeof(char*)));
     if (!resolved) {
         MIK_FreeTests(raw_items, raw_count);
@@ -289,7 +246,7 @@ int MIK_LoadTests(const char* base_path, char*** out_paths, size_t* out_count) {
     for (size_t i = 0; i < raw_count; i++) {
         const char* entry = raw_items[i];
         if (entry[0] == '.' && entry[1] == '/') entry += 2;
-        size_t need = strlen(prefix) + 1 + strlen(entry) + 1;
+        size_t need = 1 + strlen(entry) + 1;
         char* s = static_cast<char*>(malloc(need));
         if (!s) {
             for (size_t j = 0; j < i; j++) free(resolved[j]);
@@ -297,7 +254,7 @@ int MIK_LoadTests(const char* base_path, char*** out_paths, size_t* out_count) {
             MIK_FreeTests(raw_items, raw_count);
             return -1;
         }
-        snprintf(s, need, "%s/%s", prefix, entry);
+        snprintf(s, need, "/%s", entry);
         resolved[i] = s;
     }
     MIK_FreeTests(raw_items, raw_count);
@@ -313,41 +270,22 @@ void MIK_FreeTests(char** paths, size_t count) {
     free(paths);
 }
 
-int MIK_LoadConfig(const char* base_path, MIKConfig* config) {
+int MIK_LoadConfig(const char* app_dir, MIKConfig* config) {
     const MIKPlatform* platform = MIK_GetPlatform();
     MIK_DefaultConfig(config);
 
     char path[PATH_MAX];
     struct stat st;
 
-    /* Find the app directory via package.json.
-     * Search in base_path first, then in immediate subdirectories
-     * (the build places package.json alongside the entry in the app dir). */
-    char* buf = mik__find_package_json(base_path, path, sizeof(path), &st);
+    snprintf(path, sizeof(path), "%s/package.json", app_dir);
+    char* buf = mik__read_json_file(path, &st);
     if (buf) {
-        /* Extract the directory where package.json was found */
-        char app_dir[PATH_MAX];
-        snprintf(app_dir, sizeof(app_dir), "%s", path);
-        char* last_slash = strrchr(app_dir, '/');
-        if (last_slash) *last_slash = '\0';
-
-        /* Compute prefix: the subdirectory relative to base_path */
-        const char* pkg_dir = path + strlen(base_path);
-        char prefix[128] = "";
-        last_slash = strrchr(const_cast<char*>(pkg_dir), '/');
-        if (last_slash && last_slash != pkg_dir) {
-            size_t plen = last_slash - pkg_dir;
-            if (plen >= sizeof(prefix)) plen = sizeof(prefix) - 1;
-            memcpy(prefix, pkg_dir, plen);
-            prefix[plen] = '\0';
-        }
-
-        /* Load entry point from package.json "main" field */
+        /* "main" becomes a module name rooted at the app dir */
         char main_field[128];
         if (mik__json_get_string(buf, "main", main_field, sizeof(main_field))) {
             const char* entry = main_field;
             if (entry[0] == '.' && entry[1] == '/') entry += 2;
-            snprintf(config->entry_point, sizeof(config->entry_point), "%s/%s", prefix, entry);
+            snprintf(config->entry_point, sizeof(config->entry_point), "/%s", entry);
             platform->log(MIK_LOG_INFO, TAG, "Entry point: %s", config->entry_point);
         }
         free(buf);

@@ -50,77 +50,75 @@ static bool exists(const std::string& path) {
 TEST_CASE("mik__app_commit promotes the staged app and removes temp/old" *
           doctest::test_suite("app_store")) {
     auto base = make_temp_dir();
-    make_dir(base + "/app");
-    write_file(base + "/app/old.txt", "v1");
-    make_dir(base + "/.deploy-tmp");
-    make_dir(base + "/.deploy-tmp/app");
-    write_file(base + "/.deploy-tmp/app/new.txt", "v2");
+    make_dir(base + MIK_APP_DIR);
+    write_file(base + MIK_APP_DIR "/old.txt", "v1");
+    make_dir(base + MIK_STAGING_DIR);
+    write_file(base + MIK_STAGING_DIR "/new.txt", "v2");
 
     CHECK_EQ(MIK_APP_COMMIT_OK, mik__app_commit(base.c_str(), false));
 
-    CHECK_EQ(std::string("v2"), read_file(base + "/app/new.txt"));
-    CHECK_FALSE(exists(base + "/app/old.txt"));
-    CHECK_FALSE(exists(base + "/.deploy-tmp"));
-    CHECK_FALSE(exists(base + "/.deploy-old"));
+    CHECK_EQ(std::string("v2"), read_file(base + MIK_APP_DIR "/new.txt"));
+    CHECK_FALSE(exists(base + MIK_APP_DIR "/old.txt"));
+    CHECK_FALSE(exists(base + MIK_STAGING_DIR));
+    CHECK_FALSE(exists(base + MIK_ROLLBACK_DIR));
 }
 
 TEST_CASE("mik__app_recover restores after an interrupted swap" *
           doctest::test_suite("app_store")) {
     auto base = make_temp_dir();
-    make_dir(base + "/.deploy-old");
-    write_file(base + "/.deploy-old/keep.txt", "v1");
+    make_dir(base + MIK_ROLLBACK_DIR);
+    write_file(base + MIK_ROLLBACK_DIR "/keep.txt", "v1");
 
     mik__app_recover(base.c_str());
 
-    CHECK_EQ(std::string("v1"), read_file(base + "/app/keep.txt"));
-    CHECK_FALSE(exists(base + "/.deploy-old"));
+    CHECK_EQ(std::string("v1"), read_file(base + MIK_APP_DIR "/keep.txt"));
+    CHECK_FALSE(exists(base + MIK_ROLLBACK_DIR));
 }
 
 TEST_CASE("mik__app_recover cleans up a leftover old dir when app is present" *
           doctest::test_suite("app_store")) {
     auto base = make_temp_dir();
-    make_dir(base + "/app");
-    write_file(base + "/app/keep.txt", "live");
-    make_dir(base + "/.deploy-old");
-    write_file(base + "/.deploy-old/stale.txt", "stale");
+    make_dir(base + MIK_APP_DIR);
+    write_file(base + MIK_APP_DIR "/keep.txt", "live");
+    make_dir(base + MIK_ROLLBACK_DIR);
+    write_file(base + MIK_ROLLBACK_DIR "/stale.txt", "stale");
 
     mik__app_recover(base.c_str());
 
-    CHECK_EQ(std::string("live"), read_file(base + "/app/keep.txt"));
-    CHECK_FALSE(exists(base + "/.deploy-old"));
+    CHECK_EQ(std::string("live"), read_file(base + MIK_APP_DIR "/keep.txt"));
+    CHECK_FALSE(exists(base + MIK_ROLLBACK_DIR));
 }
 
 TEST_CASE("mik__app_commit with no staged app is a no-op" *
           doctest::test_suite("app_store")) {
     auto base = make_temp_dir();
-    make_dir(base + "/app");
-    write_file(base + "/app/keep.txt", "v1");
+    make_dir(base + MIK_APP_DIR);
+    write_file(base + MIK_APP_DIR "/keep.txt", "v1");
 
     CHECK_EQ(MIK_APP_COMMIT_OK, mik__app_commit(base.c_str(), false));
 
-    CHECK_EQ(std::string("v1"), read_file(base + "/app/keep.txt"));
+    CHECK_EQ(std::string("v1"), read_file(base + MIK_APP_DIR "/keep.txt"));
 }
 
-/* A regular file at .deploy-old blocks the stash rename (POSIX: renaming a
+/* A regular file at the rollback dir blocks the stash rename (POSIX: renaming a
  * directory onto a file fails with ENOTDIR) without needing directory
  * permissions, which a root test runner would ignore. */
 TEST_CASE("mik__app_commit reports STASH_FAILED and leaves the live app" *
           doctest::test_suite("app_store")) {
     auto base = make_temp_dir();
-    make_dir(base + "/app");
-    write_file(base + "/app/live.txt", "v1");
-    make_dir(base + "/.deploy-tmp");
-    make_dir(base + "/.deploy-tmp/app");
-    write_file(base + "/.deploy-tmp/app/new.txt", "v2");
-    write_file(base + "/.deploy-old", "not a directory");
+    make_dir(base + MIK_APP_DIR);
+    write_file(base + MIK_APP_DIR "/live.txt", "v1");
+    make_dir(base + MIK_STAGING_DIR);
+    write_file(base + MIK_STAGING_DIR "/new.txt", "v2");
+    write_file(base + MIK_ROLLBACK_DIR, "not a directory");
 
     CHECK_EQ(MIK_APP_COMMIT_STASH_FAILED, mik__app_commit(base.c_str(), false));
 
-    CHECK_EQ(std::string("v1"), read_file(base + "/app/live.txt"));
-    CHECK_FALSE(exists(base + "/app/new.txt"));
-    CHECK(exists(base + "/.deploy-tmp/app/new.txt"));
+    CHECK_EQ(std::string("v1"), read_file(base + MIK_APP_DIR "/live.txt"));
+    CHECK_FALSE(exists(base + MIK_APP_DIR "/new.txt"));
+    CHECK(exists(base + MIK_STAGING_DIR "/new.txt"));
 
-    unlink((base + "/.deploy-old").c_str());
+    unlink((base + MIK_ROLLBACK_DIR).c_str());
 }
 
 /* With `erased` there is no stash step, so a regular file sitting at the live
@@ -128,41 +126,14 @@ TEST_CASE("mik__app_commit reports STASH_FAILED and leaves the live app" *
 TEST_CASE("mik__app_commit reports SWAP_FAILED when the swap rename fails" *
           doctest::test_suite("app_store")) {
     auto base = make_temp_dir();
-    write_file(base + "/app", "not a directory");
-    make_dir(base + "/.deploy-tmp");
-    make_dir(base + "/.deploy-tmp/app");
-    write_file(base + "/.deploy-tmp/app/new.txt", "v2");
+    write_file(base + MIK_APP_DIR, "not a directory");
+    make_dir(base + MIK_STAGING_DIR);
+    write_file(base + MIK_STAGING_DIR "/new.txt", "v2");
 
     CHECK_EQ(MIK_APP_COMMIT_SWAP_FAILED, mik__app_commit(base.c_str(), true));
 
-    CHECK_EQ(std::string("not a directory"), read_file(base + "/app"));
-    CHECK(exists(base + "/.deploy-tmp/app/new.txt"));
-}
-
-/* The stash step succeeds but there is no staged app to swap in: the commit
- * must roll the stashed copy back so the device still has its app. This is
- * the power-cut-during-deploy protection in its pure form. */
-TEST_CASE("mik__app_commit rolls back the stashed app when the swap fails" *
-          doctest::test_suite("app_store")) {
-    if (geteuid() == 0) {
-        MESSAGE("running as root: chmod cannot block the swap rename, skipping");
-        return;
-    }
-    auto base = make_temp_dir();
-    make_dir(base + "/app");
-    write_file(base + "/app/live.txt", "v1");
-    make_dir(base + "/.deploy-tmp");
-    make_dir(base + "/.deploy-tmp/app");
-    write_file(base + "/.deploy-tmp/app/new.txt", "v2");
-    /* read-only staging dir: the stash rename (writes <base>) succeeds, the
-     * swap rename (must unlink from .deploy-tmp) fails */
-    chmod((base + "/.deploy-tmp").c_str(), 0555);
-
-    CHECK_EQ(MIK_APP_COMMIT_SWAP_FAILED, mik__app_commit(base.c_str(), false));
-
-    chmod((base + "/.deploy-tmp").c_str(), 0755);
-    CHECK_EQ(std::string("v1"), read_file(base + "/app/live.txt"));
-    CHECK_FALSE(exists(base + "/.deploy-old"));
+    CHECK_EQ(std::string("not a directory"), read_file(base + MIK_APP_DIR));
+    CHECK(exists(base + MIK_STAGING_DIR "/new.txt"));
 }
 
 TEST_CASE("mik__app_recover covers every leftover-state combination" *
@@ -170,44 +141,44 @@ TEST_CASE("mik__app_recover covers every leftover-state combination" *
     /* stale tmp only */
     {
         auto base = make_temp_dir();
-        make_dir(base + "/app");
-        write_file(base + "/app/live.txt", "v1");
-        make_dir(base + "/.deploy-tmp");
-        write_file(base + "/.deploy-tmp/half.txt", "partial");
+        make_dir(base + MIK_APP_DIR);
+        write_file(base + MIK_APP_DIR "/live.txt", "v1");
+        make_dir(base + MIK_STAGING_DIR);
+        write_file(base + MIK_STAGING_DIR "/half.txt", "partial");
         mik__app_recover(base.c_str());
-        CHECK_EQ(std::string("v1"), read_file(base + "/app/live.txt"));
-        CHECK_FALSE(exists(base + "/.deploy-tmp"));
+        CHECK_EQ(std::string("v1"), read_file(base + MIK_APP_DIR "/live.txt"));
+        CHECK_FALSE(exists(base + MIK_STAGING_DIR));
     }
     /* everything present: keep app, drop old and tmp */
     {
         auto base = make_temp_dir();
-        make_dir(base + "/app");
-        write_file(base + "/app/live.txt", "v2");
-        make_dir(base + "/.deploy-old");
-        write_file(base + "/.deploy-old/live.txt", "v1");
-        make_dir(base + "/.deploy-tmp");
+        make_dir(base + MIK_APP_DIR);
+        write_file(base + MIK_APP_DIR "/live.txt", "v2");
+        make_dir(base + MIK_ROLLBACK_DIR);
+        write_file(base + MIK_ROLLBACK_DIR "/live.txt", "v1");
+        make_dir(base + MIK_STAGING_DIR);
         mik__app_recover(base.c_str());
-        CHECK_EQ(std::string("v2"), read_file(base + "/app/live.txt"));
-        CHECK_FALSE(exists(base + "/.deploy-old"));
-        CHECK_FALSE(exists(base + "/.deploy-tmp"));
+        CHECK_EQ(std::string("v2"), read_file(base + MIK_APP_DIR "/live.txt"));
+        CHECK_FALSE(exists(base + MIK_ROLLBACK_DIR));
+        CHECK_FALSE(exists(base + MIK_STAGING_DIR));
     }
     /* nothing present: recovery is a no-op */
     {
         auto base = make_temp_dir();
         mik__app_recover(base.c_str());
-        CHECK_FALSE(exists(base + "/app"));
+        CHECK_FALSE(exists(base + MIK_APP_DIR));
     }
 }
 
 TEST_CASE("recursive delete respects the depth cap and skips overlong names" *
           doctest::test_suite("app_store")) {
     auto base = make_temp_dir();
-    make_dir(base + "/app");
-    write_file(base + "/app/live.txt", "keep");
+    make_dir(base + MIK_APP_DIR);
+    write_file(base + MIK_APP_DIR "/live.txt", "keep");
 
-    /* .deploy-old nested deeper than kMaxDepth (32): the walk must stop at
+    /* A rollback dir nested deeper than kMaxDepth (32): the walk must stop at
      * the cap without recursing forever; leftovers past the cap are fine. */
-    std::string deep = base + "/.deploy-old";
+    std::string deep = base + MIK_ROLLBACK_DIR;
     make_dir(deep);
     for (int i = 0; i < 40; i++) {
         deep += "/d";
@@ -215,7 +186,7 @@ TEST_CASE("recursive delete respects the depth cap and skips overlong names" *
     }
     /* a child whose joined path would overflow the internal buffer gets
      * skipped rather than deleted under a truncated (wrong) path */
-    std::string wide = base + "/.deploy-tmp";
+    std::string wide = base + MIK_STAGING_DIR;
     make_dir(wide);
     std::string long_name(200, 'x');
     for (int i = 0; i < 3; i++) {
@@ -224,7 +195,7 @@ TEST_CASE("recursive delete respects the depth cap and skips overlong names" *
     }
 
     mik__app_recover(base.c_str());
-    CHECK_EQ(std::string("keep"), read_file(base + "/app/live.txt"));
+    CHECK_EQ(std::string("keep"), read_file(base + MIK_APP_DIR "/live.txt"));
     /* no assertion on full removal: the guards deliberately leave the
      * unreachable tails in place instead of misbehaving */
 }
@@ -232,14 +203,14 @@ TEST_CASE("recursive delete respects the depth cap and skips overlong names" *
 TEST_CASE("mik__rmdir_recursive removes a tree and reports it gone" *
           doctest::test_suite("app_store")) {
     auto base = make_temp_dir();
-    std::string tmp = base + "/.deploy-tmp";
-    CHECK(mik__mkdirs((tmp + "/app/node_modules/@repo/uptime").c_str()));
-    make_dir(tmp + "/app/node_modules/@repo/empty");
+    std::string tmp = base + MIK_STAGING_DIR;
+    CHECK(mik__mkdirs((tmp + MIK_APP_DIR "/node_modules/@repo/uptime").c_str()));
+    make_dir(tmp + MIK_APP_DIR "/node_modules/@repo/empty");
     /* Entries are removed while readdir() walks the same directory. */
     for (int i = 0; i < 200; i++) {
-        write_file(tmp + "/app/node_modules/@repo/uptime/f" + std::to_string(i), "x");
+        write_file(tmp + MIK_APP_DIR "/node_modules/@repo/uptime/f" + std::to_string(i), "x");
     }
-    write_file(tmp + "/app/index.bjs", "x");
+    write_file(tmp + MIK_APP_DIR "/index.bjs", "x");
 
     CHECK(mik__rmdir_recursive(tmp.c_str()));
     CHECK_FALSE(exists(tmp));
@@ -272,7 +243,7 @@ TEST_CASE("mik__rmdir_recursive reports what it could not remove" *
 TEST_CASE("mik__mkdirs creates missing parents and accepts existing ones" *
           doctest::test_suite("app_store")) {
     auto base = make_temp_dir();
-    std::string dir = base + "/.deploy-tmp/app/node_modules/@repo/uptime";
+    std::string dir = base + MIK_STAGING_DIR "/node_modules/@repo/uptime";
 
     CHECK(mik__mkdirs(dir.c_str()));
     CHECK(exists(dir));

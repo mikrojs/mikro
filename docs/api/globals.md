@@ -204,6 +204,8 @@ Available inside ES modules:
 
 `dirname`, `basename`, `path`, and `env` are only available for file-based modules (not built-in modules).
 
+`dirname` and `path` are file paths for [`mikro/fs`](/api/fs), not import specifiers: import other modules with a relative specifier such as `./x.js`. Below `dirname` the folders match the project, so in `app/main.ts`, `` `${import.meta.dirname}/static/logo.pbm` `` reads `app/static/logo.pbm`. The part above is the device's own and may change.
+
 ## Why isn't `request` a global?
 
 In browsers and Node.js, `fetch` is a global function. In Mikro.js, you import [`request`](/api/http-request) from `mikro/http/request` instead. It returns a [`Result`](/api/result) instead of throwing on network errors and uses a slimmer request/response shape tuned for microcontrollers, so exposing it as a global under the name `fetch` would be misleading.

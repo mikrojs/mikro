@@ -49,20 +49,13 @@ function outputName(path: string) {
  * relative path written into the importer, so nothing has to be found by a walk
  * up node_modules: an app file keeps its path, and a package gets one directory
  * under node_modules, however many paths it was reached at.
- *
- * `deployDir` is the directory, relative to `root`, that becomes the root of the
- * device's file system. A file outside it deploys inside it, at its path
- * relative to `root`: with `app`, `node_modules/a/x.js` deploys at
- * `app/node_modules/a/x.js`.
  */
-export function layout(graph: Graph, root: string, deployDir = '.'): Layout {
+export function layout(graph: Graph, root: string): Layout {
   const problems = [...graph.problems]
 
   // Only what follows `root` counts: the app may itself sit under a node_modules.
   const isAppFile = (path: string) =>
     inDir(path, root) && !path.slice(root.length).includes(NODE_MODULES)
-  const inDeployDir = (path: string) =>
-    deployDir === '.' || path.startsWith(deployDir + '/') ? path : deployDir + '/' + path
 
   // One directory per package in use. A name used by one package directory is
   // the directory name. When several use it, the copy that the app's own files
@@ -113,7 +106,7 @@ export function layout(graph: Graph, root: string, deployDir = '.'): Layout {
         for (let n = 2; taken.has(deployName); n++) deployName = `${base}_${n}`
         taken.add(deployName)
       }
-      const path = inDeployDir('node_modules/' + deployName)
+      const path = 'node_modules/' + deployName
       deployDirs.set(dir, path)
       return version === undefined ? {path} : {path, version}
     })
@@ -122,7 +115,7 @@ export function layout(graph: Graph, root: string, deployDir = '.'): Layout {
 
   function deployPath(module: TracedModule): string | undefined {
     if (isAppFile(module.path)) {
-      return inDeployDir(outputName(relative(root, module.path).split(sep).join('/')))
+      return outputName(relative(root, module.path).split(sep).join('/'))
     }
     if (module.package === undefined) return undefined
     const inPackage = relative(module.package, module.path).split(sep).join('/')

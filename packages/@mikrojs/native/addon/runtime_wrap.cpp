@@ -340,6 +340,11 @@ RuntimeWrap::RuntimeWrap(const Napi::CallbackInfo& info) : Napi::ObjectWrap<Runt
             MIK_SetFSBasePath(mik_rt_, fs_base_path_.c_str());
         }
 
+        if (opts.Has("appDir") && opts.Get("appDir").IsString()) {
+            app_dir_ = opts.Get("appDir").As<Napi::String>().Utf8Value();
+            MIK_SetAppDir(mik_rt_, app_dir_.c_str());
+        }
+
         if (opts.Has("fsRoot") && opts.Get("fsRoot").IsString()) {
             fs_root_ = opts.Get("fsRoot").As<Napi::String>().Utf8Value();
             MIK_SetFSRoot(mik_rt_, fs_root_.c_str());

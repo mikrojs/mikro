@@ -72,6 +72,7 @@ class RuntimeWrap : public Napi::ObjectWrap<RuntimeWrap> {
 
     MIKRuntime* mik_rt_ = nullptr;
     std::string fs_base_path_;
+    std::string app_dir_;
     std::string fs_root_;
     HostBridge* host_bridge_ = nullptr;
     int host_slot_ = -1;

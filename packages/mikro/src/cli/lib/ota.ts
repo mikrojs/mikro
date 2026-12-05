@@ -6,7 +6,7 @@ import {promisify} from 'node:util'
 
 import type {DuplicatePackage} from '@mikrojs/analyze-imports'
 import {createReadStream} from 'fs'
-import {mkdir, readdir, readFile, rm, stat, writeFile} from 'fs/promises'
+import {readdir, readFile, rm, stat, writeFile} from 'fs/promises'
 import {create as tarCreate} from 'tar'
 
 import type {BuildFeatures} from './build.js'
@@ -154,14 +154,6 @@ export async function pruneMacSidecars(dir: string): Promise<void> {
 export async function writeManifest(buildDir: string, manifest: OtaManifest): Promise<void> {
   const encoded = JSON.stringify(manifest)
   await writeFile(pathlib.join(buildDir, MANIFEST_NAME), encoded)
-  // A second copy inside app/: the installer's commit keeps only the staged
-  // app/ tree, so the root copy (the registry's and `push --tarball`'s
-  // contract) never survives an install. The app/ copy is what the device
-  // reads at /app/mikro.app.json. Created unconditionally — a build with no
-  // app/ directory would otherwise install without a manifest, silently.
-  const appDir = pathlib.join(buildDir, 'app')
-  await mkdir(appDir, {recursive: true})
-  await writeFile(pathlib.join(appDir, MANIFEST_NAME), encoded)
 }
 
 /** Every path under `root`, `root`-relative, each directory immediately before
@@ -181,8 +173,8 @@ async function walkSorted(root: string, rel = ''): Promise<string[]> {
 
 /**
  * Pack the contents of `buildDir` into a gzipped tar at `outPath`. Members keep
- * their `buildDir`-relative paths (so a standard project yields `app/...` plus
- * `mikro.app.json` at the root). macOS sidecars are pruned beforehand.
+ * their `buildDir`-relative paths, which the device installs as they are
+ * (`package.json` and `mikro.app.json` at the root). macOS sidecars are pruned beforehand.
  *
  * The output is byte-for-byte reproducible from identical input, because the
  * build checksum is a SHA-256 over this file: two packs of the same tree have to

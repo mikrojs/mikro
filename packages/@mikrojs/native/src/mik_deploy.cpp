@@ -18,13 +18,14 @@ void MIK_SetDeviceStore(const MIKDeviceStore* store) { s_store = store; }
 const MIKDeviceStore* mik__device_store(void) { return s_store; }
 
 /* Paths under the store's fs_base. They share one heap block, rebuilt when the
- * base changes. */
+ * base changes. Deploy names (PUT, KEEP, CHECKSUM) are relative to the app
+ * dir: a PUT lands in the staging dir, which becomes the app dir on commit. */
 static const char* FS_BASE = "";
 static const char* DEPLOY_TMP = "";
 static const char* APP_DIR = "";
 static const char* CHECKSUMS_PATH = "";
-/* Where DEPLOY_PUT("/.build.tgz", ...) streams the OTA build (DEPLOY_TMP +
- * "/.build.tgz"). Staged for boot install by MIK_CMD_DEPLOY_BUILD. */
+/* Where DEPLOY_PUT(MIK_BUILD_UPLOAD, ...) streams a build archive: beside the
+ * staging dir, not in it. Staged for boot install by MIK_CMD_DEPLOY_BUILD. */
 static const char* BUILD_TGZ_PATH = "";
 static char* s_paths = nullptr;
 
@@ -34,8 +35,9 @@ static const char* init_paths() {
     if (!base) return "no app filesystem on this device";
     if (s_paths && strcmp(FS_BASE, base) == 0) return nullptr;
 
-    static const char* const suffixes[] = {"", "/.deploy-tmp", "/app", "/app/.checksums",
-                                           "/.deploy-tmp/.build.tgz"};
+    static const char* const suffixes[] = {"", MIK_STAGING_DIR, MIK_APP_DIR,
+                                           MIK_APP_DIR "/.checksums",
+                                           MIK_BUILD_UPLOAD};
     const char** const slots[] = {&FS_BASE, &DEPLOY_TMP, &APP_DIR, &CHECKSUMS_PATH,
                                   &BUILD_TGZ_PATH};
     char* block = mik__join_paths(base, suffixes, sizeof(suffixes) / sizeof(suffixes[0]), slots);
@@ -214,8 +216,10 @@ static bool make_parent_dir(const char* file_path) {
     return mik__mkdirs(dir_path);
 }
 
-/* Drop the staging dir. What stays behind holds blocks the next deploy needs. */
+/* Drop the staging dir and any build upload. What stays behind holds blocks
+ * the next deploy needs. */
 static void discard_staging(void) {
+    unlink(BUILD_TGZ_PATH);
     if (mik__rmdir_recursive(DEPLOY_TMP)) return;
     MIK_GetPlatform()->log(MIK_LOG_WARN, "deploy", "could not remove the staging dir: %s",
                            strerror(errno));
@@ -285,17 +289,33 @@ static const char* copy_file(const char* src, const char* dst) {
     return failed;
 }
 
-/* Stage a live file for the next commit. Returns NULL on success, otherwise
- * the step that failed, with errno set. */
+/* Stage a live file for the next commit. `name` is relative to the app dir, as
+ * every deploy name is. Returns NULL on success, otherwise the step that
+ * failed, with errno set. */
 static const char* keep_file(const char* name) {
     char src_path[512], dst_path[512];
-    snprintf(src_path, sizeof(src_path), "%s%s", FS_BASE, name);
+    snprintf(src_path, sizeof(src_path), "%s%s", APP_DIR, name);
     snprintf(dst_path, sizeof(dst_path), "%s%s", DEPLOY_TMP, name);
     if (!make_parent_dir(dst_path)) return "create directory failed";
     return copy_file(src_path, dst_path);
 }
 
 /* ── Deploy recovery ─────────────────────────────────────────────── */
+
+/* Firmware before 0.24 kept the app in /app (removed only if it holds one),
+ * staged in /.deploy-tmp and stashed in /.deploy-old. */
+static void remove_legacy_app(void) {
+    char path[512];
+    snprintf(path, sizeof(path), "%s/app/package.json", FS_BASE);
+    if (path_exists(path)) {
+        snprintf(path, sizeof(path), "%s/app", FS_BASE);
+        mik__rmdir_recursive(path);
+    }
+    snprintf(path, sizeof(path), "%s/.deploy-tmp", FS_BASE);
+    mik__rmdir_recursive(path);
+    snprintf(path, sizeof(path), "%s/.deploy-old", FS_BASE);
+    mik__rmdir_recursive(path);
+}
 
 void MIK_DeployRecover(void) {
     if (const char* why = init_paths()) {
@@ -306,6 +326,13 @@ void MIK_DeployRecover(void) {
         return;
     }
     mik__app_recover(FS_BASE);
+    /* A build upload is moved away before DEPLOY_BUILD acks, so one left here
+     * is from an upload that never finished. */
+    unlink(BUILD_TGZ_PATH);
+
+    /* Drop what firmware before 0.24 left, until the first deploy: after that
+     * these are ordinary names an app may use. */
+    if (!path_exists(APP_DIR)) remove_legacy_app();
 }
 
 /* ── Unified protocol deploy handler ────────────────────────────── */
@@ -417,7 +444,7 @@ bool MIK_HandleDeployCommand(MIKReplTransport* transport, uint8_t cmd_type, uint
                 memcpy(terminated, name, name_len);
                 terminated[name_len] = '\0';
                 char src_path[512];
-                snprintf(src_path, sizeof(src_path), "%s%s", FS_BASE, terminated);
+                snprintf(src_path, sizeof(src_path), "%s%s", APP_DIR, terminated);
                 if (!path_exists(src_path)) match = false;
             }
 
@@ -528,7 +555,7 @@ bool MIK_HandleDeployCommand(MIKReplTransport* transport, uint8_t cmd_type, uint
                     /* "<64 hex>  <name>", the name no longer than KEEP accepts. */
                     if (entry_len >= 67 && entry_len < 66 + 256 && p[0] != '#') {
                         char path[512];
-                        snprintf(path, sizeof(path), "%s%.*s", FS_BASE,
+                        snprintf(path, sizeof(path), "%s%.*s", APP_DIR,
                                  static_cast<int>(entry_len - 66), p + 66);
                         feed_watchdog();
                         if (path_exists(path)) {
@@ -586,7 +613,11 @@ bool MIK_HandleDeployCommand(MIKReplTransport* transport, uint8_t cmd_type, uint
             }
 
             char full_path[512];
-            snprintf(full_path, sizeof(full_path), "%s%s", DEPLOY_TMP, name);
+            if (strcmp(name, MIK_BUILD_UPLOAD) == 0) {
+                snprintf(full_path, sizeof(full_path), "%s", BUILD_TGZ_PATH);
+            } else {
+                snprintf(full_path, sizeof(full_path), "%s%s", DEPLOY_TMP, name);
+            }
 
             if (!make_parent_dir(full_path)) {
                 send_errno(transport, "create directory failed", errno);
@@ -705,7 +736,7 @@ bool MIK_HandleDeployCommand(MIKReplTransport* transport, uint8_t cmd_type, uint
              * with the app live needs a 32 KB contiguous inflate window a
              * fragmented heap cannot provide. The checksum is verified now so
              * a corrupt upload still fails synchronously. The build was
-             * streamed via PUT("/.build.tgz") + chunks into BUILD_TGZ_PATH.
+             * streamed via PUT(MIK_BUILD_UPLOAD) + chunks into BUILD_TGZ_PATH.
              * Payload: u16le checksum_len | checksum. */
             if (payload_len < 2) {
                 mik__proto_drain(transport, payload_len);

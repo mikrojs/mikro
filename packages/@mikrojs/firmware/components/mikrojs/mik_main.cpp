@@ -24,8 +24,10 @@
 #include "mik_ble_c_shim.h"
 #endif
 #include "mikrojs.h"
+#include "mikrojs/app_store.h"
 #include "mikrojs/platform.h"
 #include "mikrojs/private.h"
+#include "mikrojs/utils.h"
 #include "nvs_flash.h"
 
 static const char* TAG = "mikrojs";
@@ -393,7 +395,7 @@ void MIK_Main(void) {
 
     /* Load app config (mikro.config.json) if present */
     MIKConfig app_config;
-    MIK_LoadConfig("/appfs", &app_config);
+    MIK_LoadConfig("/appfs" MIK_APP_DIR, &app_config);
 
 #if CONFIG_ESP_TASK_WDT_INIT
     /* Same ordering invariant as the static_assert above, for a configured
@@ -477,6 +479,7 @@ void MIK_Main(void) {
         MIK_LoadEnvFromNVS(rt);
         MIK_RebuildEnv(rt);
         MIK_SetFSBasePath(rt, "/appfs");
+        MIK_SetAppDir(rt, MIK_APP_DIR);
         MIK_SetConfig(rt, &app_config);
         return rt;
     };
@@ -614,7 +617,7 @@ void MIK_Main(void) {
     char** test_paths = nullptr;
     size_t test_count = 0;
     if (!safe_mode) {
-        MIK_LoadTests("/appfs", &test_paths, &test_count);
+        MIK_LoadTests("/appfs" MIK_APP_DIR, &test_paths, &test_count);
     }
     bool test_mode = test_count > 0;
 
@@ -645,10 +648,14 @@ void MIK_Main(void) {
              * restart so reconcile reverts on the next (clean-looking) boot. */
             MIK_SetErrorHandler(mik_rt, MIK_OtaTrialErrorHandler, nullptr);
             int rc = MIK_RunEntry(mik_rt, app_config.entry_point);
-            if (rc == -EINVAL) {
-                ESP_LOGW(TAG, "No entry point configured (no \"main\" field in package.json)");
+            /* To the console, not ESP_LOG: binary mode hides ESP logs, and a
+             * device that runs nothing must say why. */
+            if (rc == -EINVAL && access("/appfs" MIK_APP_DIR "/package.json", F_OK) != 0) {
+                mik__print_error_line("No app to run: nothing is deployed");
+            } else if (rc == -EINVAL) {
+                mik__print_error_line("No app to run: package.json has no \"main\"");
             } else if (rc == -ENOENT) {
-                ESP_LOGW(TAG, "Entry point not found: %s", app_config.entry_point);
+                mik__print_error_line("No app to run: entry %s not found", app_config.entry_point);
             } else if (rc == -EFAULT) {
                 /* Already reported to the console by the runtime. */
                 ESP_LOGE(TAG, "Failed to evaluate %s", app_config.entry_point);

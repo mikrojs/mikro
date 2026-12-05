@@ -238,9 +238,9 @@ void mkdir_parents(const char* path) {
 // ── Streaming ustar extraction ───────────────────────────────────────────────
 // Fed arbitrary byte chunks (the gunzip output), it reassembles 512-byte tar
 // blocks across chunk boundaries and writes members to disk as they arrive, so
-// no intermediate `.tar` ever lands on the app filesystem. Members are expected
-// to be prefixed `app/...` (the build is `tar -C build app`), so dest_dir
-// receives `app/...` and mik__app_commit renames dest_dir/app -> /app.
+// no intermediate `.tar` ever lands on the app filesystem. Members keep their
+// deploy-tree paths (package.json at the root), so dest_dir receives the tree
+// as the app dir will hold it, and mik__app_commit renames dest_dir into place.
 struct Untar {
     char dest[256];
     unsigned char block[kTarBlock];
@@ -637,12 +637,10 @@ bool unpack_tgz(const char* in_path, const char* dest_dir, const char** err, MIK
     return ok;
 }
 
-/* `stat` succeeds for any node, so a guard that means "a directory is here"
- * has to say so: an archive carrying a regular file named `app` would
- * otherwise be accepted as an unpacked build. */
-bool dir_exists(const char* path) {
+/* `stat` succeeds for any node: a directory named package.json is no entry. */
+bool file_exists(const char* path) {
     struct stat st;
-    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
 }
 
 // Uncompressed size from the gzip ISIZE trailer (last 4 bytes), or -1 when it
@@ -721,7 +719,7 @@ bool mik__unpack_tgz(const char* tgz, const char* dest_dir, const char** err, MI
 }
 
 // ── install (gunzip -> untar -> atomic swap) ─────────────────────────────────
-// Unpacks `tgz` into <base>/.deploy-tmp/app and promotes it to /app via the
+// Unpacks `tgz` into the staging dir and promotes it to the app dir via the
 // shared app-store engine (crash-safe: an interrupted swap is rolled back by
 // MIK_DeployRecover at the next boot). Reusing the deploy staging dir means
 // MIK_DeployRecover also cleans up an unpack interrupted by a brownout.
@@ -730,13 +728,14 @@ bool mik__install_build(const char* fs_base, const char* tgz, const char** err,
     char deploy_tmp[256];
     char deploy_old[256];
     // A truncated path would name another directory for rmtree to delete.
-    if (strlen(fs_base) + sizeof("/.deploy-tmp") > sizeof(deploy_tmp)) {
+    if (strlen(fs_base) + sizeof(MIK_STAGING_DIR) > sizeof(deploy_tmp) ||
+        strlen(fs_base) + sizeof(MIK_ROLLBACK_DIR) > sizeof(deploy_old)) {
         *err = "app filesystem path too long";
         *kind = MIK_BUILD_ERR_TRANSIENT;
         return false;
     }
-    snprintf(deploy_tmp, sizeof(deploy_tmp), "%s/.deploy-tmp", fs_base);
-    snprintf(deploy_old, sizeof(deploy_old), "%s/.deploy-old", fs_base);
+    snprintf(deploy_tmp, sizeof(deploy_tmp), "%s" MIK_STAGING_DIR, fs_base);
+    snprintf(deploy_old, sizeof(deploy_old), "%s" MIK_ROLLBACK_DIR, fs_base);
     rmtree(deploy_tmp);
     rmtree(deploy_old);
     // Reject an oversized build up front instead of failing partway through the
@@ -761,15 +760,13 @@ bool mik__install_build(const char* fs_base, const char* tgz, const char** err,
         rmtree(deploy_tmp);
         return false;
     }
-    // mik__app_commit reports OK when nothing was staged -- correct for the
-    // serial deploy path, but here it would turn an archive with no `app/`
-    // member into a silent no-op that still promotes and records the checksum
-    // as installed, so the device never retries. A build that unpacks to
-    // nothing is a bad build.
-    char staged_app[512];
-    snprintf(staged_app, sizeof(staged_app), "%s/app", deploy_tmp);
-    if (!dir_exists(staged_app)) {
-        *err = "build archive contains no app/ directory";
+    // A build without package.json at its root has no entry, and would install
+    // an app that never runs. This also refuses archives in the older layout,
+    // which kept everything under app/.
+    char staged_pkg[512];
+    snprintf(staged_pkg, sizeof(staged_pkg), "%s/package.json", deploy_tmp);
+    if (!file_exists(staged_pkg)) {
+        *err = "build archive has no package.json at its root";
         *kind = MIK_BUILD_ERR_CORRUPT;
         rmtree(deploy_tmp);
         return false;

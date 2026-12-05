@@ -68,18 +68,19 @@ typedef struct MIKConfig {
 #define MIK_WATCHDOG_BLOCKING_DEFAULT_MS 30000
 
 void MIK_DefaultConfig(MIKConfig* config);
-int MIK_LoadConfig(const char* base_path, MIKConfig* config);
+/* Read package.json and mikro.config.json from the app dir at `app_dir` (a
+ * filesystem path). The entry point is rooted at the app dir ("/src/main.js"). */
+int MIK_LoadConfig(const char* app_dir, MIKConfig* config);
 void MIK_SetConfig(MIKRuntime* mik_rt, const MIKConfig* config);
 
-/* Load the "tests" string array from package.json at `base_path`, applying
- * the same prefix as MIK_LoadConfig so paths are resolved relative to the
- * app directory. Presence of this array is the supervisor's sole "test
- * mode" signal — normal deploys never write it.
+/* Load the "tests" string array from package.json in `app_dir`, each rooted
+ * at the app dir like MIK_LoadConfig's entry point. Presence of this array is
+ * the supervisor's sole "test mode" signal: normal deploys never write it.
  * Returns 0 on success (including when the array is absent or empty),
  * nonzero on malloc failure. On success, `*out_paths` is NULL when the
  * array was absent, otherwise a malloc'd array of `*out_count` malloc'd
  * strings that the caller frees via MIK_FreeTests. */
-int MIK_LoadTests(const char* base_path, char*** out_paths, size_t* out_count);
+int MIK_LoadTests(const char* app_dir, char*** out_paths, size_t* out_count);
 void MIK_FreeTests(char** paths, size_t count);
 
 /* Run a test manifest through the protocol session open on `transport`: each
@@ -95,7 +96,7 @@ MIKRuntime* MIK_NewRuntimeOptions(MIKRunOptions* options);
 void MIK_FreeRuntime(MIKRuntime* mik_rt);
 
 /* Evaluate `entry` as this runtime's main module. Probes the filesystem
- * (under the configured fs_base_path) for `entry` and, if the entry is a
+ * (under the configured fs_base_path and app dir) for `entry` and, if it is a
  * `.js` path, also for the adjacent `.bjs` bytecode variant. Returns:
  *   0         success
  *   -EINVAL   runtime or entry is null/empty
@@ -126,6 +127,11 @@ MIKRuntime* MIK_GetRuntime(JSContext* ctx);
 JSClassID MIK_NewClassID(JSRuntime* rt, JSClassID* class_id);
 
 void MIK_SetFSBasePath(MIKRuntime* mik_rt, const char* base_path);
+/* The directory, as a JS fs path under the fs base, that holds the deployed
+ * app. Rooted module names ("/src/main.js") are relative to it, and
+ * import.meta paths include it ("/.build/src"). NULL (the default) roots
+ * module names at the fs base. The string must outlive the runtime. */
+void MIK_SetAppDir(MIKRuntime* mik_rt, const char* app_dir);
 void MIK_SetFSRoot(MIKRuntime* mik_rt, const char* fs_root);
 void MIK_SetFSLimit(MIKRuntime* mik_rt, size_t limit);
 /* Maximum size (bytes) for a single readFile() call. Larger files throw

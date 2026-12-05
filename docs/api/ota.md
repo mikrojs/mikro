@@ -98,7 +98,9 @@ back when the trial boots run out.
 revert(): Result<void, OtaInstallError>
 ```
 
-Reinstalls the previous build immediately.
+Reinstalls the previous build immediately. It comes from the archive the firmware keeps of the
+last good build (`.ota-last-good.tgz`), not from the `/.build.old` folder, which exists only
+while a new build is being swapped in.
 
 ### ota.bearer()
 

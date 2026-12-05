@@ -109,4 +109,16 @@ describe('mikro build --json', () => {
     expect(result.outDir).toBe(pathlib.resolve('out'))
     expect(result.files.map((f: {path: string}) => f.path)).not.toContain('/.mikro-build')
   })
+
+  // The message says what is wrong; a generic hint about the entry misled.
+  it('reports a failed build without a fix hint', async () => {
+    writeFileSync(pathlib.join('app', 'main.ts'), "import 'no-such-package'\n")
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+    vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
+    await run({...parseArgs(['-o', 'out']), json: true})
+    const out = JSON.parse(String(write.mock.calls.at(-1)?.[0]))
+    expect(out).toMatchObject({type: 'error', ok: false, command: 'build'})
+    expect(out.error).toContain('no-such-package')
+    expect(out.fix).toBeUndefined()
+  })
 })

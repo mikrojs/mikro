@@ -34,7 +34,7 @@ What happens:
 1. CLI opens the serial port and subscribes to the session.
 2. `triggerSafeMode` sends `CMD_RESTART`, pulses RTS/DTR, then floods `MIKSAFE\n` sync bytes.
 3. Firmware resets, opens its ~500ms recovery window very early in boot (before `mikro.config.ts` is even loaded), catches the sync, drains leftover flood bytes, and enters safe mode with autorun skipped.
-4. CLI receives `MSG_READY`, runs the normal clean (delete `/app`, restart), and the device boots fresh with no broken app.
+4. CLI receives `MSG_READY`, runs the normal clean (delete the app, restart), and the device boots fresh with no broken app.
 
 You can also use `--recover` on `deploy`, `dev`, and `console` to push a fix directly instead of just wiping:
 

@@ -1,21 +1,28 @@
 #pragma once
 
 /* Portable app-store engine: atomic promotion of a staged app into the live
- * slot, plus crash recovery. On-disk layout relative to a base path:
- *   <base>/app          live app
- *   <base>/.deploy-tmp  staging dir (new app built at <base>/.deploy-tmp/app)
- *   <base>/.deploy-old  rollback copy of the previous live app
- * POSIX only (rename/stat/dirent); no ESP-IDF, no QuickJS. */
+ * slot, plus crash recovery. POSIX only (rename/stat/dirent); no ESP-IDF, no
+ * QuickJS. */
 
 #include <stddef.h>
 
+/* Paths under the app filesystem's base. JS may not write MIK_APP_DIR or any
+ * MIK_APP_DIR.* entry, so every name here keeps that form. */
+/* The live build, package.json at its root. Module names are relative to it. */
+#define MIK_APP_DIR "/.build"
+/* A deploy or install writes here, then swaps it in through the rollback dir. */
+#define MIK_STAGING_DIR "/.build.new"
+#define MIK_ROLLBACK_DIR "/.build.old"
+/* A build deploy's archive, and its deploy name: PUT writes here, not staging. */
+#define MIK_BUILD_UPLOAD "/.build.tgz"
+
 enum MIKAppCommitResult {
     MIK_APP_COMMIT_OK = 0,
-    MIK_APP_COMMIT_STASH_FAILED,  // rename <base>/app -> <base>/.deploy-old failed
-    MIK_APP_COMMIT_SWAP_FAILED,   // rename <base>/.deploy-tmp/app -> <base>/app failed
+    MIK_APP_COMMIT_STASH_FAILED,  // rename live -> rollback failed
+    MIK_APP_COMMIT_SWAP_FAILED,   // rename staging -> live failed
 };
 
-/* Promote the staged app at <base>/.deploy-tmp/app into <base>/app. When
+/* Promote the staged app (the staging dir itself) into the live dir. When
  * `erased` is true the live app was already removed, so no rollback copy is
  * stashed. On failure the caller is expected to clean up staging. */
 MIKAppCommitResult mik__app_commit(const char* base, bool erased);

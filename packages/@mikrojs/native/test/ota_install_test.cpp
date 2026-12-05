@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <mikrojs/app_store.h>
 #include <mikrojs/device_store.h>
 #include <mikrojs/ota.h>
 #include <mikrojs/platform.h>
@@ -257,6 +258,30 @@ TEST_CASE_FIXTURE(OtaFixture, "new firmware drops a pending build" *
     CHECK(s_nums["pending"] == 0);
     CHECK(s_strs["fwHash"] == "fw-2");
     CHECK_FALSE(exists("/.ota-pending.tgz"));
+}
+
+TEST_CASE_FIXTURE(OtaFixture, "new firmware with no app drops the revert target" *
+                                  doctest::test_suite("ota_install")) {
+    s_strs["instChk"] = "old";
+    touch("/.ota-last-good.tgz");
+    s_fw_hash = "fw-2";
+
+    CHECK_FALSE(MIK_OtaBootReconcile());
+    CHECK(s_strs.count("instChk") == 0);
+    CHECK_FALSE(exists("/.ota-last-good.tgz"));
+}
+
+TEST_CASE_FIXTURE(OtaFixture, "new firmware keeps the revert target of an installed app" *
+                                  doctest::test_suite("ota_install")) {
+    s_strs["instChk"] = "old";
+    touch("/.ota-last-good.tgz");
+    REQUIRE(mkdir((root + MIK_APP_DIR).c_str(), 0755) == 0);
+    touch(MIK_APP_DIR "/package.json");
+    s_fw_hash = "fw-2";
+
+    CHECK_FALSE(MIK_OtaBootReconcile());
+    CHECK(s_strs["instChk"] == "old");
+    CHECK(exists("/.ota-last-good.tgz"));
 }
 
 /* The payload of the MIK_CMD_DEPLOY_RESULT reply. */

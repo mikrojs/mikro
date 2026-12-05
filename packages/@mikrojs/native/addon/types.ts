@@ -2,6 +2,9 @@ export interface MikroRuntimeOptions {
   memLimit?: number
   stackSize?: number
   fsBasePath?: string
+  /** Directory under fsBasePath that rooted module names resolve against, and
+   *  that import.meta paths include (e.g. '/.build'). */
+  appDir?: string
   fsRoot?: string
   fsLimit?: number
   fsReadMax?: number

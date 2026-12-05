@@ -98,11 +98,11 @@ describe('sha256File', () => {
 })
 
 describe('createTarball + layout', () => {
-  it('packs app/ tree plus manifest at root, excludes mac sidecars', async () => {
+  it('packs the deploy tree with package.json and manifest at root, excludes mac sidecars', async () => {
     const appDir = join(dir, 'app')
     await mkdir(appDir, {recursive: true})
     await writeFile(join(appDir, 'main.bjs'), Buffer.from([13]))
-    await writeFile(join(appDir, 'package.json'), '{}')
+    await writeFile(join(dir, 'package.json'), '{}')
     await writeFile(join(appDir, '.DS_Store'), 'junk')
     await writeManifest(dir, {
       app: 'my-app',
@@ -118,7 +118,7 @@ describe('createTarball + layout', () => {
       const members = stdout.split('\n').filter(Boolean).sort()
       expect(members).toContain('mikro.app.json')
       expect(members).toContain('app/main.bjs')
-      expect(members).toContain('app/package.json')
+      expect(members).toContain('package.json')
       expect(members.some((m) => m.includes('.DS_Store'))).toBe(false)
       expect(members.some((m) => m.includes('._'))).toBe(false)
     } finally {
@@ -281,7 +281,7 @@ describe('finalizeBuild + readManifestFromTarball', () => {
     }
   })
 
-  it('round-trips the config schema and copies the manifest into app/', async () => {
+  it('round-trips the config schema', async () => {
     const appDir = join(dir, 'app')
     await mkdir(appDir, {recursive: true})
     await writeFile(join(appDir, 'main.bjs'), Buffer.from([13, 1]))
@@ -309,10 +309,6 @@ describe('finalizeBuild + readManifestFromTarball', () => {
         configSchema,
         configDefaults: {interval: 60},
       })
-      // The install commit keeps only the app/ tree, so the copy inside it is
-      // the one a device actually reads at /app/mikro.app.json.
-      const {stdout} = await execFileAsync('tar', ['-tzf', out], {encoding: 'utf-8'})
-      expect(stdout.split('\n')).toContain('app/mikro.app.json')
     } finally {
       rmSync(out, {force: true})
     }

@@ -10,7 +10,6 @@ import {readFile} from 'node:fs/promises'
 import {applyRewrites, traceImports} from '@mikrojs/analyze-imports'
 
 const {files, externals, duplicatePackages, problems} = await traceImports(['app/main.ts'], {
-  deployDir: 'app',
   isExternal: (specifier) => specifier.startsWith('mikro/'),
 })
 
@@ -59,10 +58,6 @@ A package at `node_modules/<name>/` also gets a generated `package.json`. Its
 REPL can `import('<name>')`. A `<name>@<version>` directory gets none, and
 cannot be imported by name. A package's own `package.json`
 deploys only when something imports it, and then as `_package.json`.
-
-`deployDir` is the directory, relative to `root`, that becomes the root of the
-device's file system. A file outside it deploys inside it: with `app`,
-`node_modules/a/x.js` deploys at `app/node_modules/a/x.js`.
 
 The tracer is ESM only: no CommonJS, no `main` field, no Node builtins. It began
 as a cut-down [@vercel/nft](https://github.com/vercel/nft); the resolver and the

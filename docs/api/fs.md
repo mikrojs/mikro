@@ -22,9 +22,20 @@ import {
 
 File I/O against the on-device LittleFS partition. Paths resolve against the app's filesystem root; `..` segments are normalized and cannot escape it.
 
-## The `/app` read-only zone
+## Static files
 
-Bundled code, assets, and `mikro.config.json` live under `/app`. Writes to any path under `/app` fail with `FSError.AccessDenied`. User data goes anywhere else: `/data/`, `/logs/`, or the root.
+Files in a `static/` folder next to the entry, or in a folder above it, deploy with the app and keep their place relative to the modules. Read them through [`import.meta.dirname`](/api/globals#import-meta), the folder of the current module:
+
+```ts twoslash
+import {readFile} from 'mikro/fs'
+// ---cut---
+// In app/main.ts, this reads app/static/logo.pbm
+const logo = readFile(`${import.meta.dirname}/static/logo.pbm`).orPanic('missing logo')
+```
+
+Avoid absolute paths when reading the app's own files. Their location on the filesystem can change, so start each path from `import.meta.dirname` instead.
+
+The app's files are read-only. So are `/.build` and any root name that starts with `.build.`, which the device keeps for itself. Writing to any of these fails with `FSError.AccessDenied`. Store your own data anywhere else, such as `/data/`, `/logs/` or the root.
 
 ## Reading
 
@@ -42,7 +53,6 @@ Passing `'utf-8'` returns a decoded string instead.
 ```ts twoslash
 import {readFile} from 'mikro/fs'
 // ---cut---
-const data = readFile('/app/static/logo.pbm').orPanic('missing logo')
 const config = readFile('/data/config.json', 'utf-8').orPanic('missing config')
 ```
 
@@ -218,17 +228,17 @@ function unlink(path: string): Result<void, FSError>
 
 All fs errors share the `FSError` discriminated union. Discriminate on `.name`.
 
-| Variant             | Fields                 | Meaning                                  |
-| ------------------- | ---------------------- | ---------------------------------------- |
-| `NotFound`          | `path`                 | File or directory doesn't exist          |
-| `AlreadyExists`     | `path`                 | Target already exists                    |
-| `AccessDenied`      | `path`                 | Write under `/app`, or permission denied |
-| `NoSpace`           | `path`                 | Filesystem full                          |
-| `TooLarge`          | `path, limit?`         | `readFile` exceeded `fsReadMax`          |
-| `IsDirectory`       | `path`                 | File operation on a directory            |
-| `NotDirectory`      | `path`                 | Directory operation on a file            |
-| `BadFileDescriptor` | `{}`                   | Operation on a closed handle             |
-| `Unknown`           | `code, errno, message` | Anything not covered above               |
+| Variant             | Fields                 | Meaning                                                               |
+| ------------------- | ---------------------- | --------------------------------------------------------------------- |
+| `NotFound`          | `path`                 | File or directory doesn't exist                                       |
+| `AlreadyExists`     | `path`                 | Target already exists                                                 |
+| `AccessDenied`      | `path`                 | Write to the app's own files or a reserved name, or permission denied |
+| `NoSpace`           | `path`                 | Filesystem full                                                       |
+| `TooLarge`          | `path, limit?`         | `readFile` exceeded `fsReadMax`                                       |
+| `IsDirectory`       | `path`                 | File operation on a directory                                         |
+| `NotDirectory`      | `path`                 | Directory operation on a file                                         |
+| `BadFileDescriptor` | `{}`                   | Operation on a closed handle                                          |
+| `Unknown`           | `code, errno, message` | Anything not covered above                                            |
 
 ```ts twoslash
 import {writeFile} from 'mikro/fs'
