@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.23.1 (2026-12-05)
+
+### Bug fixes
+
+- **tsconfig:** allow .ts extensions in app imports ([#523](https://github.com/mikrojs/mikro/pull/523))
+- **cli:** require apps to be esm ([#522](https://github.com/mikrojs/mikro/pull/522))
+- **firmware:** stop timers firing up to a tick late ([#521](https://github.com/mikrojs/mikro/pull/521))
+- **test:** build the watchdog test on dual-core chips ([#520](https://github.com/mikrojs/mikro/pull/520))
+- **firmware:** avoid freezing on log lines when no attached USB reader ([#517](https://github.com/mikrojs/mikro/pull/517))
+
+### Performance
+
+- **firmware:** run event loop without waiting for next tick ([#519](https://github.com/mikrojs/mikro/pull/519))
+- **console:** drop per-line fsync and char-by-char line building ([#518](https://github.com/mikrojs/mikro/pull/518))
+
+### Other
+
+- run pr title check on pull_request instead of pull_request_target ([#524](https://github.com/mikrojs/mikro/pull/524))
+- **prebuilds:** move darwin build off retired macos-14 runner ([#515](https://github.com/mikrojs/mikro/pull/515))
+
 ## 0.23.0 (2026-11-21)
 
 ### Breaking changes
