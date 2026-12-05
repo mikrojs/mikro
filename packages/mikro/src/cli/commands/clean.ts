@@ -2,12 +2,12 @@ import * as readline from 'node:readline/promises'
 
 import type {InferValue} from '@optique/core/parser'
 import figures from 'figures'
-import {filter, firstValueFrom} from 'rxjs'
+import {firstValueFrom} from 'rxjs'
 import {SerialPort} from 'serialport'
 
 import {BAUD_RATE, resolvePort} from '../lib/deploy.ts'
 import {triggerSafeMode} from '../lib/recover.ts'
-import {connectRepl, failOnDisconnect, type ReplSession} from '../lib/session.ts'
+import {assertCanEraseAll, connectRepl, type ReplSession} from '../lib/session.ts'
 import {createSerialTransport, serialOpenError} from '../lib/transport.ts'
 import type {args} from './clean.args.ts'
 
@@ -49,7 +49,8 @@ async function cleanDevice(
   // node-serialport before any listener exists and get dropped on the floor.
   const transport = createSerialTransport(serial)
   const session = connectRepl(transport)
-  if (recover) {
+  // A full clean runs in safe mode: a file the app holds open cannot be removed.
+  if (recover || full) {
     log(dim('Triggering safe mode…'))
     await triggerSafeMode(serial)
   }
@@ -78,63 +79,15 @@ async function cleanDeviceApp(session: ReplSession): Promise<void> {
 }
 
 async function cleanDeviceFull(session: ReplSession): Promise<void> {
-  // First, clear env vars via config API
+  assertCanEraseAll(await firstValueFrom(session.awaitReady$()))
   const entries = await session.config.list()
   for (const entry of entries) {
     await session.config.delete(entry.key)
   }
   log(`${green(figures.tick)} Cleared environment variables`)
 
-  // Delete non-/app files via eval (since /app is read-only from JS).
-  // Uses dynamic import() because the REPL evaluates as global script, not module.
-  await evalAndWait(
-    session,
-    `(async () => {
-    const {unlink, readDir, rmdir, stat} = await import('mikro/fs')
-    function safeName(name) {
-      return name && !name.includes('/') && name !== '.' && name !== '..'
-    }
-    function rmrf(path) {
-      const s = stat(path)
-      if (!s.ok) return
-      if (s.value.isDirectory) {
-        const entries = readDir(path)
-        if (entries.ok) {
-          for (const entry of entries.value) {
-            if (safeName(entry.name)) rmrf(path + '/' + entry.name)
-          }
-        }
-        rmdir(path)
-      } else {
-        unlink(path)
-      }
-    }
-    const root = readDir('/')
-    if (root.ok) {
-      for (const entry of root.value) {
-        if (safeName(entry.name) && entry.name !== 'app') {
-          rmrf('/' + entry.name)
-        }
-      }
-    }
-  })()`,
-  )
+  await session.eraseAll()
   log(`${green(figures.tick)} Removed all files`)
-
-  // Erase the read-only /app directory + restart
-  await session.eraseApp({restart: true})
-}
-
-/** Eval JS on device and wait for the result (or error) indicating completion */
-async function evalAndWait(session: ReplSession, code: string): Promise<void> {
-  const done = firstValueFrom(
-    session.messages$.pipe(
-      failOnDisconnect('clean'),
-      filter((e) => e.type === 'result' || e.type === 'eval_error'),
-    ),
-  )
-  session.eval(code)
-  await done
 }
 
 async function confirm(msg: string): Promise<boolean> {

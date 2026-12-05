@@ -1,7 +1,7 @@
 // Native OTA install module for Mikro.js firmware, shared by every port.
 //
 // Registers `native:mikro/ota`, the privileged half of over-the-air updates the
-// JS layer can't do: /app is read-only from JS and there is no gunzip/untar in
+// JS layer can't do: the app dir is read-only from JS and there is no gunzip/untar in
 // the runtime, but C in firmware has a writable FS, miniz, and plain file I/O.
 //
 // The surface (consumed by the JS helper that owns the OTA protocol):
@@ -76,8 +76,10 @@ const Paths& paths(void) {
     p = {"", "", "", "", ""};
     if (!base) return p;
 
-    static const char* const suffixes[] = {"", "/.ota-staging.tgz", "/.ota-pending.tgz",
-                                           "/.ota-last-good.tgz", "/.ota-last-good.tmp"};
+    static const char* const suffixes[] = {"", MIK_PRIVATE_DIR "/ota-staging.tgz",
+                                           MIK_PRIVATE_DIR "/ota-pending.tgz",
+                                           MIK_PRIVATE_DIR "/ota-last-good.tgz",
+                                           MIK_PRIVATE_DIR "/ota-last-good.tmp"};
     const char** const slots[] = {&p.base, &p.staging, &p.pending, &p.last_good,
                                   &p.last_good_tmp};
     block = mik__join_paths(base, suffixes, sizeof(suffixes) / sizeof(suffixes[0]), slots);
@@ -90,7 +92,7 @@ constexpr const char* kKeyState = "state";        // u8: 0 GOOD, 1 TRIAL
 constexpr const char* kKeyTrialLeft = "trialLeft"; // u8
 constexpr const char* kKeyTrialN = "trialN";      // u8: trial budget for a pending install
 constexpr const char* kKeyConfirm = "confirm";    // u8: trial requires markValid() to promote
-constexpr const char* kKeyPending = "pending";    // u8: 1 = .ota-pending.tgz awaits clean-heap install
+constexpr const char* kKeyPending = "pending";    // u8: 1 = ota-pending.tgz awaits clean-heap install
 constexpr const char* kKeyPendMode = "pendMode";  // u8: how to install the pending build (see below)
 constexpr const char* kKeyInstLeft = "instLeft";  // u8: install-attempt budget
 constexpr const char* kKeyPromLeft = "promLeft";  // u8: promote-attempt budget
@@ -354,6 +356,9 @@ bool core_stage_write(const uint8_t* data, size_t len, CoreErr* e) {
     }
 
     if (!g_stage_file) {
+        char dir[256];
+        snprintf(dir, sizeof(dir), "%s" MIK_PRIVATE_DIR, paths().base);
+        mik__mkdirs(dir);
         g_stage_file = fopen(paths().staging, "ab");
         if (!g_stage_file) return core_fail(e, "open staging file", MIK_BUILD_ERR_TRANSIENT);
     }
@@ -876,7 +881,7 @@ void record_revert(State& h, const char* reason, const char* detail) {
     record_diag(h, reason, detail);
 }
 
-// The trial build is still what /app holds, so make instChk name it. Leaving
+// The trial build is still what the app dir holds, so make instChk name it. Leaving
 // instChk on the previous build would make running() report a checksum the
 // device is not running: the registry would never re-offer the build that is
 // actually live, and revert() would install the older build over the newer one.
@@ -923,7 +928,7 @@ bool attempt_rollback(State& h, const char* reason, const char* detail) {
 }
 
 // Resolve a failed adopt install: drop the pending build, record the outcome
-// for MIK_CMD_DEPLOY_RESULT, and leave the previous /app running. No rollback
+// for MIK_CMD_DEPLOY_RESULT, and leave the previous app running. No rollback
 // and no retry -- the developer is on the serial cable and re-pushes. Never
 // touches the reconcile record (oRsn/oDetail), which reaches the registry.
 void adopt_fail(State& h, const char* chk, const char* reason, const char* detail) {
@@ -940,6 +945,21 @@ void adopt_fail(State& h, const char* chk, const char* reason, const char* detai
 }
 
 }  // namespace
+
+void mik__ota_forget(void) {
+    core_stage_abort();
+    State h;
+    if (!state_open(&h, true)) return;
+    static const char* const keys[] = {
+        kKeyState,    kKeyTrialLeft, kKeyTrialN,   kKeyConfirm,   kKeyPending, kKeyPendMode,
+        kKeyInstLeft, kKeyPromLeft,  kKeyRbLeft,   kKeyNeutLeft,  kKeyInstChk, kKeyPendChk,
+        kKeyTrialBad, kKeyBadDetail, kKeyOInst,    kKeyORevert,   kKeyORsn,    kKeyODetail,
+        kKeyDRes,     kKeyDChk,      kKeyDRsn,     kKeyDDetail,
+    };
+    for (const char* key : keys) state_erase(h, key);
+    state_commit(h);
+    state_close(h);
+}
 
 void mik__ota_fill_install_ops(MIKOtaEnv* env) {
     if (!env) return;
@@ -981,8 +1001,8 @@ bool MIK_OtaStageAdopt(const char* tgz_path, const char* checksum, const char** 
         *err = "OTA state unavailable";
         return false;
     }
-    // Move the .tgz out of the deploy tmp tree before acking: MIK_DeployRecover
-    // cleans that tree at boot, before the reconcile would read it. Rename
+    // Move the .tgz out of the upload slot before acking: MIK_DeployRecover
+    // deletes it at boot, before the reconcile would read it. Rename
     // before anything else mutates: a failed rename (e.g. littlefs metadata
     // ENOSPC) must error back over serial having left trial state untouched.
     unlink(paths().pending);
@@ -993,7 +1013,7 @@ bool MIK_OtaStageAdopt(const char* tgz_path, const char* checksum, const char** 
     }
     // A cable deploy supersedes an in-flight trial. Resolve it to GOOD now,
     // while the trial's checksum is still in pendChk (overwritten below): the
-    // trial build is what /app holds, so it becomes the installed build, the
+    // trial build is what the app dir holds, so it becomes the installed build, the
     // same accounting the reflash guard does. Without this, the next boot's
     // trial verdict would roll back or promote against the pending slot this
     // deploy just replaced.
@@ -1133,7 +1153,7 @@ bool MIK_OtaBootReconcile(void) {
 
     // 1. Reflash guard. An out-of-band flash (`idf.py flash`) swaps
     //    the firmware without touching OTA state; a stale pending/staged build
-    //    must not then revert or overwrite the freshly-flashed /app. Detect via
+    //    must not then revert or overwrite the freshly-flashed app. Detect via
     //    the device store's firmware hash and scrub OTA install state when it
     //    changed.
     const char* fw_now = h.store->firmware_hash ? h.store->firmware_hash() : nullptr;
@@ -1141,7 +1161,7 @@ bool MIK_OtaBootReconcile(void) {
     bool have_fw = state_str(h, kKeyFwHash, fw_stored, sizeof(fw_stored));
     if (fw_now && (!have_fw || strcmp(fw_stored, fw_now) != 0)) {
         // A firmware flash leaves /appfs alone, so if a trial was in flight the
-        // trial build is what /app still holds. Forcing GOOD without moving
+        // trial build is what the app dir still holds. Forcing GOOD without moving
         // pendChk across would leave instChk naming the previous build: the
         // device would report the wrong checksum to the registry forever, and
         // revert() would install that older build over the newer live one.
@@ -1160,6 +1180,14 @@ bool MIK_OtaBootReconcile(void) {
         unlink(paths().staging);
         state_erase(h, kKeyStgChk);
         state_erase(h, kKeyStgSize);
+        // With no app in the app dir (firmware before 0.24 kept it elsewhere),
+        // there is no build to report or to revert to.
+        char pkg[512];
+        snprintf(pkg, sizeof(pkg), "%s" MIK_APP_DIR "/package.json", paths().base);
+        if (!path_exists(pkg)) {
+            state_erase(h, kKeyInstChk);
+            unlink(paths().last_good);
+        }
         state_set_str(h, kKeyFwHash, fw_now);
         state_commit(h);
     }

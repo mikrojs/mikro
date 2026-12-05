@@ -80,7 +80,7 @@ export const CMD_LOG_RESET = 0x2c
 /** Stage a streamed `.tgz` build for install at the next boot. The device
  *  verifies the SHA-256 now (so a corrupt upload fails synchronously) and the
  *  boot reconcile installs it on a clean heap: no trial, no rollback baseline.
- *  The build must already be staged via CMD_DEPLOY_PUT('/.build.tgz', size) +
+ *  The build must already be staged via CMD_DEPLOY_PUT('/.mikro/upload.tgz', size) +
  *  CMD_DEPLOY_PUT_CHUNK frames. Payload: u16le checksum_len | checksum. */
 export const CMD_DEPLOY_BUILD = 0x2d
 /** Report and clear the outcome of the last CMD_DEPLOY_BUILD boot install.
@@ -96,11 +96,15 @@ export const CMD_DEPLOY_CHECKSUM_LIST = 0x2f
  *  device stages them in order and stops at the first failure, which its
  *  MSG_ERR names. */
 export const CMD_DEPLOY_KEEP_MANY = 0x30
+/** Remove every file under the app filesystem root: the app, its staging and
+ *  rollback copies and all the app wrote. No payload. */
+export const CMD_DEPLOY_ERASE_ALL = 0x31
 
 /** Revision of the command set, which the device reports in MSG_READY as
  *  `proto`. Absent means 0. 1: CMD_DEPLOY_CHECKSUM_LIST and
- *  CMD_DEPLOY_KEEP_MANY. Mirrors MIK_PROTO_REV. */
-export const PROTOCOL_REV = 1
+ *  CMD_DEPLOY_KEEP_MANY. 2: CMD_DEPLOY_ERASE_ALL, and the app in /build: deploy
+ *  names are relative to it. Deploys need 2. Mirrors MIK_PROTO_REV. */
+export const PROTOCOL_REV = 2
 
 export const CMD_CONFIG_LIST = 0x40
 export const CMD_CONFIG_SET = 0x41
@@ -268,13 +272,8 @@ export function buildDeployEraseCommand(): Buffer {
   return buildFrame(CMD_DEPLOY_ERASE)
 }
 
-/** Build DEPLOY_KEEP payload: u16le name_len | name */
-export function buildDeployKeepCommand(filename: string): Buffer {
-  const nameBytes = Buffer.from(filename, 'utf-8')
-  const payload = Buffer.alloc(2 + nameBytes.length)
-  payload.writeUInt16LE(nameBytes.length, 0)
-  nameBytes.copy(payload, 2)
-  return buildFrame(CMD_DEPLOY_KEEP, payload)
+export function buildDeployEraseAllCommand(): Buffer {
+  return buildFrame(CMD_DEPLOY_ERASE_ALL)
 }
 
 /** Build DEPLOY_KEEP_MANY payload: repeated u16le name_len | name */
@@ -315,21 +314,8 @@ export function parseChecksumListPayload(payload: Buffer): DeviceChecksums {
   return {fileCount, hashes}
 }
 
-/** Build DEPLOY_CHECKSUM payload: u16le name_len | name | sha256[32] */
-export function buildDeployChecksumCommand(filename: string, hash: Buffer): Buffer {
-  const nameBytes = Buffer.from(filename, 'utf-8')
-  const payload = Buffer.alloc(2 + nameBytes.length + 32)
-  let offset = 0
-  payload.writeUInt16LE(nameBytes.length, offset)
-  offset += 2
-  nameBytes.copy(payload, offset)
-  offset += nameBytes.length
-  hash.copy(payload, offset, 0, 32)
-  return buildFrame(CMD_DEPLOY_CHECKSUM, payload)
-}
-
 /** Build DEPLOY_BUILD payload: u16le checksum_len | checksum (lowercase hex).
- *  The `.tgz` itself is streamed beforehand via CMD_DEPLOY_PUT('/.build.tgz')
+ *  The `.tgz` itself is streamed beforehand via CMD_DEPLOY_PUT('/.mikro/upload.tgz')
  *  + CMD_DEPLOY_PUT_CHUNK frames; this command verifies and stages it for
  *  install at the next boot. */
 export function buildDeployBuildCommand(checksum: string): Buffer {

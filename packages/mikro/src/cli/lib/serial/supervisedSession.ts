@@ -269,6 +269,9 @@ export function createSupervisedSession(
     eraseApp(eraseOpts) {
       return current().eraseApp(eraseOpts)
     },
+    eraseAll() {
+      return current().eraseAll()
+    },
     fsGet(path) {
       return current().fsGet(path)
     },

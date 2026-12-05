@@ -156,15 +156,6 @@ function mikrojsExternalsPlugin(
   }
 }
 
-/** Top-level directory of a normalized relative entry path: `app/debug/test.ts`
- * → `app`, `main.ts` → `.`. Deploy promotes only the tree's top-level app dir
- * and the firmware searches for package.json at most one directory deep, so the
- * deploy tree root must be the entry's top-level dir, not its immediate parent. */
-export function entryRootDir(entry: string): string {
-  const idx = entry.indexOf(pathlib.sep)
-  return idx === -1 ? '.' : entry.slice(0, idx)
-}
-
 /** Firmware features the built app needs, derived from its import graph and
  *  the config's feature floor. Carried on the `features` BuildEvent and the
  *  pack artifact so deploy can gate against the device's feature set. */
@@ -289,13 +280,11 @@ function duplicatePackagesEvent(duplicates: DuplicatePackage[]): Observable<Buil
   return of({type: 'duplicatePackages' as const, packages: duplicates})
 }
 
-/** `rootDir` becomes the root of the deploy tree: traced files outside it (e.g.
- *  node_modules/ when rootDir is a subdirectory) are placed inside it, and the
- *  rewritten import specifiers point there. */
-export async function trace(entries: string[], rootDir: string) {
+/** The deploy tree mirrors the project: each file keeps its cwd-relative path,
+ *  and packages land under node_modules/ at its root. */
+export async function trace(entries: string[]) {
   const nativeOwners = new Map<string, string>()
   const {files, problems, duplicatePackages, externals} = await traceImports(entries, {
-    deployDir: rootDir,
     conditions: ['import'],
     assetExtensions: ['.txt'],
     // Every mikro/* name is the firmware's; unknown ones are rejected below.
@@ -354,12 +343,11 @@ type TransformOptions = {
 /** Traces `entries` and writes every file that deploys into `buildDir`. */
 function writeTraced(
   entries: string[],
-  rootDir: string,
   buildDir: string,
   options: TransformOptions,
   onImports: (builtins: Map<string, BuiltinImportKind>, natives: Map<string, NativeImport>) => void,
 ): Observable<BuildEvent> {
-  return defer(() => trace(entries, rootDir)).pipe(
+  return defer(() => trace(entries)).pipe(
     mergeMap(({files, duplicatePackages, builtinImports, nativeImports}) => {
       onImports(builtinImports, nativeImports)
       return concat(
@@ -455,7 +443,6 @@ export function build(
     minifier?: Minifier
     minifyLevel?: MinifyLevel
     logLevel?: LogLevel
-    rootDir?: string
     bundle?: boolean
     /** Config environment to resolve from mikro.config.ts ('development' or
      * 'production'). Defaults to 'production'. */
@@ -469,19 +456,9 @@ export function build(
   },
 ): Observable<BuildEvent> {
   // Resolve the entry to a cwd-relative path so absolute paths (drag-and-drop,
-  // tab completion) and `./`-prefixed paths build the same tree: the rootDir
-  // prefix checks below compare against traced file paths, which are
-  // cwd-relative with no `./` prefix.
+  // tab completion) and `./`-prefixed paths build the same tree: the deploy
+  // tree mirrors the project, so the entry's place in it is that path.
   entry = pathlib.relative(process.cwd(), pathlib.resolve(entry))
-  // rootDir is the directory that becomes the root of the deploy tree.
-  // Files outside it are co-located into it (so node_modules/ is findable by
-  // the on-device module resolver). Files inside it keep their relative
-  // position, which matters for bytecode: the baked-in module name is the
-  // file's buildDir-relative path, and must match the on-device deploy path.
-  // Defaults to the entry's top-level dir. Test runner overrides with the
-  // user's app dir so that tests deeper than entry's parent still co-locate
-  // correctly.
-  const rootDir = options.rootDir ?? entryRootDir(entry)
   const env = options.env ?? 'production'
   return defer(() => loadConfig(entry, env)).pipe(
     mergeMap((config) => {
@@ -494,10 +471,6 @@ export function build(
         options.logLevel ?? config?.build?.logLevel ?? (env === 'production' ? 'info' : 'debug')
       const pureFuncs = LOG_LEVEL_PURE_FUNCS[logLevel]
       const entryJs = entry.replace(/\.ts$/, '.js')
-      const entryOutputPath =
-        rootDir === '.' || entryJs.startsWith(rootDir + '/')
-          ? entryJs
-          : pathlib.join(rootDir, entryJs)
 
       // Populated by whichever write path runs; read by the features event
       // emitted after it.
@@ -506,7 +479,6 @@ export function build(
 
       const writeFilesUnbundled = writeTraced(
         [entry],
-        rootDir,
         buildDir,
         {minify: options.minify, minifier, minifyLevel, pureFuncs},
         (traced, natives) => {
@@ -574,7 +546,7 @@ export function build(
         if (!result.outputFiles || result.outputFiles.length === 0) {
           throw new Error('esbuild produced no output')
         }
-        const outputPrefix = pathlib.dirname(entryOutputPath)
+        const outputPrefix = pathlib.dirname(entryJs)
         for (const outFile of result.outputFiles) {
           let code = outFile.text
           if (options.minify && minifier !== 'esbuild') {
@@ -591,11 +563,7 @@ export function build(
 
       const writeConfig = defer(() => {
         if (config === null) return EMPTY
-        return output(
-          buildDir,
-          pathlib.join(rootDir, 'mikro.config.json'),
-          JSON.stringify(serializeRuntimeConfig(config)),
-        )
+        return output(buildDir, 'mikro.config.json', JSON.stringify(serializeRuntimeConfig(config)))
       })
 
       const pkgPath = pathlib.join(process.cwd(), 'package.json')
@@ -609,26 +577,17 @@ export function build(
         }
       })
 
-      // Write package.json into the app directory with name, version, type, and main
+      // Write package.json at the root of the deploy tree with name, version,
+      // type, and main
       const writePackageJson = defer(() => {
-        // Mirror writeFiles' co-locate logic: files outside rootDir are
-        // placed under it (e.g. `test/x.test.ts` with rootDir=`app` lands at
-        // `app/test/x.test.js`). The package.json main must therefore be the
-        // file's path relative to rootDir *after* that placement, not a
-        // naive pathlib.relative which would produce "../test/..." for
-        // cross-parent entries and point outside /app on device.
-        const mainPath =
-          rootDir === '.' || entryJs.startsWith(rootDir + '/')
-            ? pathlib.relative(rootDir, entryJs)
-            : entryJs
         return output(
           buildDir,
-          pathlib.join(rootDir, 'package.json'),
+          'package.json',
           JSON.stringify({
             name: pkg.name,
             version: options.version ?? pkg.version,
             type: pkg.type,
-            main: `./${mainPath}`,
+            main: `./${entryJs}`,
           }),
         )
       })
@@ -653,17 +612,15 @@ export function build(
         if (existsSync(rootCandidate)) return rootCandidate
         return null
       })()
-      // On-device output path mirrors the source layout so read sites
-      // like `readFile('/app/static/…')` resolve the same deployed path
-      // regardless of which entry the build was run with.
-      const staticOutputDir = staticDir ?? pathlib.join(rootDir, 'static')
+      // The static dir deploys at its project path, so a module reads it
+      // relative to import.meta.dirname as it sits in the project.
       let staticFiles: string[] = []
       const writeStatic = defer(async () => {
         if (!staticDir) return
         try {
           const s = await stat(staticDir)
           if (s.isDirectory()) {
-            staticFiles = await copyStaticDir(staticDir, buildDir, staticOutputDir)
+            staticFiles = await copyStaticDir(staticDir, buildDir)
           }
         } catch {
           // No static directory — nothing to copy
@@ -698,8 +655,8 @@ export function build(
               phase('Compiling bytecode'),
               defer(() => {
                 const keepPlain = new Set([
-                  pathlib.resolve(buildDir, rootDir, 'package.json'),
-                  pathlib.resolve(buildDir, rootDir, 'mikro.config.json'),
+                  pathlib.resolve(buildDir, 'package.json'),
+                  pathlib.resolve(buildDir, 'mikro.config.json'),
                   ...staticFiles,
                 ])
                 return compileJson(buildDir, keepPlain)
@@ -737,7 +694,6 @@ export function buildTests(
     minifier?: Minifier
     minifyLevel?: MinifyLevel
     logLevel?: LogLevel
-    rootDir: string
     /** Config environment to resolve from mikro.config.ts. Tests always build
      * in 'development'. */
     env?: MikroEnv
@@ -746,9 +702,8 @@ export function buildTests(
   if (entries.length === 0) {
     return throwError(() => new Error('buildTests: no entries'))
   }
-  // Same resolution as build(): prefix checks require cwd-relative paths.
+  // Same resolution as build(): an entry's cwd-relative path is its deploy path.
   entries = entries.map((e) => pathlib.relative(process.cwd(), pathlib.resolve(e)))
-  const rootDir = options.rootDir
   // Load config from the first entry's directory; assume all tests share a project.
   return defer(() => loadConfig(entries[0]!, options.env)).pipe(
     mergeMap((config) => {
@@ -757,13 +712,7 @@ export function buildTests(
       const logLevel = options.logLevel ?? config?.build?.logLevel ?? 'debug'
       const pureFuncs = LOG_LEVEL_PURE_FUNCS[logLevel]
 
-      // Compute the on-device path for each entry, mirroring writeFiles'
-      // co-locate logic: files outside rootDir land under it.
-      const toOutputPath = (src: string): string => {
-        const js = src.replace(/\.ts$/, '.js')
-        return rootDir === '.' || js.startsWith(rootDir + '/') ? js : pathlib.join(rootDir, js)
-      }
-      const entryOutputs = entries.map(toOutputPath)
+      const entryOutputs = entries.map((src) => src.replace(/\.ts$/, '.js'))
 
       // Populated by the trace inside writeFiles; read by the features event
       // emitted after it.
@@ -772,7 +721,6 @@ export function buildTests(
 
       const writeFiles = writeTraced(
         entries,
-        rootDir,
         buildDir,
         {minify: options.minify, minifier, minifyLevel, pureFuncs},
         (traced, natives) => {
@@ -784,14 +732,10 @@ export function buildTests(
       const writePackageJson = defer(async () => {
         const pkgPath = pathlib.join(process.cwd(), 'package.json')
         const pkg = JSON.parse(await readFile(pkgPath, 'utf-8'))
-        // Paths in the manifest are relative to rootDir, so the firmware
-        // resolves them against /appfs/<rootDir>/ via MIK_LoadTests.
-        const relToRoot = (out: string): string =>
-          rootDir === '.' || out.startsWith(rootDir + '/') ? pathlib.relative(rootDir, out) : out
-        const tests = entryOutputs.map((o) => `./${relToRoot(o)}`)
+        const tests = entryOutputs.map((o) => `./${o}`)
         return output(
           buildDir,
-          pathlib.join(rootDir, 'package.json'),
+          'package.json',
           JSON.stringify({
             name: pkg.name,
             version: pkg.version,
@@ -803,11 +747,7 @@ export function buildTests(
 
       const writeConfig = defer(() => {
         if (config === null) return EMPTY
-        return output(
-          buildDir,
-          pathlib.join(rootDir, 'mikro.config.json'),
-          JSON.stringify(serializeRuntimeConfig(config)),
-        )
+        return output(buildDir, 'mikro.config.json', JSON.stringify(serializeRuntimeConfig(config)))
       })
 
       // Locate static/ by walking up from the first entry (same heuristic
@@ -825,14 +765,13 @@ export function buildTests(
         if (existsSync(rootCandidate)) return rootCandidate
         return null
       })()
-      const staticOutputDir = staticDir ?? pathlib.join(rootDir, 'static')
       let staticFiles: string[] = []
       const writeStatic = defer(async () => {
         if (!staticDir) return
         try {
           const s = await stat(staticDir)
           if (s.isDirectory()) {
-            staticFiles = await copyStaticDir(staticDir, buildDir, staticOutputDir)
+            staticFiles = await copyStaticDir(staticDir, buildDir)
           }
         } catch {
           // No static directory — nothing to copy
@@ -857,8 +796,8 @@ export function buildTests(
               phase('Compiling bytecode'),
               defer(() => {
                 const keepPlain = new Set([
-                  pathlib.resolve(buildDir, rootDir, 'package.json'),
-                  pathlib.resolve(buildDir, rootDir, 'mikro.config.json'),
+                  pathlib.resolve(buildDir, 'package.json'),
+                  pathlib.resolve(buildDir, 'mikro.config.json'),
                   ...staticFiles,
                 ])
                 return compileJson(buildDir, keepPlain)
@@ -909,6 +848,8 @@ function compileBytecode(buildDir: string, skip?: Set<string>) {
       const {compileBytecode: nativeCompileBytecode} = await loadNative()
       const source = await readFile(file, 'utf-8')
       const imports = extractImports(source)
+      // Rooted at the deploy tree, which the runtime resolves against the
+      // device's app dir: the name is the project path ("/app/main.js").
       const relPath = pathlib.relative(buildDir, file)
       const moduleName = `/${relPath}`
       const moduleDir = pathlib.dirname(moduleName)
@@ -941,22 +882,18 @@ function compileJson(buildDir: string, keepPlain: Set<string>) {
   )
 }
 
-async function copyStaticDir(
-  srcDir: string,
-  buildDir: string,
-  outputBase: string,
-): Promise<string[]> {
+/** Copies `srcDir` (cwd-relative) into `buildDir` at the same path. */
+async function copyStaticDir(srcDir: string, buildDir: string): Promise<string[]> {
   const copied: string[] = []
   const entries = await readdir(srcDir, {withFileTypes: true})
   for (const entry of entries) {
     const srcPath = pathlib.join(srcDir, entry.name)
-    const outRel = pathlib.join(outputBase, entry.name)
     if (entry.isDirectory()) {
-      copied.push(...(await copyStaticDir(srcPath, buildDir, outRel)))
+      copied.push(...(await copyStaticDir(srcPath, buildDir)))
     } else {
       const data = await readFile(srcPath)
-      await output(buildDir, outRel, data)
-      copied.push(pathlib.resolve(buildDir, outRel))
+      await output(buildDir, srcPath, data)
+      copied.push(pathlib.resolve(buildDir, srcPath))
     }
   }
   return copied

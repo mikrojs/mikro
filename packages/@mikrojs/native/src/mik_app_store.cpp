@@ -17,10 +17,7 @@ bool path_exists(const char* path) {
     return stat(path, &st) == 0;
 }
 
-/* An app is a directory. `stat` succeeds for a regular file too, so a build
- * archive carrying a *file* named `app` would otherwise pass the staged-app
- * guard below: commit would stash the live app, move that file into the app
- * slot, and drop the stash, leaving the device with no app and no rollback. */
+/* `stat` succeeds for a regular file too; the staged app must be a directory. */
 static bool dir_exists(const char* path) {
     struct stat st;
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
@@ -35,38 +32,46 @@ static bool dir_exists(const char* path) {
  * install instead of bricking the device. */
 constexpr int kMaxDepth = 32;
 
-/* `path` is a mutable buffer of `cap` bytes holding the directory to remove;
- * each level appends into it and truncates on the way out, so a frame costs a
- * few dozen bytes rather than a 512-byte path of its own. Returns true when
- * the directory is gone; `first_errno` keeps the first failure. */
-bool rmdir_recursive_at(char* path, size_t cap, int depth, int* first_errno) {
+bool rmdir_recursive_at(char* path, size_t cap, int depth, int* first_errno);
+
+/* Remove what the directory in `path` holds, leaving the directory. `path` is
+ * a mutable buffer of `cap` bytes; each level appends into it and truncates on
+ * the way out, so a frame costs a few dozen bytes rather than a 512-byte path
+ * of its own. `first_errno` keeps the first failure. */
+void remove_entries_at(char* path, size_t cap, int depth, int* first_errno) {
     const MIKPlatform* platform = MIK_GetPlatform();
     const size_t base = strlen(path);
 
     DIR* dir = opendir(path);
-    if (dir) {
-        struct dirent* entry;
-        while ((entry = readdir(dir)) != NULL) {
-            if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
-            if (platform->feed_watchdog) platform->feed_watchdog();
-
-            const int n = snprintf(path + base, cap - base, "/%s", entry->d_name);
-            if (n < 0 || (size_t)n >= cap - base) {
-                path[base] = 0;  /* would truncate to a different path; skip it */
-                continue;
-            }
-
-            struct stat st;
-            if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
-                if (depth < kMaxDepth) rmdir_recursive_at(path, cap, depth + 1, first_errno);
-            } else if (unlink(path) != 0 && *first_errno == 0) {
-                *first_errno = errno;
-            }
-            path[base] = 0;
-        }
-        closedir(dir);
+    if (!dir) {
+        if (*first_errno == 0) *first_errno = errno;
+        return;
     }
+    struct dirent* entry;
+    while ((entry = readdir(dir)) != NULL) {
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+        if (platform->feed_watchdog) platform->feed_watchdog();
 
+        const int n = snprintf(path + base, cap - base, "/%s", entry->d_name);
+        if (n < 0 || (size_t)n >= cap - base) {
+            path[base] = 0;  /* would truncate to a different path; skip it */
+            continue;
+        }
+
+        struct stat st;
+        if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
+            if (depth < kMaxDepth) rmdir_recursive_at(path, cap, depth + 1, first_errno);
+        } else if (unlink(path) != 0 && *first_errno == 0) {
+            *first_errno = errno;
+        }
+        path[base] = 0;
+    }
+    closedir(dir);
+}
+
+/* Returns true when the directory in `path` is gone. */
+bool rmdir_recursive_at(char* path, size_t cap, int depth, int* first_errno) {
+    remove_entries_at(path, cap, depth, first_errno);
     if (rmdir(path) == 0) return true;
     if (*first_errno == 0) *first_errno = errno;
     return false;
@@ -87,6 +92,20 @@ bool mik__rmdir_recursive(const char* path) {
     if (rmdir_recursive_at(buf, sizeof(buf), 0, &first_errno)) return true;
     errno = first_errno;
     return false;
+}
+
+bool mik__empty_dir(const char* path) {
+    char buf[512];
+    const size_t n = strlen(path);
+    if (n >= sizeof(buf)) {
+        errno = ENAMETOOLONG;
+        return false;
+    }
+    memcpy(buf, path, n + 1);
+    int first_errno = 0;
+    remove_entries_at(buf, sizeof(buf), 0, &first_errno);
+    errno = first_errno;
+    return first_errno == 0;
 }
 
 bool mik__mkdirs(const char* path) {
@@ -122,18 +141,13 @@ MIKAppCommitResult mik__app_commit(const char* base, bool erased) {
     char app[512];
     char tmp[512];
     char old[512];
-    char staged_app[512];
-    snprintf(app, sizeof(app), "%s/app", base);
-    snprintf(tmp, sizeof(tmp), "%s/.deploy-tmp", base);
-    snprintf(old, sizeof(old), "%s/.deploy-old", base);
-    snprintf(staged_app, sizeof(staged_app), "%s/app", tmp);
+    snprintf(app, sizeof(app), "%s" MIK_APP_DIR, base);
+    snprintf(tmp, sizeof(tmp), "%s" MIK_STAGING_DIR, base);
+    snprintf(old, sizeof(old), "%s" MIK_ROLLBACK_DIR, base);
 
-    /* No-staged guard (hardening over the original): if nothing was staged,
-     * leave the live app untouched and just clean up. The original logic
-     * would have deleted the live app in this degenerate case. */
-    if (!dir_exists(staged_app)) {
+    /* If nothing was staged, leave the live app untouched and just clean up. */
+    if (!dir_exists(tmp)) {
         mik__rmdir_recursive(old);
-        mik__rmdir_recursive(tmp);
         return MIK_APP_COMMIT_OK;
     }
 
@@ -145,7 +159,7 @@ MIKAppCommitResult mik__app_commit(const char* base, bool erased) {
         }
     }
 
-    if (rename(staged_app, app) != 0) {
+    if (rename(tmp, app) != 0) {
         if (path_exists(old)) {
             rename(old, app);
         }
@@ -153,7 +167,6 @@ MIKAppCommitResult mik__app_commit(const char* base, bool erased) {
     }
 
     mik__rmdir_recursive(old);
-    mik__rmdir_recursive(tmp);
     return MIK_APP_COMMIT_OK;
 }
 
@@ -161,9 +174,9 @@ void mik__app_recover(const char* base) {
     char app[512];
     char tmp[512];
     char old[512];
-    snprintf(app, sizeof(app), "%s/app", base);
-    snprintf(tmp, sizeof(tmp), "%s/.deploy-tmp", base);
-    snprintf(old, sizeof(old), "%s/.deploy-old", base);
+    snprintf(app, sizeof(app), "%s" MIK_APP_DIR, base);
+    snprintf(tmp, sizeof(tmp), "%s" MIK_STAGING_DIR, base);
+    snprintf(old, sizeof(old), "%s" MIK_ROLLBACK_DIR, base);
 
     bool has_app = path_exists(app);
     bool has_old = path_exists(old);

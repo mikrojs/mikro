@@ -92,7 +92,7 @@ export async function run(config: InferValue<typeof args>) {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     if (jsonOutput) {
-      agentError('build', msg, {fix: `Check that ${entry} exists and has valid syntax`})
+      agentError('build', msg)
     } else {
       // eslint-disable-next-line no-console
       console.error(`Error: ${msg}`)

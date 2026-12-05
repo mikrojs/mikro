@@ -16,7 +16,7 @@ import {lastValueFrom, toArray} from 'rxjs'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
 import type {LogLevel, MikroEnv} from '../../../_exports/index.ts'
-import {build, type BuildEvent, buildTests, entryRootDir, OUT_DIR_MARKER} from '../build.ts'
+import {build, type BuildEvent, buildTests, OUT_DIR_MARKER} from '../build.ts'
 import {UserError} from '../errorMessage.ts'
 
 function listFiles(dir: string): string[] {
@@ -28,17 +28,6 @@ function listFiles(dir: string): string[] {
 async function runBuild(entry: string, buildDir: string) {
   await lastValueFrom(build(entry, buildDir, {minify: false, bytecode: false}))
 }
-
-describe('entryRootDir', () => {
-  it('returns the top-level directory of a nested entry', () => {
-    expect(entryRootDir('app/main.ts')).to.equal('app')
-    expect(entryRootDir('app/debug/test.ts')).to.equal('app')
-  })
-
-  it('returns "." for an entry at the project root', () => {
-    expect(entryRootDir('main.ts')).to.equal('.')
-  })
-})
 
 describe('build', () => {
   let originalCwd: string
@@ -65,30 +54,39 @@ describe('build', () => {
     rmSync(tempDir, {recursive: true, force: true})
   })
 
-  it('places package.json and mikro.config.json in the entry top-level dir', async () => {
+  it('places package.json and mikro.config.json at the root, the entry at its project path', async () => {
     const buildDir = pathlib.join(tempDir, 'out')
     await runBuild('app/main.ts', buildDir)
 
-    expect(listFiles(buildDir)).to.deep.equal([
-      'app/main.js',
-      'app/mikro.config.json',
-      'app/package.json',
-    ])
-    const pkg = JSON.parse(readFileSync(pathlib.join(buildDir, 'app', 'package.json'), 'utf-8'))
-    expect(pkg.main).to.equal('./main.js')
+    expect(listFiles(buildDir)).to.deep.equal(['app/main.js', 'mikro.config.json', 'package.json'])
+    const pkg = JSON.parse(readFileSync(pathlib.join(buildDir, 'package.json'), 'utf-8'))
+    expect(pkg.main).to.equal('./app/main.js')
   })
 
-  it('keeps package.json and mikro.config.json at the top-level dir for nested entries', async () => {
+  it('keeps package.json and mikro.config.json at the root for nested entries', async () => {
     const buildDir = pathlib.join(tempDir, 'out')
     await runBuild('app/debug/test.ts', buildDir)
 
     expect(listFiles(buildDir)).to.deep.equal([
       'app/debug/test.js',
-      'app/mikro.config.json',
-      'app/package.json',
+      'mikro.config.json',
+      'package.json',
     ])
-    const pkg = JSON.parse(readFileSync(pathlib.join(buildDir, 'app', 'package.json'), 'utf-8'))
-    expect(pkg.main).to.equal('./debug/test.js')
+    const pkg = JSON.parse(readFileSync(pathlib.join(buildDir, 'package.json'), 'utf-8'))
+    expect(pkg.main).to.equal('./app/debug/test.js')
+  })
+
+  // Any folder works as the source folder: the tree mirrors the project, so
+  // package.json points at the entry wherever it sits.
+  it('deploys an entry outside app/ at its project path', async () => {
+    mkdirSync(pathlib.join(tempDir, 'src'))
+    writeFileSync(pathlib.join(tempDir, 'src', 'main.ts'), 'export const c = 3\n')
+    const buildDir = pathlib.join(tempDir, 'out-src')
+    await runBuild('src/main.ts', buildDir)
+
+    expect(listFiles(buildDir)).to.deep.equal(['mikro.config.json', 'package.json', 'src/main.js'])
+    const pkg = JSON.parse(readFileSync(pathlib.join(buildDir, 'package.json'), 'utf-8'))
+    expect(pkg.main).to.equal('./src/main.js')
   })
 
   // The device reports the deployed package.json version, so an `ota pack
@@ -103,7 +101,7 @@ describe('build', () => {
       }),
     )
 
-    const pkg = JSON.parse(readFileSync(pathlib.join(buildDir, 'app', 'package.json'), 'utf-8'))
+    const pkg = JSON.parse(readFileSync(pathlib.join(buildDir, 'package.json'), 'utf-8'))
     expect(pkg.version).to.equal('0.0.0-snapshot.20260926T120000Z')
   })
 
@@ -113,12 +111,12 @@ describe('build', () => {
 
     expect(listFiles(buildDir)).to.deep.equal([
       'app/debug/test.js',
-      'app/mikro.config.json',
-      'app/package.json',
+      'mikro.config.json',
+      'package.json',
     ])
   })
 
-  // The schema ships in the manifest (app/mikro.app.json); leaking the ota
+  // The schema ships in the manifest (mikro.app.json); leaking the ota
   // group here would put a copy of it in device RAM on every boot.
   it('strips the host-only ota group from the deployed runtime config', async () => {
     writeFileSync(
@@ -128,9 +126,7 @@ describe('build', () => {
     const buildDir = pathlib.join(tempDir, 'out-ota')
     await runBuild('app/main.ts', buildDir)
 
-    const runtime = JSON.parse(
-      readFileSync(pathlib.join(buildDir, 'app', 'mikro.config.json'), 'utf-8'),
-    )
+    const runtime = JSON.parse(readFileSync(pathlib.join(buildDir, 'mikro.config.json'), 'utf-8'))
     expect(runtime.ota).toBeUndefined()
     expect(runtime['wifi.country']).toBe('NO')
   })
@@ -184,26 +180,26 @@ describe('build', () => {
             {
               name: 'c',
               copies: [
-                {path: 'app/node_modules/c@1.2.0', version: '1.2.0'},
-                {path: 'app/node_modules/c@2.0.1', version: '2.0.1'},
+                {path: 'node_modules/c@1.2.0', version: '1.2.0'},
+                {path: 'node_modules/c@2.0.1', version: '2.0.1'},
               ],
             },
           ],
         },
       ])
-      expect(listFiles(buildDir)).to.include('app/node_modules/c@1.2.0/index.js')
-      expect(listFiles(buildDir)).to.include('app/node_modules/c@2.0.1/index.js')
+      expect(listFiles(buildDir)).to.include('node_modules/c@1.2.0/index.js')
+      expect(listFiles(buildDir)).to.include('node_modules/c@2.0.1/index.js')
       // Importable by name (from the REPL) only where one package has the name.
-      expect(
-        readFileSync(pathlib.join(buildDir, 'app/node_modules/a/package.json'), 'utf-8'),
-      ).to.equal('{"exports":{"./index.js":"./index.js"}}')
-      expect(listFiles(buildDir)).to.not.include('app/node_modules/c@1.2.0/package.json')
-      expect(listFiles(buildDir)).to.not.include('app/node_modules/c@2.0.1/package.json')
-      expect(readFileSync(pathlib.join(buildDir, 'app/node_modules/a/index.js'), 'utf-8')).to.equal(
+      expect(readFileSync(pathlib.join(buildDir, 'node_modules/a/package.json'), 'utf-8')).to.equal(
+        '{"exports":{"./index.js":"./index.js"}}',
+      )
+      expect(listFiles(buildDir)).to.not.include('node_modules/c@1.2.0/package.json')
+      expect(listFiles(buildDir)).to.not.include('node_modules/c@2.0.1/package.json')
+      expect(readFileSync(pathlib.join(buildDir, 'node_modules/a/index.js'), 'utf-8')).to.equal(
         "import '../c@1.2.0/index.js'\n",
       )
       expect(readFileSync(pathlib.join(buildDir, 'app/main.js'), 'utf-8')).to.equal(
-        "import './node_modules/a/index.js'\nimport './node_modules/b/index.js'\n",
+        "import '../node_modules/a/index.js'\nimport '../node_modules/b/index.js'\n",
       )
     })
 
@@ -221,10 +217,10 @@ describe('build', () => {
 
       expect(listFiles(buildDir)).to.include.members([
         'app/main.bjs',
-        'app/node_modules/a/index.bjs',
+        'node_modules/a/index.bjs',
         // The app imports c@2.0.1 itself, so that copy keeps the plain name.
-        'app/node_modules/c/index.bjs',
-        'app/node_modules/c@1.2.0/index.bjs',
+        'node_modules/c/index.bjs',
+        'node_modules/c@1.2.0/index.bjs',
       ])
     })
 
@@ -347,7 +343,7 @@ describe('build', () => {
     const buildDir = pathlib.join(tempDir, 'out')
     await runBuild('app/main.ts', buildDir)
 
-    const deployed = pathlib.join(buildDir, 'app/node_modules/lib')
+    const deployed = pathlib.join(buildDir, 'node_modules/lib')
     expect(readFileSync(pathlib.join(deployed, '_package.json'), 'utf-8')).to.equal(pjson)
     expect(readFileSync(pathlib.join(deployed, 'package.json'), 'utf-8')).to.equal(
       '{"exports":{".":"./index.js"}}',
@@ -379,7 +375,7 @@ describe('build', () => {
 
     expect(listFiles(buildDir)).to.include(OUT_DIR_MARKER)
     const listed = events.flatMap((e) => (e.type === 'file' ? [e.path] : []))
-    expect(listed).to.deep.equal(['/app/main.js', '/app/mikro.config.json', '/app/package.json'])
+    expect(listed).to.deep.equal(['/mikro.config.json', '/package.json', '/app/main.js'])
   })
 
   it('refuses an app whose package.json lacks "type": "module"', async () => {
@@ -421,9 +417,7 @@ describe('build', () => {
     const buildDir = pathlib.join(tempDir, 'out-host-only')
     await runBuild('app/main.ts', buildDir)
 
-    const runtime = JSON.parse(
-      readFileSync(pathlib.join(buildDir, 'app', 'mikro.config.json'), 'utf-8'),
-    )
+    const runtime = JSON.parse(readFileSync(pathlib.join(buildDir, 'mikro.config.json'), 'utf-8'))
     expect(runtime.board).toBeUndefined()
     expect(runtime.features).toBeUndefined()
     expect(runtime['wifi.country']).toBe('NO')
@@ -504,7 +498,7 @@ describe('build', () => {
     const events = await runBuildEvents('app/main.ts', buildDir, false)
     // The native module glue.ts reaches through its own package name is found
     expect(featuresEvent(events)?.natives.imported).toEqual(['ring/fx'])
-    const base = pathlib.join(buildDir, 'app', 'node_modules', 'ring')
+    const base = pathlib.join(buildDir, 'node_modules', 'ring')
     const pkg = JSON.parse(readFileSync(pathlib.join(base, 'package.json'), 'utf-8'))
     expect(pkg.exports['./glue']).toBe('./glue/glue.js')
     expect(existsSync(pathlib.join(base, 'glue', 'glue.js'))).toBe(true)
@@ -563,7 +557,7 @@ describe('build', () => {
       } else {
         expect(main).toContain("'ring/fx'")
         expect(main).toContain("'solo'")
-        expect(files).toContain('app/node_modules/ring/glue/glue.js')
+        expect(files).toContain('node_modules/ring/glue/glue.js')
       }
     })
 
@@ -695,7 +689,6 @@ describe('build', () => {
       buildTests(['app/debug/test.ts'], pathlib.join(tempDir, 'out-tests'), {
         minify: false,
         bytecode: false,
-        rootDir: 'app',
       }).pipe(toArray()),
     )
     expect(featuresEvent(events)).toEqual({

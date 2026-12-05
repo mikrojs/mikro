@@ -43,6 +43,7 @@ import {
 } from 'rxjs'
 
 import {customFirmwareOf, genericBoardOf} from './bundledFirmware.ts'
+import {DEVICE_BUILD_UPLOAD} from './deviceDirs.ts'
 import {decodeDeviceName} from './deviceName.ts'
 import {describeError, UserError} from './errorMessage.ts'
 import {
@@ -62,11 +63,10 @@ import {
   buildConfigSetCommand,
   buildDeployAbortCommand,
   buildDeployBuildCommand,
-  buildDeployChecksumCommand,
   buildDeployChecksumListCommand,
   buildDeployDoneCommand,
+  buildDeployEraseAllCommand,
   buildDeployEraseCommand,
-  buildDeployKeepCommand,
   buildDeployKeepManyCommand,
   buildDeployPutChunkCommand,
   buildDeployPutCommand,
@@ -371,8 +371,12 @@ export interface ReplSession {
 
   /** Erase the deployed app on the device without re-deploying anything.
    * Sends ERASE + DONE + optional RESTART. Unlike deploy({files: [], erase: true}),
-   * this leaves nothing behind: no staged dir, no .checksums stamp, no /app at all. */
+   * this leaves nothing behind: no staged dir, no .checksums stamp, no app at all. */
   eraseApp(options?: {restart?: boolean}): Promise<void>
+
+  /** Remove every file on the device, the app included, then restart it. Check
+   *  assertCanEraseAll first: older firmware has no such command. */
+  eraseAll(): Promise<void>
 
   /** Config operations */
   config: {
@@ -408,11 +412,26 @@ export interface ReplSession {
 
 // ── Checksums manifest ─────────────────────────────────────────────
 
-const CHECKSUMS_PATH = '/app/.checksums'
+/** Deploy names are relative to the device's app dir. */
+const CHECKSUMS_PATH = '/.checksums'
 
-/** Staged-file name for a build deploy. Leading slash so the device lands it
- *  at <deploy-tmp>/.build.tgz, where the DEPLOY_BUILD handler reads it back. */
-const BUILD_DEPLOY_NAME = '/.build.tgz'
+/** Throws when the device's firmware has no erase-all command. */
+export function assertCanEraseAll(ready: ReadyEvent): void {
+  if ((ready.protocolRev ?? 0) < 2) {
+    throw new UserError(
+      'This firmware cannot remove all files. Flash newer firmware, or erase the whole flash with mikro erase.',
+    )
+  }
+}
+
+/** Throws when the device's firmware keeps apps the way firmware before 0.24 did. */
+function assertCanDeploy(protocolRev: number): void {
+  if (protocolRev < 2) {
+    throw new UserError(
+      'This firmware stores apps differently and cannot take this deploy. Flash newer firmware with mikro flash.',
+    )
+  }
+}
 
 function buildChecksumsManifest(hashes: Map<string, Buffer>): Buffer {
   const lines: string[] = []
@@ -857,6 +876,9 @@ export function connectRepl(
       alwaysRestart = false,
     } = options
 
+    // Older firmware keeps the build elsewhere and would drop or ignore part of it.
+    assertCanDeploy(protocolRev)
+
     let didRestart = false
     let paused = false
     try {
@@ -888,48 +910,16 @@ export function connectRepl(
       if (force || erase) {
         filesToPut.push(...files)
       } else {
-        // Checksum-based incremental deploy: one CHECKSUM_LIST round trip on
-        // firmware with protocol revision 1, else a CHECKSUM per file. Older
-        // firmware never answers a command it does not know, so the revision
-        // decides, not a failed attempt.
-        const list = files.length > 0 && protocolRev >= 1 ? await listDeviceChecksums() : undefined
-        if (list) {
-          deviceFileCount = list.fileCount
-          for (let i = 0; i < files.length; i++) {
-            const file = files[i]!
-            yield {type: 'checking', file: file.path, index: i, total: files.length}
-            const hash = localHashes.get(file.path)!.toString('hex')
-            if (list.hashes.get(file.path) === hash) filesToKeep.push(file.path)
-            else filesToPut.push(file)
-          }
-        } else {
-          let checksumSupported = true
-          for (let i = 0; i < files.length; i++) {
-            const file = files[i]!
-            yield {type: 'checking', file: file.path, index: i, total: files.length}
-
-            if (!checksumSupported) {
-              filesToPut.push(file)
-              continue
-            }
-            const hash = localHashes.get(file.path)!
-            const resp = await sendAndWait(
-              buildDeployChecksumCommand(file.path, hash),
-              `deploy checksum '${file.path}'`,
-            )
-            if (resp.type === 'err') {
-              checksumSupported = false
-              filesToPut.push(file)
-              filesToKeep.length = 0
-              continue
-            }
-            if (resp.type === 'checksum_result') deviceFileCount = resp.fileCount
-            if (resp.type === 'checksum_result' && resp.match) {
-              filesToKeep.push(file.path)
-            } else {
-              filesToPut.push(file)
-            }
-          }
+        // Checksum-based incremental deploy: one CHECKSUM_LIST round trip. A
+        // device that cannot list its checksums gets every file.
+        const list = files.length > 0 ? await listDeviceChecksums() : undefined
+        if (list) deviceFileCount = list.fileCount
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i]!
+          yield {type: 'checking', file: file.path, index: i, total: files.length}
+          const hash = localHashes.get(file.path)!.toString('hex')
+          if (list?.hashes.get(file.path) === hash) filesToKeep.push(file.path)
+          else filesToPut.push(file)
         }
       }
 
@@ -968,16 +958,9 @@ export function connectRepl(
           await sendExpectOk(buildDeployEraseCommand(), 'deploy erase')
         }
 
-        // KEEP unchanged files: as many names per KEEP_MANY as fit a PUT
-        // chunk on firmware with protocol revision 1, else one KEEP each.
-        if (protocolRev >= 1) {
-          for (const batch of keepBatches(filesToKeep)) {
-            await sendExpectOk(buildDeployKeepManyCommand(batch), 'deploy keep')
-          }
-        } else {
-          for (const filePath of filesToKeep) {
-            await sendExpectOk(buildDeployKeepCommand(filePath), `deploy keep '${filePath}'`)
-          }
+        // KEEP unchanged files: as many names per KEEP_MANY as fit a PUT chunk.
+        for (const batch of keepBatches(filesToKeep)) {
+          await sendExpectOk(buildDeployKeepManyCommand(batch), 'deploy keep')
         }
 
         // PUT changed/new files
@@ -989,7 +972,7 @@ export function connectRepl(
 
         // PUT checksums manifest — but only if we actually have files to track.
         // Otherwise an empty-files + erase deploy would write a stub .checksums
-        // file back into /app and defeat the erase.
+        // file back into the app dir and defeat the erase.
         if (filesToPut.length > 0 || filesToKeep.length > 0) {
           const manifest = buildChecksumsManifest(localHashes)
           await streamPutFile(CHECKSUMS_PATH, manifest)
@@ -1073,7 +1056,9 @@ export function connectRepl(
     return concat(
       of({type: 'connecting'} satisfies DeployEvent),
       awaitReady$(readyTimeoutMs).pipe(
-        switchMap(() => from(deployBuildAfterReady(tgzPath, checksum, options))),
+        switchMap((ready) =>
+          from(deployBuildAfterReady(tgzPath, checksum, options, ready.protocolRev ?? 0)),
+        ),
       ),
     )
   }
@@ -1082,7 +1067,9 @@ export function connectRepl(
     tgzPath: string,
     checksum: string,
     options: {envVars?: EnvVar[]; restart?: boolean; timeout?: number},
+    protocolRev: number,
   ): AsyncGenerator<DeployEvent> {
+    assertCanDeploy(protocolRev)
     const {envVars = [], restart: shouldRestart = true} = options
     const data = await readFile(tgzPath)
 
@@ -1103,8 +1090,8 @@ export function connectRepl(
       // Stream the .tgz as a single staged file, then verify + stage it for
       // install at the next boot. A checksum mismatch surfaces here, on the
       // wire; install failures surface after the restart below.
-      yield {type: 'uploading', file: BUILD_DEPLOY_NAME, index: 0, total: 1}
-      await streamPutFile(BUILD_DEPLOY_NAME, data)
+      yield {type: 'uploading', file: DEVICE_BUILD_UPLOAD, index: 0, total: 1}
+      await streamPutFile(DEVICE_BUILD_UPLOAD, data)
       await sendExpectOk(buildDeployBuildCommand(checksum), 'deploy build')
 
       if (shouldRestart) {
@@ -1175,8 +1162,8 @@ export function connectRepl(
 
   /** Erase the deployed app without going through the full deploy flow.
    * Sends CMD_DEPLOY_ERASE + CMD_DEPLOY_DONE directly, so the device wipes
-   * /appfs/app and the DONE handler's stamp_checksums_manifest() silently
-   * no-ops because /appfs/app no longer exists. Nothing gets staged or
+   * its app dir and the DONE handler's stamp_checksums_manifest() silently
+   * no-ops because the app dir no longer exists. Nothing gets staged or
    * written back. Optionally restarts the device afterwards. */
   async function eraseApp(options: {restart?: boolean} = {}): Promise<void> {
     const {restart: shouldRestart = true} = options
@@ -1188,6 +1175,15 @@ export function connectRepl(
       lastRestartAt = Date.now()
       await transport.write(buildRestartCommand())
     }
+  }
+
+  /** Remove every file on the device, then restart it. */
+  async function eraseAll(): Promise<void> {
+    await awaitReady()
+    await sendExpectOk(buildDeployEraseAllCommand(), 'erase all')
+    lastSeenRestartSeq = readySeq
+    lastRestartAt = Date.now()
+    await transport.write(buildRestartCommand())
   }
 
   // ── Config ─────────────────────────────────────────────────────
@@ -1306,6 +1302,7 @@ export function connectRepl(
     deploy,
     deployBuild,
     eraseApp,
+    eraseAll,
     config,
     kv,
     fsGet,

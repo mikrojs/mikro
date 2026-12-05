@@ -1,21 +1,29 @@
 #pragma once
 
 /* Portable app-store engine: atomic promotion of a staged app into the live
- * slot, plus crash recovery. On-disk layout relative to a base path:
- *   <base>/app          live app
- *   <base>/.deploy-tmp  staging dir (new app built at <base>/.deploy-tmp/app)
- *   <base>/.deploy-old  rollback copy of the previous live app
- * POSIX only (rename/stat/dirent); no ESP-IDF, no QuickJS. */
+ * slot, plus crash recovery. POSIX only (rename/stat/dirent); no ESP-IDF, no
+ * QuickJS. */
 
 #include <stddef.h>
 
+/* Paths under the app filesystem's base. JS may read but not write either dir. */
+/* The live build, package.json at its root. Relative fs paths resolve from it. */
+#define MIK_APP_DIR "/build"
+/* The firmware's own files. Whoever writes one creates the dir first. */
+#define MIK_PRIVATE_DIR "/.mikro"
+/* A deploy or install writes here, then swaps it in through the rollback dir. */
+#define MIK_STAGING_DIR MIK_PRIVATE_DIR "/new"
+#define MIK_ROLLBACK_DIR MIK_PRIVATE_DIR "/old"
+/* A build deploy's archive, and its deploy name: PUT writes here, not staging. */
+#define MIK_BUILD_UPLOAD MIK_PRIVATE_DIR "/upload.tgz"
+
 enum MIKAppCommitResult {
     MIK_APP_COMMIT_OK = 0,
-    MIK_APP_COMMIT_STASH_FAILED,  // rename <base>/app -> <base>/.deploy-old failed
-    MIK_APP_COMMIT_SWAP_FAILED,   // rename <base>/.deploy-tmp/app -> <base>/app failed
+    MIK_APP_COMMIT_STASH_FAILED,  // rename live -> rollback failed
+    MIK_APP_COMMIT_SWAP_FAILED,   // rename staging -> live failed
 };
 
-/* Promote the staged app at <base>/.deploy-tmp/app into <base>/app. When
+/* Promote the staged app (the staging dir itself) into the live dir. When
  * `erased` is true the live app was already removed, so no rollback copy is
  * stashed. On failure the caller is expected to clean up staging. */
 MIKAppCommitResult mik__app_commit(const char* base, bool erased);
@@ -28,6 +36,10 @@ void mik__app_recover(const char* base);
  * when nothing was there). On failure errno is that of the first entry that
  * could not be removed. Descends at most 32 levels and feeds the watchdog. */
 bool mik__rmdir_recursive(const char* path);
+
+/* Remove everything in a directory and keep the directory. Same limits and
+ * errno as mik__rmdir_recursive. */
+bool mik__empty_dir(const char* path);
 
 /* Create `path` and any missing parents. Returns true when `path` is a
  * directory afterwards. On failure errno is that of the first mkdir that

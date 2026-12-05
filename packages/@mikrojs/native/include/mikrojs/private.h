@@ -110,6 +110,7 @@ struct MIKRuntime {
     /* Boot-clock stamp of the current pause; 0 = not paused. */
     int64_t pause_start_us;
     const char* fs_base_path;
+    const char* app_dir; /* Module root under fs_base_path; see MIK_SetAppDir */
     const char* fs_root;  /* Sandbox root for mikrojs/fs operations (separate from module resolution) */
     size_t fs_limit;      /* Max bytes for fs_root (0 = unlimited) */
     /* Cached bytes used under fs_root. Populated lazily on the first quota
@@ -402,8 +403,10 @@ void mik__repl_set_paused(bool paused);
 
 /* Revision of this command set, sent in MSG_READY as "proto" so the host
  * knows which commands the device answers. Absent means 0.
- * 1: MIK_CMD_DEPLOY_CHECKSUM_LIST and MIK_CMD_DEPLOY_KEEP_MANY. */
-#define MIK_PROTO_REV 1
+ * 1: MIK_CMD_DEPLOY_CHECKSUM_LIST and MIK_CMD_DEPLOY_KEEP_MANY.
+ * 2: MIK_CMD_DEPLOY_ERASE_ALL, and the app in /build: deploy names are relative to it.
+ * The CLI refuses to deploy to an older device. */
+#define MIK_PROTO_REV 2
 
 /* Device → CLI message types */
 #define MIK_MSG_READY 0x01
@@ -463,7 +466,7 @@ void mik__repl_set_paused(bool paused);
  * is disabled. */
 #define MIK_CMD_LOG_RESET 0x2C
 /* Stage a streamed .tgz build for install at the next boot. The build must
- * already be staged via DEPLOY_PUT("/.build.tgz", size) + PUT_CHUNK frames;
+ * already be staged via DEPLOY_PUT("/.mikro/upload.tgz", size) + PUT_CHUNK frames;
  * the device verifies its SHA-256 now and the boot reconcile installs it on
  * a clean heap (adopt mode: comes up GOOD, no trial, no rollback baseline).
  * Payload: u16le checksum_len | checksum bytes. */
@@ -481,6 +484,10 @@ void mik__repl_set_paused(bool paused);
 /* KEEP for several files. Payload: repeated u16le name_len | name. Staged in
  * order; the first failure ends the batch and MIK_MSG_ERR names the file. */
 #define MIK_CMD_DEPLOY_KEEP_MANY 0x30
+/* Remove every file under the app filesystem root: the app, its staging and
+ * rollback copies and all the app wrote. No payload. The host restarts the
+ * device after it. */
+#define MIK_CMD_DEPLOY_ERASE_ALL 0x31
 
 #define MIK_CMD_CONFIG_LIST 0x40
 #define MIK_CMD_CONFIG_SET 0x41

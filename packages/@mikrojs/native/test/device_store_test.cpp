@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <mikrojs/app_store.h>
 #include <mikrojs/device_store.h>
 #include <mikrojs/mikrojs.h>
 #include <mikrojs/private.h>
@@ -199,6 +200,15 @@ struct StoreFixture {
         return stat((root + rel).c_str(), &st) == 0;
     }
 
+    void write(const std::string& rel, const std::string& body) const {
+        std::string path = root + rel;
+        REQUIRE(mik__mkdirs(path.substr(0, path.rfind('/')).c_str()));
+        FILE* f = fopen(path.c_str(), "w");
+        REQUIRE(f != nullptr);
+        fputs(body.c_str(), f);
+        fclose(f);
+    }
+
     /* PUT + one chunk, the way the CLI sends a file. */
     void put(const std::string& name, const std::string& body) {
         std::string header;
@@ -219,12 +229,12 @@ TEST_CASE_FIXTURE(StoreFixture, "deploy stages files under fs_base and commits t
     put("/app/main.js", "export default 1\n");
     put("/app/lib/util.js", "export const x = 2\n");
     /* Nothing is live until DONE. */
-    CHECK_FALSE(exists("/app/main.js"));
+    CHECK_FALSE(exists(MIK_APP_DIR "/app/main.js"));
 
     CHECK(deploy(MIK_CMD_DEPLOY_DONE).type == MIK_MSG_OK);
-    CHECK(read("/app/main.js") == "export default 1\n");
-    CHECK(read("/app/lib/util.js") == "export const x = 2\n");
-    CHECK_FALSE(exists("/.deploy-tmp"));
+    CHECK(read(MIK_APP_DIR "/app/main.js") == "export default 1\n");
+    CHECK(read(MIK_APP_DIR "/app/lib/util.js") == "export const x = 2\n");
+    CHECK_FALSE(exists(MIK_STAGING_DIR));
 }
 
 TEST_CASE_FIXTURE(StoreFixture, "a second deploy replaces the app as a whole" *
@@ -236,9 +246,32 @@ TEST_CASE_FIXTURE(StoreFixture, "a second deploy replaces the app as a whole" *
     put("/app/new.js", "new\n");
     REQUIRE(deploy(MIK_CMD_DEPLOY_DONE).type == MIK_MSG_OK);
 
-    CHECK(read("/app/new.js") == "new\n");
-    CHECK_FALSE(exists("/app/old.js"));
-    CHECK_FALSE(exists("/.deploy-old"));
+    CHECK(read(MIK_APP_DIR "/app/new.js") == "new\n");
+    CHECK_FALSE(exists(MIK_APP_DIR "/app/old.js"));
+    CHECK_FALSE(exists(MIK_ROLLBACK_DIR));
+}
+
+TEST_CASE_FIXTURE(StoreFixture, "erase all empties the filesystem and keeps its root" *
+                                    doctest::test_suite("device_store")) {
+    put("/app/main.js", "live\n");
+    REQUIRE(deploy(MIK_CMD_DEPLOY_DONE).type == MIK_MSG_OK);
+    write("/config.json", "{}");
+    write("/data/deep/note.txt", "note");
+    write(MIK_ROLLBACK_DIR "/app/main.js", "old\n");
+    write(MIK_BUILD_UPLOAD, "tgz");
+
+    CHECK(deploy(MIK_CMD_DEPLOY_ERASE_ALL).type == MIK_MSG_OK);
+    CHECK_FALSE(exists(MIK_APP_DIR));
+    CHECK_FALSE(exists("/config.json"));
+    CHECK_FALSE(exists("/data"));
+    CHECK_FALSE(exists(MIK_ROLLBACK_DIR));
+    CHECK_FALSE(exists(MIK_BUILD_UPLOAD));
+    CHECK(exists("/"));
+
+    /* The session is over: a deploy after it starts from scratch. */
+    put("/app/main.js", "new\n");
+    REQUIRE(deploy(MIK_CMD_DEPLOY_DONE).type == MIK_MSG_OK);
+    CHECK(read(MIK_APP_DIR "/app/main.js") == "new\n");
 }
 
 TEST_CASE_FIXTURE(StoreFixture, "abort leaves the live app untouched" *
@@ -248,8 +281,8 @@ TEST_CASE_FIXTURE(StoreFixture, "abort leaves the live app untouched" *
 
     put("/app/main.js", "half a deploy\n");
     CHECK(deploy(MIK_CMD_DEPLOY_ABORT).type == MIK_MSG_OK);
-    CHECK(read("/app/main.js") == "live\n");
-    CHECK_FALSE(exists("/.deploy-tmp"));
+    CHECK(read(MIK_APP_DIR "/app/main.js") == "live\n");
+    CHECK_FALSE(exists(MIK_STAGING_DIR));
 }
 
 TEST_CASE_FIXTURE(StoreFixture, "a chunk past the declared size is refused" *
@@ -283,19 +316,29 @@ static std::string build_payload(const std::string& checksum) {
 TEST_CASE_FIXTURE(StoreFixture, "a build is handed to the store's stage_build" *
                                     doctest::test_suite("device_store")) {
     store.stage_build = fake_stage_build;
-    put("/.build.tgz", "tgz bytes");
+    put(MIK_BUILD_UPLOAD, "tgz bytes");
 
     CHECK(deploy(MIK_CMD_DEPLOY_BUILD, build_payload("abcd")).type == MIK_MSG_OK);
-    CHECK(s_staged_path == root + "/.deploy-tmp/.build.tgz");
+    /* Beside the staging dir, not in it. */
+    CHECK(s_staged_path == root + MIK_BUILD_UPLOAD);
+    CHECK_FALSE(exists(MIK_STAGING_DIR));
     CHECK(s_staged_checksum == "abcd");
     CHECK(s_staged_body == "tgz bytes");
+}
+
+TEST_CASE_FIXTURE(StoreFixture, "an aborted build deploy drops the upload" *
+                                    doctest::test_suite("device_store")) {
+    put(MIK_BUILD_UPLOAD, "tgz bytes");
+    CHECK(exists(MIK_BUILD_UPLOAD));
+    CHECK(deploy(MIK_CMD_DEPLOY_ABORT).type == MIK_MSG_OK);
+    CHECK_FALSE(exists(MIK_BUILD_UPLOAD));
 }
 
 TEST_CASE_FIXTURE(StoreFixture, "a build the store rejects reports the store's reason" *
                                     doctest::test_suite("device_store")) {
     store.stage_build = fake_stage_build;
     s_stage_error = "checksum mismatch (corrupt build)";
-    put("/.build.tgz", "tgz bytes");
+    put(MIK_BUILD_UPLOAD, "tgz bytes");
 
     Reply reply = deploy(MIK_CMD_DEPLOY_BUILD, build_payload("abcd"));
     CHECK(reply.type == MIK_MSG_ERR);
@@ -320,10 +363,10 @@ TEST_CASE_FIXTURE(StoreFixture, "the manifest is stamped with the firmware hash"
     store.firmware_hash = fake_firmware_hash;
     s_fw_hash = "fw-1";
     put("/app/main.js", "export default 1\n");
-    put("/app/.checksums", kManifestLine);
+    put("/.checksums", kManifestLine);
     REQUIRE(deploy(MIK_CMD_DEPLOY_DONE).type == MIK_MSG_OK);
 
-    CHECK(read("/app/.checksums") == kManifestLine + "#firmware:fw-1\n");
+    CHECK(read(MIK_APP_DIR "/.checksums") == kManifestLine + "#firmware:fw-1\n");
     CHECK(listed_manifest() == kManifestLine);
 
     /* Other firmware: nothing the manifest says can be trusted. */
@@ -334,10 +377,10 @@ TEST_CASE_FIXTURE(StoreFixture, "the manifest is stamped with the firmware hash"
 TEST_CASE_FIXTURE(StoreFixture, "a store without a firmware hash keeps the manifest unstamped" *
                                     doctest::test_suite("device_store")) {
     put("/app/main.js", "export default 1\n");
-    put("/app/.checksums", kManifestLine);
+    put("/.checksums", kManifestLine);
     REQUIRE(deploy(MIK_CMD_DEPLOY_DONE).type == MIK_MSG_OK);
 
-    CHECK(read("/app/.checksums") == kManifestLine);
+    CHECK(read(MIK_APP_DIR "/.checksums") == kManifestLine);
     CHECK(listed_manifest() == kManifestLine);
 }
 
@@ -510,6 +553,7 @@ TEST_CASE_FIXTURE(StoreFixture, "the test manifest runs each file in a fresh run
             (*o->created)++;
             MIKRuntime* rt = MIK_NewRuntime();
             MIK_SetFSBasePath(rt, o->root->c_str());
+            MIK_SetAppDir(rt, MIK_APP_DIR);
             return rt;
         },
         &opaque);

@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <mikrojs/app_store.h>
 #include <mikrojs/device_store.h>
 #include <mikrojs/ota.h>
 #include <mikrojs/platform.h>
@@ -123,6 +124,7 @@ struct OtaFixture {
     }
 
     void touch(const char* rel) const {
+        mik__mkdirs((root + MIK_PRIVATE_DIR).c_str());
         FILE* f = fopen((root + rel).c_str(), "w");
         REQUIRE(f != nullptr);
         fputs("build", f);
@@ -165,7 +167,7 @@ TEST_CASE_FIXTURE(OtaFixture, "a crash reset ends the trial" * doctest::test_sui
 TEST_CASE_FIXTURE(OtaFixture, "a crash reset rolls back to the last-good build" *
                                   doctest::test_suite("ota_install")) {
     in_trial();
-    touch("/.ota-last-good.tgz");
+    touch("/.mikro/ota-last-good.tgz");
     s_reset_reason = MIK_RESET_PANIC;
 
     CHECK_FALSE(MIK_OtaBootReconcile());
@@ -205,13 +207,13 @@ TEST_CASE_FIXTURE(OtaFixture, "a trial that used its boots becomes the revert ta
                                   doctest::test_suite("ota_install")) {
     in_trial();
     s_nums["trialLeft"] = 0;
-    touch("/.ota-pending.tgz");
+    touch("/.mikro/ota-pending.tgz");
 
     CHECK_FALSE(MIK_OtaBootReconcile());
     CHECK(s_nums["state"] == 0);
     CHECK(s_strs["instChk"] == "new");
-    CHECK(exists("/.ota-last-good.tgz"));
-    CHECK_FALSE(exists("/.ota-pending.tgz"));
+    CHECK(exists("/.mikro/ota-last-good.tgz"));
+    CHECK_FALSE(exists("/.mikro/ota-pending.tgz"));
 }
 
 TEST_CASE_FIXTURE(OtaFixture, "a pending build is installed and enters its trial" *
@@ -219,7 +221,7 @@ TEST_CASE_FIXTURE(OtaFixture, "a pending build is installed and enters its trial
     s_nums["pending"] = 1;
     s_nums["trialN"] = 3;
     s_strs["pendChk"] = "new";
-    touch("/.ota-pending.tgz");
+    touch("/.mikro/ota-pending.tgz");
 
     CHECK(MIK_OtaBootReconcile());
     CHECK(g_ota_stub_installs == 1);
@@ -234,7 +236,7 @@ TEST_CASE_FIXTURE(OtaFixture, "a failed install is charged and kept for the next
                                   doctest::test_suite("ota_install")) {
     s_nums["pending"] = 1;
     s_strs["pendChk"] = "new";
-    touch("/.ota-pending.tgz");
+    touch("/.mikro/ota-pending.tgz");
     g_ota_stub_install_ok = false;
 
     CHECK_FALSE(MIK_OtaBootReconcile());
@@ -242,21 +244,45 @@ TEST_CASE_FIXTURE(OtaFixture, "a failed install is charged and kept for the next
     CHECK(s_nums["pending"] == 1);
     CHECK(s_nums["instLeft"] == 2);
     CHECK(s_strs["oRsn"] == "install-failed");
-    CHECK(exists("/.ota-pending.tgz"));
+    CHECK(exists("/.mikro/ota-pending.tgz"));
 }
 
 TEST_CASE_FIXTURE(OtaFixture, "new firmware drops a pending build" *
                                   doctest::test_suite("ota_install")) {
     s_nums["pending"] = 1;
     s_strs["pendChk"] = "new";
-    touch("/.ota-pending.tgz");
+    touch("/.mikro/ota-pending.tgz");
     s_fw_hash = "fw-2";
 
     CHECK_FALSE(MIK_OtaBootReconcile());
     CHECK(g_ota_stub_installs == 0);
     CHECK(s_nums["pending"] == 0);
     CHECK(s_strs["fwHash"] == "fw-2");
-    CHECK_FALSE(exists("/.ota-pending.tgz"));
+    CHECK_FALSE(exists("/.mikro/ota-pending.tgz"));
+}
+
+TEST_CASE_FIXTURE(OtaFixture, "new firmware with no app drops the revert target" *
+                                  doctest::test_suite("ota_install")) {
+    s_strs["instChk"] = "old";
+    touch("/.mikro/ota-last-good.tgz");
+    s_fw_hash = "fw-2";
+
+    CHECK_FALSE(MIK_OtaBootReconcile());
+    CHECK(s_strs.count("instChk") == 0);
+    CHECK_FALSE(exists("/.mikro/ota-last-good.tgz"));
+}
+
+TEST_CASE_FIXTURE(OtaFixture, "new firmware keeps the revert target of an installed app" *
+                                  doctest::test_suite("ota_install")) {
+    s_strs["instChk"] = "old";
+    touch("/.mikro/ota-last-good.tgz");
+    REQUIRE(mkdir((root + MIK_APP_DIR).c_str(), 0755) == 0);
+    touch(MIK_APP_DIR "/package.json");
+    s_fw_hash = "fw-2";
+
+    CHECK_FALSE(MIK_OtaBootReconcile());
+    CHECK(s_strs["instChk"] == "old");
+    CHECK(exists("/.mikro/ota-last-good.tgz"));
 }
 
 /* The payload of the MIK_CMD_DEPLOY_RESULT reply. */
@@ -279,7 +305,7 @@ TEST_CASE_FIXTURE(OtaFixture, "a cable deploy is installed at boot and reports i
     touch("/upload.tgz");
     const char* err = nullptr;
     REQUIRE(MIK_OtaStageAdopt((root + "/upload.tgz").c_str(), "", &err));
-    CHECK(exists("/.ota-pending.tgz"));
+    CHECK(exists("/.mikro/ota-pending.tgz"));
 
     CHECK(MIK_OtaBootReconcile());
     CHECK(g_ota_stub_installs == 1);
@@ -313,8 +339,8 @@ TEST_CASE_FIXTURE(OtaFixture, "a staged download is verified and left pending" *
     CHECK(s_nums["pending"] == 1);
     CHECK(s_nums["trialN"] == 2);
     CHECK(s_strs["pendChk"] == kChecksum);
-    CHECK(exists("/.ota-pending.tgz"));
-    CHECK_FALSE(exists("/.ota-staging.tgz"));
+    CHECK(exists("/.mikro/ota-pending.tgz"));
+    CHECK_FALSE(exists("/.mikro/ota-staging.tgz"));
     CHECK(g_ota_stub_installs == 0);
 }
 
@@ -333,7 +359,7 @@ TEST_CASE_FIXTURE(OtaFixture, "a staged download with the wrong checksum is corr
     CHECK_FALSE(env.stage_finish(nullptr, 2, false, false, err, sizeof(err), &kind));
     CHECK(kind == MIK_OTA_ERR_CORRUPT);
     CHECK(s_nums.count("pending") == 0);
-    CHECK_FALSE(exists("/.ota-pending.tgz"));
+    CHECK_FALSE(exists("/.mikro/ota-pending.tgz"));
 }
 
 TEST_CASE_FIXTURE(OtaFixture, "a cable deploy with the wrong checksum is refused" *
@@ -361,4 +387,18 @@ TEST_CASE("OTA does nothing without a store or an app filesystem" *
     CHECK_FALSE(MIK_OtaBootReconcile());
     CHECK_FALSE(mik__ota_in_trial());
     MIK_SetDeviceStore(nullptr);
+}
+
+TEST_CASE_FIXTURE(OtaFixture, "forgetting drops the install state and keeps the firmware hash" *
+                                  doctest::test_suite("ota_install")) {
+    in_trial();
+    s_strs["stgChk"] = "staging";
+
+    mik__ota_forget();
+
+    CHECK(s_nums.count("state") == 0);
+    CHECK(s_strs.count("instChk") == 0);
+    CHECK(s_strs.count("pendChk") == 0);
+    CHECK(s_strs.count("stgChk") == 0);
+    CHECK(s_strs["fwHash"] == "fw-1");
 }

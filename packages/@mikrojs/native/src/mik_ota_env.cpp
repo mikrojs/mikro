@@ -208,19 +208,19 @@ void env_log(void*, int level, const char* fmt, ...) {
     if (platform && platform->log) platform->log(level, MIK_OTA_ENV_TAG, "%s", buf);
 }
 
-/* Join a JS-level app path onto the runtime's fs base, the way the fs layer
- * does for `readFile('/app/...')`. */
+/* Join a file in the runtime's app dir onto its fs base, the way the fs layer
+ * joins JS paths. */
 void resolve_app_path(EnvState* state, const char* leaf, char* out, size_t out_len) {
-    const char* root = state && state->rt
-                           ? (state->rt->fs_root ? state->rt->fs_root : state->rt->fs_base_path)
-                           : nullptr;
-    snprintf(out, out_len, "%s%s", root ? root : "", leaf);
+    const MIKRuntime* rt = state ? state->rt : nullptr;
+    const char* root = rt ? (rt->fs_root ? rt->fs_root : rt->fs_base_path) : nullptr;
+    const char* app_dir = rt && rt->app_dir ? rt->app_dir : "";
+    snprintf(out, out_len, "%s%s%s", root ? root : "", app_dir, leaf);
 }
 
 char* env_read_manifest(void* opaque) {
     auto* state = static_cast<EnvState*>(opaque);
     char path[128];
-    resolve_app_path(state, "/app/mikro.app.json", path, sizeof(path));
+    resolve_app_path(state, "/mikro.app.json", path, sizeof(path));
     FILE* f = fopen(path, "r");
     if (!f) return nullptr;
     fseek(f, 0, SEEK_END);
@@ -245,13 +245,11 @@ char* env_read_manifest(void* opaque) {
 
 bool env_read_app_version(void* opaque, char* out, size_t out_len) {
     auto* state = static_cast<EnvState*>(opaque);
-    /* The live app version, the same file `ota.ts` reads as /app/package.json.
-     * That is a JS-level path: the fs layer joins it onto the runtime's base
-     * path, so reaching it from C means joining it here too. Read with stdio
+    /* The live app version, from the deployed package.json. Read with stdio
      * rather than through the JS fs layer, because the client runs from C and
      * must not need a JSContext for a report field. */
     char path[128];
-    resolve_app_path(state, "/app/package.json", path, sizeof(path));
+    resolve_app_path(state, "/package.json", path, sizeof(path));
     FILE* f = fopen(path, "r");
     if (!f) return false;
     /* First 511 bytes only: enough for the small package.json a packed app

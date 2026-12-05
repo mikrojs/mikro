@@ -8,11 +8,10 @@ import {
   buildConfigSetCommand,
   buildDeployAbortCommand,
   buildDeployBuildCommand,
-  buildDeployChecksumCommand,
   buildDeployChecksumListCommand,
   buildDeployDoneCommand,
+  buildDeployEraseAllCommand,
   buildDeployEraseCommand,
-  buildDeployKeepCommand,
   buildDeployKeepManyCommand,
   buildDeployPutChunkCommand,
   buildDeployPutCommand,
@@ -30,11 +29,10 @@ import {
   CMD_CONFIG_SET,
   CMD_DEPLOY_ABORT,
   CMD_DEPLOY_BUILD,
-  CMD_DEPLOY_CHECKSUM,
   CMD_DEPLOY_CHECKSUM_LIST,
   CMD_DEPLOY_DONE,
   CMD_DEPLOY_ERASE,
-  CMD_DEPLOY_KEEP,
+  CMD_DEPLOY_ERASE_ALL,
   CMD_DEPLOY_KEEP_MANY,
   CMD_DEPLOY_PUT,
   CMD_DEPLOY_PUT_CHUNK,
@@ -254,13 +252,9 @@ describe('protocol', () => {
       expect(parseFrame(frame)!.frame.type).to.equal(CMD_DEPLOY_ERASE)
     })
 
-    it('buildDeployKeepCommand', () => {
-      const frame = buildDeployKeepCommand('/app/lib.js')
-      const result = parseFrame(frame)
-      expect(result!.frame.type).to.equal(CMD_DEPLOY_KEEP)
-      const payload = result!.frame.payload
-      const nameLen = payload.readUInt16LE(0)
-      expect(payload.subarray(2, 2 + nameLen).toString('utf-8')).to.equal('/app/lib.js')
+    it('buildDeployEraseAllCommand', () => {
+      const frame = buildDeployEraseAllCommand()
+      expect(parseFrame(frame)!.frame.type).to.equal(CMD_DEPLOY_ERASE_ALL)
     })
 
     it('buildDeployBuildCommand encodes checksum length and bytes', () => {
@@ -274,18 +268,6 @@ describe('protocol', () => {
       expect(chkLen).to.equal(64)
       expect(payload.subarray(2, 2 + chkLen).toString('utf-8')).to.equal(checksum)
       expect(payload.length).to.equal(2 + 64)
-    })
-
-    it('buildDeployChecksumCommand', () => {
-      const hash = Buffer.alloc(32, 0xab)
-      const frame = buildDeployChecksumCommand('/app/main.js', hash)
-      const result = parseFrame(frame)
-      expect(result!.frame.type).to.equal(CMD_DEPLOY_CHECKSUM)
-
-      const payload = result!.frame.payload
-      const nameLen = payload.readUInt16LE(0)
-      expect(payload.subarray(2, 2 + nameLen).toString('utf-8')).to.equal('/app/main.js')
-      expect(Buffer.compare(payload.subarray(2 + nameLen, 2 + nameLen + 32), hash)).to.equal(0)
     })
 
     it('buildDeployResultCommand', () => {
