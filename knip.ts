@@ -17,10 +17,6 @@ const config = {
       // esbuild is consumed by CMake only (the runtime bundle); knip sees the
       // others through src/cli.ts and the tests.
       ignoreDependencies: ['esbuild'],
-      // The ota_host .build/ tree is scratch the gunzip host test generates
-      // (gitignored); knip still walks it once the test has run, so the ignore
-      // is only redundant on a clean checkout.
-      ignore: ['components/mikrojs/test/ota_host/.build/**'],
     },
     'examples/sleep': {
       // Each app/*.ts file is a stand-alone entry — users pick one with
@@ -57,7 +53,7 @@ const config = {
       ignoreDependencies: ['@mikrojs/quickjs', 'terser', '@swc/core', 'tsx'],
     },
     'packages/@mikrojs/analyze-imports': {
-      ignore: ['test/unit/**', 'test/symlink/**', 'dist/**'],
+      ignore: ['test/unit/**', 'test/symlink/**'],
     },
     'packages/create-mikro': {
       // eslint, prettier, typescript-eslint, @mikrojs/eslint-plugin are
@@ -71,11 +67,6 @@ const config = {
       // invoked via tsx from the shim and dispatches to all command modules.
       entry: ['bin/releaser.ts'],
       project: ['src/**/*.ts', 'bin/**/*.ts'],
-    },
-    scripts: {
-      // trust-setup.ts is invoked from the root `trust:setup` script via
-      // shebang; knip can't see the entry through the package.json reference.
-      entry: ['trust-setup.ts'],
     },
     esp32: {
       // @mikrojs/firmware is consumed by CMakeLists.txt (project.cmake,

@@ -1,4 +1,4 @@
-import {prettyMs as prettyMs8, version} from '@repo/uptime'
+import {prettyMs as prettyMs9, version} from '@repo/uptime'
 import {short} from '@repo/uptime/formats/short'
 import {sleep} from 'mikro/sleep'
 import prettyMs from 'pretty-ms'
@@ -17,12 +17,12 @@ console.log(`${greeting} from @repo/uptime ${version}`)
 const name = ['pretty', 'ms'].join('-')
 const byName = await import(name)
 console.log('pretty-ms by name is the module imported above:', byName.default === prettyMs)
-console.log('pretty-ms 8 and 9 are two modules:', prettyMs8 !== prettyMs)
+console.log('pretty-ms 9 and 10 are two modules:', prettyMs9 !== prettyMs)
 
 while (true) {
   const up = Date.now() - started
   console.log(
-    `up ${prettyMs(up)} (pretty-ms 9), ${prettyMs8(up)} (pretty-ms 8), ${short(up)} (short)`,
+    `up ${prettyMs(up)} (pretty-ms 10), ${prettyMs9(up)} (pretty-ms 9), ${short(up)} (short)`,
   )
   await sleep(5000)
 }

@@ -1,7 +1,7 @@
 import spinners from 'cli-spinners'
 import {Box, Text} from 'ink'
 import SelectInput from 'ink-select-input'
-import React, {type ReactNode, useCallback, useEffect, useState} from 'react'
+import {type ReactNode, useCallback, useEffect, useState} from 'react'
 
 import {type PortInfo, useDevices} from '../hooks/useDevices.js'
 import {formatDeviceList} from '../lib/deviceLabel.js'

@@ -15,6 +15,6 @@
     "./formats/*": "./formats/*.ts"
   },
   "dependencies": {
-    "pretty-ms": "^8.0.0"
+    "pretty-ms": "^9.0.0"
   }
 }

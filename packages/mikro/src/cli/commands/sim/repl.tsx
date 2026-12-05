@@ -1,5 +1,5 @@
 import {Text} from 'ink'
-import React, {useCallback, useEffect, useState} from 'react'
+import {useCallback, useEffect, useState} from 'react'
 
 import {agentEmit, agentResult, createAgentStdinReader} from '../../lib/agent.js'
 import {openSim, type OpenSimResult} from '../../lib/openSim.js'

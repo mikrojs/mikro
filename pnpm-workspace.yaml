@@ -24,25 +24,25 @@ blockExoticSubdeps: true
 
 catalog:
   '@eslint/js': ^10.0.1
-  '@optique/core': ^1.2.5
-  '@optique/run': ^1.2.5
-  '@vitest/coverage-v8': ^5.0.0
+  '@optique/core': ^1.4.0
+  '@optique/run': ^1.4.0
+  '@vitest/coverage-v8': ^5.1.2
   'env-paths': ^4.0.0
-  eslint: ^10.10.0
+  eslint: ^10.16.0
   eslint-plugin-import: ^2.32.0
-  eslint-plugin-package-json: ^1.8.0
+  eslint-plugin-package-json: ^1.15.0
   eslint-plugin-react-hooks: ^7.1.1
   eslint-plugin-simple-import-sort: ^14.0.0
-  globals: ^17.12.0
-  tsx: ^4.23.13
+  globals: ^17.15.0
+  tsx: ^4.23.15
   typescript: ^6.0.3
-  typescript-eslint: ^8.69.0
-  vite: ^8.2.2
-  vitest: ^5.0.0
+  typescript-eslint: ^8.74.0
+  vite: ^8.4.1
+  vitest: ^5.1.2
 
 catalogs:
   node24:
-    '@types/node': ^24.12.2
+    '@types/node': ^24.19.4
 
 ignoreWorkspaceRootCheck: true
 
@@ -61,3 +61,8 @@ minimumReleaseAgeExclude:
   - vite@8.0.16
   # Renovate security update: tar@7.5.21
   - tar@7.5.21
+permissions:
+  '@optique/core':
+    skills: false
+  taze:
+    skills: false
