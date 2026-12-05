@@ -1,7 +1,7 @@
 import {describe, expect, test} from 'vitest'
 
-import type {EventPayload} from '../util/githubEvent.js'
-import {decideReleasePure} from './plan.js'
+import type {EventPayload} from '../util/githubEvent.ts'
+import {decideReleasePure} from './plan.ts'
 
 const REPO = 'mikrojs/mikro'
 

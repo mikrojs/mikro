@@ -5,7 +5,7 @@ import {writeFile} from 'fs/promises'
 import {join} from 'path'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
-import type {OtaManifest} from '../ota.js'
+import type {OtaManifest} from '../ota.ts'
 import {
   buildReleaseRequest,
   buildUploadRequest,
@@ -14,7 +14,7 @@ import {
   publishBuild,
   type PublishInput,
   releaseBuild,
-} from '../otaPublish.js'
+} from '../otaPublish.ts'
 
 const manifest: OtaManifest = {
   app: 'my-app',

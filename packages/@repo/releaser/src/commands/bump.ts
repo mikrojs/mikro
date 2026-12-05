@@ -6,17 +6,17 @@ import {flag, option} from '@optique/core/primitives'
 import {choice, integer, string} from '@optique/core/valueparser'
 import semver from 'semver'
 
-import {findReleaseBase, getCommitsSince} from '../util/commits.js'
-import {readGitInfo} from '../util/git.js'
-import {MONOREPO_ROOT} from '../util/repo.js'
+import {findReleaseBase, getCommitsSince} from '../util/commits.ts'
+import {readGitInfo} from '../util/git.ts'
+import {MONOREPO_ROOT} from '../util/repo.ts'
 import {
   computeVersion,
   formatTimestamp,
   type MinBump,
   recommendBump,
   type ReleaseType,
-} from '../util/version.js'
-import {getPublishablePackages, readCanonicalVersion, writeVersion} from '../util/workspace.js'
+} from '../util/version.ts'
+import {getPublishablePackages, readCanonicalVersion, writeVersion} from '../util/workspace.ts'
 
 export type Mode = 'release' | 'release-preview' | 'canary' | 'pr-preview'
 

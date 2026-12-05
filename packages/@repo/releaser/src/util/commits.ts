@@ -1,7 +1,7 @@
 import preset from 'conventional-changelog-conventionalcommits'
 import {CommitParser} from 'conventional-commits-parser'
 
-import {git} from './repo.js'
+import {git} from './repo.ts'
 
 export interface ParsedCommit {
   type: string | null

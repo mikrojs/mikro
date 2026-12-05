@@ -1,7 +1,7 @@
 import modulesJson from '@mikrojs/native/runtime/modules.json' with {type: 'json'}
 import {describe, expect, it} from 'vitest'
 
-import {builtinModuleNames} from '../builtins/index.js'
+import {builtinModuleNames} from '../builtins/index.ts'
 
 // The sim keeps hand-written maps; this pins them to the capability table so
 // they can't silently drift when a native module is renamed or removed.

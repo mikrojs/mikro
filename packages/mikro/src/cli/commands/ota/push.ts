@@ -3,21 +3,21 @@ import * as pathlib from 'node:path'
 import type {InferValue} from '@optique/core/parser'
 import {rm, stat} from 'fs/promises'
 
-import {agentError, agentResult, isAgentMode} from '../../lib/agent.js'
-import {displayPath} from '../../lib/displayPath.js'
-import {describeError, UserError} from '../../lib/errorMessage.js'
-import {formatSize} from '../../lib/formatSize.js'
-import {readManifestFromTarball, sha256File} from '../../lib/ota.js'
-import {publishBuild, type PublishInput} from '../../lib/otaPublish.js'
-import {parseLogLevel, parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.js'
-import {getMikroDir} from '../../lib/projectRoot.js'
+import {agentError, agentResult, isAgentMode} from '../../lib/agent.ts'
+import {displayPath} from '../../lib/displayPath.ts'
+import {describeError, UserError} from '../../lib/errorMessage.ts'
+import {formatSize} from '../../lib/formatSize.ts'
+import {readManifestFromTarball, sha256File} from '../../lib/ota.ts'
+import {publishBuild, type PublishInput} from '../../lib/otaPublish.ts'
+import {parseLogLevel, parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.ts'
+import {getMikroDir} from '../../lib/projectRoot.ts'
 import {
   requireRegistryToken,
   requireRegistryUrl,
   resolveRegistryConnection,
-} from '../../lib/registryConfig.js'
-import {packProject} from './pack.js'
-import type {args} from './push.args.js'
+} from '../../lib/registryConfig.ts'
+import {packProject} from './pack.ts'
+import type {args} from './push.args.ts'
 
 type Args = InferValue<typeof args>
 

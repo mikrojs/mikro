@@ -1,8 +1,8 @@
 import {resolve} from 'node:path'
 
-import {discover} from './discover.js'
-import {type FileSystem, nodeFileSystem, realpath} from './fs.js'
-import {type Layout, layout, type Rewrite} from './layout.js'
+import {discover} from './discover.ts'
+import {type FileSystem, nodeFileSystem, realpath} from './fs.ts'
+import {type Layout, layout, type Rewrite} from './layout.ts'
 
 export interface TraceImportsOptions {
   /** The app directory. Defaults to the working directory. */

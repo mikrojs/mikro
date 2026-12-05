@@ -14,15 +14,15 @@ import * as pathlib from 'node:path'
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {getWriteFlashMultiArgs} from '../esptool.js'
+import {getWriteFlashMultiArgs} from '../esptool.ts'
 import {
   chooseImage,
   flashFirmware,
   type FlashPlan,
   parseFeatures,
   resolveFlashPlan,
-} from '../flashFirmware.js'
-import {appImage} from './appImage.js'
+} from '../flashFirmware.ts'
+import {appImage} from './appImage.ts'
 
 // No real esptool: chip detection fails, which the plan treats as "unknown"
 // and falls back to the board's chip or the one --chip names.
@@ -31,7 +31,7 @@ vi.mock('@mikrojs/esptool', () => ({getEsptoolPath: async () => esptool.path}))
 
 // `--from` without the network: the download is the image in `downloaded.dir`.
 const downloaded = vi.hoisted(() => ({dir: '', calls: [] as unknown[]}))
-vi.mock('../firmware.js', () => ({
+vi.mock('../firmware.ts', () => ({
   resolveFrom: async (url: unknown) => {
     downloaded.calls.push(url)
     return downloaded.dir
@@ -41,7 +41,7 @@ vi.mock('../firmware.js', () => ({
 // The copies of generic images with a board's name written in, out of the
 // user's cache.
 const cache = vi.hoisted(() => ({dir: ''}))
-vi.mock('../envPaths.js', () => ({
+vi.mock('../envPaths.ts', () => ({
   paths: {
     get cache() {
       return cache.dir
@@ -51,7 +51,7 @@ vi.mock('../envPaths.js', () => ({
 
 // The bundled esp32c6 image, whether or not the workspace has built one.
 const bundled = vi.hoisted(() => ({dir: ''}))
-vi.mock('../bundledImages.js', () => ({
+vi.mock('../bundledImages.ts', () => ({
   bundledBoardsDir: () => bundled.dir,
   bundledImages: () => ({
     boards: [

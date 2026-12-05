@@ -5,25 +5,25 @@ import {Text, useApp} from 'ink'
 import {useCallback, useEffect, useState} from 'react'
 import {filter, firstValueFrom, map, Subject, type Subscription} from 'rxjs'
 
-import {EntryGate} from '../../components/EntryGate.js'
+import {EntryGate} from '../../components/EntryGate.tsx'
 import {
   agentEmit,
   agentError,
   agentResult,
   createAgentStdinReader,
   forwardSessionToAgent,
-} from '../../lib/agent.js'
-import {useExitKeys} from '../../lib/exitKeys.js'
-import {openSim} from '../../lib/openSim.js'
-import {parseLogLevel, parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.js'
-import {resolveEntry} from '../../lib/resolveEntry.js'
-import {createDevSession, type DevSessionHandle} from '../../lib/serial/devSession.js'
-import {InkReplConsole} from '../../lib/serial/InkReplConsole.js'
-import {createRepl, type ReplHandle} from '../../lib/serial/replStateMachine.js'
-import type {ReplSession} from '../../lib/session.js'
-import {SimAlreadyRunningError} from '../../lib/simPid.js'
-import {Spinner} from '../../lib/Spinner.js'
-import type {Transport} from '../../lib/transport.js'
+} from '../../lib/agent.ts'
+import {useExitKeys} from '../../lib/exitKeys.tsx'
+import {openSim} from '../../lib/openSim.ts'
+import {parseLogLevel, parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.ts'
+import {resolveEntry} from '../../lib/resolveEntry.ts'
+import {createDevSession, type DevSessionHandle} from '../../lib/serial/devSession.ts'
+import {InkReplConsole} from '../../lib/serial/InkReplConsole.tsx'
+import {createRepl, type ReplHandle} from '../../lib/serial/replStateMachine.ts'
+import type {ReplSession} from '../../lib/session.ts'
+import {SimAlreadyRunningError} from '../../lib/simPid.ts'
+import {Spinner} from '../../lib/Spinner.tsx'
+import type {Transport} from '../../lib/transport.ts'
 
 interface DevConfig {
   entry?: string

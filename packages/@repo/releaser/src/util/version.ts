@@ -1,6 +1,6 @@
 import semver from 'semver'
 
-import type {ParsedCommit} from './commits.js'
+import type {ParsedCommit} from './commits.ts'
 
 export type ReleaseType = 'major' | 'minor' | 'patch'
 export type MinBump = 'patch' | 'minor'

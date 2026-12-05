@@ -4,14 +4,14 @@ import {Box, Text, useInput, useStdout} from 'ink'
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useState} from 'react'
 import {auditTime} from 'rxjs'
 
-import type {LogLevel} from '../../../_exports/index.js'
-import {EnvEditor, type EnvEditorConfig} from '../../components/EnvEditor.js'
-import {BorderFill, TitledBox} from '../../components/TitledBox.js'
-import {deviceDisplayName} from '../deviceName.js'
-import {logLevelAllows} from '../parseMinifier.js'
-import {Spinner} from '../Spinner.js'
-import {TROUBLESHOOTING_HINT_DELAY_MS, TroubleshootingHint} from '../troubleshooting.js'
-import {useObservable} from '../useObservable.js'
+import type {LogLevel} from '../../../_exports/index.ts'
+import {EnvEditor, type EnvEditorConfig} from '../../components/EnvEditor.tsx'
+import {BorderFill, TitledBox} from '../../components/TitledBox.tsx'
+import {deviceDisplayName} from '../deviceName.ts'
+import {logLevelAllows} from '../parseMinifier.ts'
+import {Spinner} from '../Spinner.tsx'
+import {TROUBLESHOOTING_HINT_DELAY_MS, TroubleshootingHint} from '../troubleshooting.tsx'
+import {useObservable} from '../useObservable.ts'
 import {
   createInitialState,
   EMPTY_HINT,
@@ -20,7 +20,7 @@ import {
   NOT_READY_HINT,
   type ReplHandle,
   type ReplLogEvent,
-} from './replStateMachine.js'
+} from './replStateMachine.ts'
 
 export interface ReplConsoleProps {
   repl: ReplHandle

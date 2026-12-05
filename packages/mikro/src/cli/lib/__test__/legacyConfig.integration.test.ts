@@ -4,8 +4,8 @@ import * as pathlib from 'node:path'
 
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {discoverBoards} from '../boards.js'
-import {getPredeployCommands} from '../runHooks.js'
+import {discoverBoards} from '../boards.ts'
+import {getPredeployCommands} from '../runHooks.ts'
 
 // Verifies the legacy-key guard fires through the real config read paths,
 // not just the unit (see legacyConfig.test.ts).

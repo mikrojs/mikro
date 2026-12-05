@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vitest'
 
-import {extractChangelogSection} from './githubRelease.js'
+import {extractChangelogSection} from './githubRelease.ts'
 
 const SAMPLE = `# Changelog
 

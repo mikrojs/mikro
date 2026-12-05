@@ -13,8 +13,8 @@
 import {err, ok} from 'mikro/result'
 import {validate} from 'native:mikro/schema'
 
-import type {Result} from '../result/types.js'
-import type {Infer, Schema, SchemaError} from './types.js'
+import type {Result} from '../result/types.ts'
+import type {Infer, Schema, SchemaError} from './types.ts'
 
 export type {
   ArrayOptions,
@@ -41,7 +41,7 @@ export type {
   UnionSchema,
   Unit,
   UnknownSchema,
-} from './types.js'
+} from './types.ts'
 export {
   applyDefaults,
   array,

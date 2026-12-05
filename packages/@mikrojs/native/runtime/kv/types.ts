@@ -1,4 +1,4 @@
-import type {Result} from '../result/types.js'
+import type {Result} from '../result/types.ts'
 import type {
   ArraySchema,
   BooleanSchema,
@@ -10,7 +10,7 @@ import type {
   StringSchema,
   TupleSchema,
   UnknownSchema,
-} from '../schema/types.js'
+} from '../schema/types.ts'
 
 export interface RtcMemoryInfo {
   used: number

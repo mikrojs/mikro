@@ -1,7 +1,7 @@
 import {describe, expect, test} from 'vitest'
 
-import type {PnpmPackage} from '../util/workspace.js'
-import {selectPackagesToPublish} from './publish.js'
+import type {PnpmPackage} from '../util/workspace.ts'
+import {selectPackagesToPublish} from './publish.ts'
 
 function pkg(name: string, version = '0.10.0-next.7.gabc1234'): PnpmPackage {
   return {name, version, path: `/repo/${name}`, private: false}

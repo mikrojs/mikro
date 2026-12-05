@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest'
 
-import {writeBoardName} from '../boardName.js'
-import {appImage} from './appImage.js'
+import {writeBoardName} from '../boardName.ts'
+import {appImage} from './appImage.ts'
 
 const NAME_OFFSET = 0x124
 

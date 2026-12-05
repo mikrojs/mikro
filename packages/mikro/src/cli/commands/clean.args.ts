@@ -2,7 +2,7 @@ import {command, constant, message, optional} from '@optique/core'
 import {object} from '@optique/core/constructs'
 import {flag, option} from '@optique/core/primitives'
 
-import {port} from '../lib/portValueParser.js'
+import {port} from '../lib/portValueParser.ts'
 
 export const args = command(
   'clean',

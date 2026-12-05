@@ -23,7 +23,7 @@
 
 import type {SerialPort} from 'serialport'
 
-import {buildRestartCommand} from './protocol.js'
+import {buildRestartCommand} from './protocol.ts'
 
 const SYNC = Buffer.from('MIKSAFE\n')
 

@@ -1,4 +1,4 @@
-import type {BuiltinDefinition} from './types.js'
+import type {BuiltinDefinition} from './types.ts'
 
 /**
  * Console builtin uses a raw source string because it patches globalThis.console

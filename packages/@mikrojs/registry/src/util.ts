@@ -1,6 +1,6 @@
 import semver from 'semver'
 
-import {encodeCbor} from './cbor.js'
+import {encodeCbor} from './cbor.ts'
 
 /** SHA-256 as lowercase hex via WebCrypto (portable across runtimes). */
 export async function sha256Hex(data: Uint8Array | string): Promise<string> {

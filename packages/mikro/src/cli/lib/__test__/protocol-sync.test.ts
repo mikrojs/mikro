@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url'
 
 import {describe, expect, it} from 'vitest'
 
-import * as proto from '../protocol.js'
+import * as proto from '../protocol.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 

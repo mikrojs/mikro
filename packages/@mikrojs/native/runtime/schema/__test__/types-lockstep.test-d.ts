@@ -1,7 +1,7 @@
 import type * as Core from '@mikrojs/schema'
 import {describe, expectTypeOf, it} from 'vitest'
 
-import type * as Types from '../types.js'
+import type * as Types from '../types.ts'
 
 /* types.ts declares what native:mikro/schema provides, and it is a hand-written
  * mirror of @mikrojs/schema rather than a re-export of it, for a reason:

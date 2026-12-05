@@ -1,7 +1,7 @@
 import modulesJson from '@mikrojs/native/runtime/modules.json' with {type: 'json'}
 import {describe, expect, it} from 'vitest'
 
-import {isBuiltinModule} from '../constants.js'
+import {isBuiltinModule} from '../constants.ts'
 
 describe('isBuiltinModule', () => {
   it('treats any native: specifier as a builtin', () => {

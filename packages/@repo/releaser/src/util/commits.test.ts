@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vitest'
 
-import {parseCommit} from './commits.js'
+import {parseCommit} from './commits.ts'
 
 const HASH = '0123456789abcdef0123456789abcdef01234567'
 const SHORT = '0123456'

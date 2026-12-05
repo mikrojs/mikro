@@ -66,7 +66,7 @@ import {
   parseCompletions,
   parseDeployResultPayload,
   parseFrame,
-} from '../protocol.js'
+} from '../protocol.ts'
 
 describe('protocol', () => {
   describe('buildFrame', () => {

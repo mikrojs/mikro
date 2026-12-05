@@ -1,7 +1,7 @@
 import {RuleTester} from '@typescript-eslint/rule-tester'
 import {afterAll, describe, it} from 'vitest'
 
-import {noBigInt} from './no-bigint.js'
+import {noBigInt} from './no-bigint.ts'
 
 RuleTester.afterAll = afterAll
 RuleTester.describe = describe

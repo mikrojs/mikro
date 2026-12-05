@@ -11,7 +11,7 @@ import {
   taggedUnion,
   tuple,
   union,
-} from '../core.js'
+} from '../core.ts'
 
 /* The two-tier rule: plain objects compose defaults from their fields, while
  * arrays, tuples and taggedUnions take a whole-value default or none. A

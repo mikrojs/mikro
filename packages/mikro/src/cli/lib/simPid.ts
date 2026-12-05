@@ -11,7 +11,7 @@
 import {existsSync, readFileSync, unlinkSync, writeFileSync} from 'node:fs'
 import * as pathlib from 'node:path'
 
-import {UserError} from './errorMessage.js'
+import {UserError} from './errorMessage.ts'
 
 const PID_FILE = 'sim.pid'
 

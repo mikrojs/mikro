@@ -1,4 +1,4 @@
-import type {BuiltinDefinition} from './types.js'
+import type {BuiltinDefinition} from './types.ts'
 
 export const pwmBuiltin: BuiltinDefinition = {
   source: `/* eslint-disable no-console */

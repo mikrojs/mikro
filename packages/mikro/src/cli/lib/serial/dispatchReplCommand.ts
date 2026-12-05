@@ -1,8 +1,8 @@
 import {render} from 'ink'
 import {type ComponentType, createElement} from 'react'
 
-import {isAgentMode} from '../agent.js'
-import {runCommand} from '../runCommand.js'
+import {isAgentMode} from '../agent.ts'
+import {runCommand} from '../runCommand.ts'
 
 /**
  * Dispatch a REPL-class command (`dev`, `console`, `deploy`) between its

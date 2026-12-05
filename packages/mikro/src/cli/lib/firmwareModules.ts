@@ -8,8 +8,8 @@ import {
   resolveNativeModule,
 } from '@mikrojs/firmware/manifest'
 
-import {UserError} from './errorMessage.js'
-import {resolveProjectRoot} from './projectRoot.js'
+import {UserError} from './errorMessage.ts'
+import {resolveProjectRoot} from './projectRoot.ts'
 
 const nativeModuleCache = new Map<string, string | undefined>()
 

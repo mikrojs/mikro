@@ -11,10 +11,10 @@ import {
   ensureFileIgnored,
   isRegistryResponse,
   startLoginSession,
-} from '../../commands/ota/setup.js'
+} from '../../commands/ota/setup.ts'
 
 const agent = vi.hoisted(() => ({mode: false}))
-vi.mock('../../lib/agent.js', () => ({isAgentMode: () => agent.mode}))
+vi.mock('../../lib/agent.ts', () => ({isAgentMode: () => agent.mode}))
 
 const REGISTRY = 'http://192.168.1.20:4873'
 

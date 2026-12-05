@@ -7,7 +7,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 // Redirect to a throwaway temp dir. Names live in the device cache, so config
 // and cache both resolve to the same dir.
 const state = vi.hoisted(() => ({dir: ''}))
-vi.mock('../envPaths.js', () => ({
+vi.mock('../envPaths.ts', () => ({
   paths: {
     get config() {
       return state.dir
@@ -25,8 +25,8 @@ const {
   encodeDeviceName,
   matchPortToken,
   validateDeviceName,
-} = await import('../deviceName.js')
-const {deviceCacheFilePath, getCachedName} = await import('../deviceCache.js')
+} = await import('../deviceName.ts')
+const {deviceCacheFilePath, getCachedName} = await import('../deviceCache.ts')
 
 /** Seed the cache the way a connect handshake would. */
 function cacheName(serial: string, name: string, deviceId?: string) {

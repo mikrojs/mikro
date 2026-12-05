@@ -9,8 +9,8 @@ import {flag, option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
 import semver from 'semver'
 
-import {octokit, repoSlug} from '../util/octokit.js'
-import {MONOREPO_ROOT} from '../util/repo.js'
+import {octokit, repoSlug} from '../util/octokit.ts'
+import {MONOREPO_ROOT} from '../util/repo.ts'
 
 export const args = command(
   'github-release',

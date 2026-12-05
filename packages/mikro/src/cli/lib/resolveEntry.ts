@@ -1,7 +1,7 @@
 import {existsSync, readFileSync} from 'node:fs'
 import * as pathlib from 'node:path'
 
-import {UserError} from './errorMessage.js'
+import {UserError} from './errorMessage.ts'
 
 /**
  * Resolve the entry file for a command.

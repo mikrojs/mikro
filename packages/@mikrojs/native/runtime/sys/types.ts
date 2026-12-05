@@ -1,4 +1,4 @@
-import type {Result} from '../result/types.js'
+import type {Result} from '../result/types.ts'
 
 export interface MemoryUsage {
   /** Bytes allocated from the JS heap. On device this counts real

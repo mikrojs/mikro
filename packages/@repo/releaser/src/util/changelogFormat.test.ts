@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
-import {formatChangelog} from './changelogFormat.js'
-import type {ParsedCommit} from './commits.js'
+import {formatChangelog} from './changelogFormat.ts'
+import type {ParsedCommit} from './commits.ts'
 
 function commit(overrides: Partial<ParsedCommit>): ParsedCommit {
   return {

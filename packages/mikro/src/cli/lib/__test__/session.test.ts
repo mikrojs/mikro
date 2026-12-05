@@ -9,8 +9,8 @@ import {firstValueFrom, lastValueFrom, Subject, toArray} from 'rxjs'
 import {inc} from 'semver'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
-import {UserError} from '../errorMessage.js'
-import {FirmwareIncompatibleError} from '../firmwareCompat.js'
+import {UserError} from '../errorMessage.ts'
+import {FirmwareIncompatibleError} from '../firmwareCompat.ts'
 import {
   buildFrame,
   CMD_CONFIG_DELETE,
@@ -40,7 +40,7 @@ import {
   MSG_LOG,
   MSG_OK,
   MSG_READY,
-} from '../protocol.js'
+} from '../protocol.ts'
 import {
   connectRepl as connectReplImpl,
   type ConnectReplOptions,
@@ -49,8 +49,8 @@ import {
   DeviceTimeoutError,
   type ReplEvent,
   type ReplSession,
-} from '../session.js'
-import type {Transport} from '../transport.js'
+} from '../session.ts'
+import type {Transport} from '../transport.ts'
 
 // Track every session opened by a test so we can close any that the test
 // itself didn't get to (e.g. on assertion failure or vitest test-timeout).

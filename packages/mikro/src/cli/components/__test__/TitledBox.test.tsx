@@ -3,7 +3,7 @@ import {render} from 'ink-testing-library'
 import type React from 'react'
 import {describe, expect, test} from 'vitest'
 
-import {BorderFill, TitledBox} from '../TitledBox.js'
+import {BorderFill, TitledBox} from '../TitledBox.tsx'
 
 // The TitledBox component uses measureElement + useEffect to measure width,
 // so the custom top border only appears after the first render cycle.

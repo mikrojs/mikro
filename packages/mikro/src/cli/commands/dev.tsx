@@ -2,20 +2,20 @@ import type {InferValue} from '@optique/core/parser'
 import {useCallback} from 'react'
 import {filter, firstValueFrom, map, Subject, type Subscription} from 'rxjs'
 
-import {DevicePicker} from '../components/DevicePicker.js'
-import {EntryGate} from '../components/EntryGate.js'
-import {agentEmit} from '../lib/agent.js'
-import {parseLogLevel, parseMinifier, parseMinifyLevel} from '../lib/parseMinifier.js'
-import {resolveEntry} from '../lib/resolveEntry.js'
-import {createDevSession, type DevSessionHandle} from '../lib/serial/devSession.js'
-import {FirmwareGate} from '../lib/serial/FirmwareGate.js'
+import {DevicePicker} from '../components/DevicePicker.tsx'
+import {EntryGate} from '../components/EntryGate.tsx'
+import {agentEmit} from '../lib/agent.ts'
+import {parseLogLevel, parseMinifier, parseMinifyLevel} from '../lib/parseMinifier.ts'
+import {resolveEntry} from '../lib/resolveEntry.ts'
+import {createDevSession, type DevSessionHandle} from '../lib/serial/devSession.ts'
+import {FirmwareGate} from '../lib/serial/FirmwareGate.tsx'
 import {
   type InkReplDriverContext,
   type InkReplDriverResult,
   InkReplMode,
-} from '../lib/serial/InkReplMode.js'
-import {runAgentRepl} from '../lib/serial/runAgentRepl.js'
-import type {args} from './dev.args.js'
+} from '../lib/serial/InkReplMode.tsx'
+import {runAgentRepl} from '../lib/serial/runAgentRepl.ts'
+import type {args} from './dev.args.ts'
 
 type Props = {
   args: InferValue<typeof args>

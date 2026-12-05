@@ -1,7 +1,7 @@
 import semver from 'semver'
 import {describe, expect, test} from 'vitest'
 
-import {type BumpInputs, computeBumpPure} from './bump.js'
+import {type BumpInputs, computeBumpPure} from './bump.ts'
 
 const baseInputs: BumpInputs = {
   mode: 'release',

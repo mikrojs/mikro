@@ -3,7 +3,7 @@ import {stripVTControlCharacters} from 'node:util'
 import {cleanup, render} from 'ink-testing-library'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
-import {EnvEditor, type EnvEditorConfig} from '../EnvEditor.js'
+import {EnvEditor, type EnvEditorConfig} from '../EnvEditor.tsx'
 
 /** Past the load of the entries and Ink's render */
 const settle = () => new Promise((r) => setTimeout(r, 60))

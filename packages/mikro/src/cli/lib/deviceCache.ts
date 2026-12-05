@@ -3,7 +3,7 @@ import {join} from 'node:path'
 
 import {SerialPort} from 'serialport'
 
-import {paths} from './envPaths.js'
+import {paths} from './envPaths.ts'
 
 /**
  * Machine-managed cache of USB serial → last-seen {chip, deviceId, name}, so

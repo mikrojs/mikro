@@ -1,9 +1,9 @@
 import {Text} from 'ink'
 import type {ReactNode} from 'react'
 
-import {describeError, UserError} from '../lib/errorMessage.js'
-import {RenderAndExit} from '../lib/RenderAndExit.js'
-import {resolveEntry} from '../lib/resolveEntry.js'
+import {describeError, UserError} from '../lib/errorMessage.ts'
+import {RenderAndExit} from '../lib/RenderAndExit.tsx'
+import {resolveEntry} from '../lib/resolveEntry.ts'
 
 type Props = {
   entry: string | undefined

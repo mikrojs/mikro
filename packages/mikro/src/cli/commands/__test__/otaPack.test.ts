@@ -4,8 +4,8 @@ import * as pathlib from 'node:path'
 
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {UserError} from '../../lib/errorMessage.js'
-import {packProject} from '../ota/pack.js'
+import {UserError} from '../../lib/errorMessage.ts'
+import {packProject} from '../ota/pack.ts'
 
 describe('packProject', () => {
   let originalCwd: string

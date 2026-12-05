@@ -6,9 +6,9 @@ import {fileURLToPath} from 'node:url'
 
 import type {InferValue} from '@optique/core/parser'
 
-import {UserError} from '../lib/errorMessage.js'
-import {resolveProjectRoot} from '../lib/projectRoot.js'
-import type {args} from './idf.args.js'
+import {UserError} from '../lib/errorMessage.ts'
+import {resolveProjectRoot} from '../lib/projectRoot.ts'
+import type {args} from './idf.args.ts'
 
 const EIM_DOCS = 'https://docs.espressif.com/projects/idf-im-ui/en/latest/'
 

@@ -21,7 +21,7 @@ export function port(): ValueParser<'async', string> {
       // cache load here, on Tab, rather than on every CLI start.
       const [{SerialPort}, {deviceDisplayName}] = await Promise.all([
         import('serialport'),
-        import('./deviceName.js'),
+        import('./deviceName.ts'),
       ])
       // SerialPort.list() can throw on transient USB-subsystem errors or
       // permission failures. Yielding nothing is better than letting the

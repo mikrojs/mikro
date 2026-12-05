@@ -5,11 +5,11 @@ import figures from 'figures'
 import {filter, firstValueFrom} from 'rxjs'
 import {SerialPort} from 'serialport'
 
-import {BAUD_RATE, resolvePort} from '../lib/deploy.js'
-import {triggerSafeMode} from '../lib/recover.js'
-import {connectRepl, failOnDisconnect, type ReplSession} from '../lib/session.js'
-import {createSerialTransport, serialOpenError} from '../lib/transport.js'
-import type {args} from './clean.args.js'
+import {BAUD_RATE, resolvePort} from '../lib/deploy.ts'
+import {triggerSafeMode} from '../lib/recover.ts'
+import {connectRepl, failOnDisconnect, type ReplSession} from '../lib/session.ts'
+import {createSerialTransport, serialOpenError} from '../lib/transport.ts'
+import type {args} from './clean.args.ts'
 
 const green = (s: string) => `\x1b[32m${s}\x1b[0m`
 const yellow = (s: string) => `\x1b[33m${s}\x1b[0m`

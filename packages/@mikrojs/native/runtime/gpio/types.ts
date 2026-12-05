@@ -2,8 +2,8 @@
  * type has a factory of the same name that claims the GPIO pin, configures it
  * and returns a Result. A GPIO pin has one owner at a time across every module. */
 
-import type {Observable} from '../observable/types.js'
-import type {Result} from '../result/types.js'
+import type {Observable} from '../observable/types.ts'
+import type {Result} from '../result/types.ts'
 
 /**
  * ADC attenuation setting, controls the measurable voltage range.

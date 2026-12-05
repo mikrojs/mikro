@@ -3,7 +3,7 @@ import {err, ok} from 'mikro/result'
 // Type safety is provided by the storage interface overloads in types.ts.
 import {parse as _parse} from 'mikro/schema'
 
-import type {NativeError} from '../result/types.js'
+import type {NativeError} from '../result/types.ts'
 
 type ParseResult = {ok: true; value: unknown} | {ok: false; error: {message: string; path: string}}
 const parse = _parse as unknown as (schema: unknown, value: unknown) => ParseResult

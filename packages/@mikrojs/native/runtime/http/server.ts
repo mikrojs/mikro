@@ -1,6 +1,6 @@
 import * as native from 'native:mikro/http_server'
 
-import {createServerFromNative} from './server-impl.js'
+import {createServerFromNative} from './server-impl.ts'
 
 /**
  * Create an HTTP server backed by the ESP32 `esp_http_server`. Lazy: nothing
@@ -25,5 +25,5 @@ export type {
   ServerOptions,
   ServerRequest,
   ServerResponse,
-} from './server-impl.js'
-export {ServerError} from './server-impl.js'
+} from './server-impl.ts'
+export {ServerError} from './server-impl.ts'

@@ -3,7 +3,7 @@ import {object, or} from '@optique/core/constructs'
 import {argument, flag, option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
 
-import {port} from '../lib/portValueParser.js'
+import {port} from '../lib/portValueParser.ts'
 
 const jsonFlag = optional(flag('--json', {description: message`Output as JSON`}))
 const agentFlag = optional(flag('--agent', {description: message`Output as JSON (agent mode)`}))

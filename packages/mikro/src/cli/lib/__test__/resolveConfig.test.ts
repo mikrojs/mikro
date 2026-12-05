@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest'
 
-import type {MikroJSConfig} from '../../../_exports/index.js'
-import {resolveConfig} from '../loadMikroConfig.js'
+import type {MikroJSConfig} from '../../../_exports/index.ts'
+import {resolveConfig} from '../loadMikroConfig.ts'
 
 describe('resolveConfig', () => {
   it('returns null when no config was found', () => {

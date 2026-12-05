@@ -9,7 +9,7 @@
  */
 
 // Side-effect import: must run before any code path that strips .ts types.
-import '../suppressStripTypesWarning.js'
+import '../suppressStripTypesWarning.ts'
 
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
@@ -33,7 +33,7 @@ import {encode as encodeCbor} from 'cbor2'
 import pkg from 'mikro/package.json' with {type: 'json'}
 import {type Observable, scan, takeWhile, tap} from 'rxjs'
 
-import {allFeatures} from '../cli/lib/capabilities.js'
+import {allFeatures} from '../cli/lib/capabilities.ts'
 import {
   buildFrame,
   CMD_COMPLETE,
@@ -84,9 +84,9 @@ import {
   MSG_WARN,
   parseFrame,
   PROTOCOL_REV,
-} from '../cli/lib/protocol.js'
-import {createDevRunner, DEFAULT_FS_LIMIT, type DevRunner} from './devRunner.js'
-import {loadSimStubs} from './loadSimStubs.js'
+} from '../cli/lib/protocol.ts'
+import {createDevRunner, DEFAULT_FS_LIMIT, type DevRunner} from './devRunner.ts'
+import {loadSimStubs} from './loadSimStubs.ts'
 
 // ── Args ────────────────────────────────────────────────────────────
 

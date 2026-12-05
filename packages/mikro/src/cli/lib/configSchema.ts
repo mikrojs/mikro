@@ -4,9 +4,9 @@ import * as pathlib from 'node:path'
 
 import {materializeDefaults, parseConfigSchema} from '@mikrojs/schema/config'
 
-import type {MikroJSConfig} from '../../_exports/index.js'
-import {UserError} from './errorMessage.js'
-import {loadMikroConfig} from './loadMikroConfig.js'
+import type {MikroJSConfig} from '../../_exports/index.ts'
+import {UserError} from './errorMessage.ts'
+import {loadMikroConfig} from './loadMikroConfig.ts'
 
 /** Config schemas over this size are a mistake; matches the registry spec's
  *  publish cap. */

@@ -1,4 +1,4 @@
-import {type Infer, type Schema, type SchemaError, validate} from '../core.js'
+import {type Infer, type Schema, type SchemaError, validate} from '../core.ts'
 
 /* The Result-returning parse() belongs to the `mikro/schema` facades, which is
  * where mikro/result is available; this package stays dependency-free and

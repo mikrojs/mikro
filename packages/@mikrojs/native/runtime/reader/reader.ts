@@ -11,7 +11,7 @@
 
 import {err, ok} from 'mikro/result'
 
-import type {Result} from '../result/types.js'
+import type {Result} from '../result/types.ts'
 
 export type ReaderError = {name: 'Timeout'; ms: number} | {name: 'StreamClosed'}
 

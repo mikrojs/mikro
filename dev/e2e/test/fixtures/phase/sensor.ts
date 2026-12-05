@@ -1,4 +1,4 @@
-import {lookup} from './util.js'
+import {lookup} from './util.ts'
 
 const g = globalThis as unknown as {__phaseEvals?: Record<string, number>}
 g.__phaseEvals ??= {}

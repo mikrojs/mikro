@@ -1,7 +1,7 @@
 import {RuleTester} from '@typescript-eslint/rule-tester'
 import {afterAll, describe, it} from 'vitest'
 
-import {noUnsafeBuiltins} from './no-unsafe-builtins.js'
+import {noUnsafeBuiltins} from './no-unsafe-builtins.ts'
 
 RuleTester.afterAll = afterAll
 RuleTester.describe = describe

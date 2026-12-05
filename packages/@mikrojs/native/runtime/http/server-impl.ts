@@ -5,7 +5,7 @@
 import {makeResponse, RequestError} from 'mikro/http/helpers'
 import {err, ok} from 'mikro/result'
 
-import type {Result} from '../result/types.js'
+import type {Result} from '../result/types.ts'
 
 /* Error returned by listen(). The native layer produces these via
  * mik__result_err_*, so the variant names must match mik_http_server.cpp. */

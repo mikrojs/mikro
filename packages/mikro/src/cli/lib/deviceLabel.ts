@@ -1,6 +1,6 @@
-import {getCachedChip, getCachedDeviceId} from './deviceCache.js'
-import {deviceIdFromSerial} from './deviceId.js'
-import {deviceDisplayName} from './deviceName.js'
+import {getCachedChip, getCachedDeviceId} from './deviceCache.ts'
+import {deviceIdFromSerial} from './deviceId.ts'
+import {deviceDisplayName} from './deviceName.ts'
 
 /**
  * One canonical way to render a device wherever it's listed, so the picker, an

@@ -13,7 +13,7 @@ import {
 } from 'rxjs'
 import {SerialPort} from 'serialport'
 
-import {useObservable} from '../lib/useObservable.js'
+import {useObservable} from '../lib/useObservable.ts'
 
 export interface PortInfo {
   path: string

@@ -1,4 +1,4 @@
-import type {ErrResult, OkResult, Result} from '../result/types.js'
+import type {ErrResult, OkResult, Result} from '../result/types.ts'
 
 export type TestFn = () => void | Promise<void>
 

@@ -2,7 +2,7 @@ import figures from 'figures'
 import {Text, useInput} from 'ink'
 import {useState} from 'react'
 
-import {isExitKey, plainKey} from './keys.js'
+import {isExitKey, plainKey} from './keys.ts'
 
 /** Leaves on Ctrl+C, Ctrl+D or Ctrl+Q while `isActive`. Ink runs with
  *  exitOnCtrlC off, so a screen that handles no keys cannot be left. */

@@ -1,7 +1,7 @@
 // Pure validation helpers for the BLE module. Extracted so they can be
 // unit-tested on the host without pulling in the native `native:mikro/ble` module.
 
-import type {AdvertiseInterval, AdvertiseOptions, BleError} from './types.js'
+import type {AdvertiseInterval, AdvertiseOptions, BleError} from './types.ts'
 
 // BLE spec bounds for advertising interval, in milliseconds.
 // Non-connectable and connectable modes have different minimums at the spec

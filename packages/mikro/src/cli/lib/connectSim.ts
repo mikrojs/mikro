@@ -5,10 +5,10 @@
  * wraps it as a Transport, and creates a ReplSession via connectRepl.
  */
 
-import {connectRepl, type ReplSession} from './session.js'
-import type {ResolvedSimConfig} from './simConfig.js'
-import {createSimTransport} from './simTransport.js'
-import type {Transport} from './transport.js'
+import {connectRepl, type ReplSession} from './session.ts'
+import type {ResolvedSimConfig} from './simConfig.ts'
+import {createSimTransport} from './simTransport.ts'
+import type {Transport} from './transport.ts'
 
 export interface ConnectSimOptions {
   /** Path to project directory containing sim/ stub overrides. */

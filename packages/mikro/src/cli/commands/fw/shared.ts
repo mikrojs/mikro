@@ -6,13 +6,13 @@ import * as path from 'node:path'
 import {type ConfiguredBoard, type ConfiguredImage, FULL_IMAGE} from '@mikrojs/firmware/boards'
 import {SerialPort} from 'serialport'
 
-import {agentError, isAgentMode} from '../../lib/agent.js'
-import {boardBuildDir} from '../../lib/boards.js'
-import {boardBuildArgs, writeBoardProject} from '../../lib/boardsConfig.js'
-import {getCachedChip} from '../../lib/deviceCache.js'
-import {describeError, UserError} from '../../lib/errorMessage.js'
-import {pickOne} from '../../lib/pickOne.js'
-import {firmwareBuildDir, firmwareDefaults, idfArgs, runIdf, runIdfAsync} from '../idf.js'
+import {agentError, isAgentMode} from '../../lib/agent.ts'
+import {boardBuildDir} from '../../lib/boards.ts'
+import {boardBuildArgs, writeBoardProject} from '../../lib/boardsConfig.ts'
+import {getCachedChip} from '../../lib/deviceCache.ts'
+import {describeError, UserError} from '../../lib/errorMessage.ts'
+import {pickOne} from '../../lib/pickOne.tsx'
+import {firmwareBuildDir, firmwareDefaults, idfArgs, runIdf, runIdfAsync} from '../idf.ts'
 
 /** Build the firmware project in `projectDir` where `mikro idf` builds it,
  *  and return that directory; undefined when idf.py failed and the process is

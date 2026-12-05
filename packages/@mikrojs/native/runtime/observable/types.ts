@@ -1,4 +1,4 @@
-import type {Result} from '../result/types.js'
+import type {Result} from '../result/types.ts'
 
 /* Push-shaped, composable event stream. See observable.md (worktree branch)
  * for the full design. */

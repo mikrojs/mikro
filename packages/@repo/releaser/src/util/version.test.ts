@@ -1,7 +1,7 @@
 import {describe, expect, test} from 'vitest'
 
-import type {ParsedCommit} from './commits.js'
-import {recommendBump} from './version.js'
+import type {ParsedCommit} from './commits.ts'
+import {recommendBump} from './version.ts'
 
 function commit(overrides: Partial<ParsedCommit> = {}): ParsedCommit {
   return {

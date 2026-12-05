@@ -1,23 +1,23 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import {mikroCommand, type PkgManager} from './pkg-manager.js'
+import {mikroCommand, type PkgManager} from './pkg-manager.ts'
 import {
   dependencies,
   devDependencies,
   eslintDevDependencies,
-} from './templates/_common/dependencies.js'
-import {editorconfig} from './templates/_common/editorconfig.js'
-import {envExample} from './templates/_common/env-example.js'
-import {eslintConfig} from './templates/_common/eslint-config.js'
-import {firmwareCmakeLists, firmwareGitignore} from './templates/_common/firmware.js'
-import {gitignore} from './templates/_common/gitignore.js'
-import {mikroConfig} from './templates/_common/mikro-config.js'
-import {packageJson} from './templates/_common/package-json.js'
-import {pnpmWorkspace} from './templates/_common/pnpm-workspace.js'
-import {prettierConfig} from './templates/_common/prettier-config.js'
-import {readme} from './templates/_common/readme.js'
-import {tsconfigJson} from './templates/_common/tsconfig.js'
+} from './templates/_common/dependencies.ts'
+import {editorconfig} from './templates/_common/editorconfig.ts'
+import {envExample} from './templates/_common/env-example.ts'
+import {eslintConfig} from './templates/_common/eslint-config.ts'
+import {firmwareCmakeLists, firmwareGitignore} from './templates/_common/firmware.ts'
+import {gitignore} from './templates/_common/gitignore.ts'
+import {mikroConfig} from './templates/_common/mikro-config.ts'
+import {packageJson} from './templates/_common/package-json.ts'
+import {pnpmWorkspace} from './templates/_common/pnpm-workspace.ts'
+import {prettierConfig} from './templates/_common/prettier-config.ts'
+import {readme} from './templates/_common/readme.ts'
+import {tsconfigJson} from './templates/_common/tsconfig.ts'
 
 interface TemplateMeta {
   name: string

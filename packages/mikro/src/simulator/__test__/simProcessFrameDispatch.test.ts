@@ -13,7 +13,7 @@ import {fileURLToPath} from 'node:url'
 
 import {describe, expect, it} from 'vitest'
 
-import * as proto from '../../cli/lib/protocol.js'
+import * as proto from '../../cli/lib/protocol.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const simProcessSource = readFileSync(join(__dirname, '../simProcess.ts'), 'utf-8')

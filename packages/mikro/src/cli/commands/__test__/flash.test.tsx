@@ -4,8 +4,8 @@ import {cleanup, render} from 'ink-testing-library'
 import {of} from 'rxjs'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
-import type {FlashPlan} from '../../lib/flashFirmware.js'
-import Flash from '../flash.js'
+import type {FlashPlan} from '../../lib/flashFirmware.ts'
+import Flash from '../flash.tsx'
 
 const PORT = '/dev/tty.fixture'
 
@@ -15,12 +15,12 @@ const {resolveFlashPlan, assertFilesystemKept, openSession} = vi.hoisted(() => (
   openSession: vi.fn(),
 }))
 
-vi.mock('../../hooks/useDevices.js', () => ({
+vi.mock('../../hooks/useDevices.ts', () => ({
   useDevices: () => ({status: 'success', value: [{path: '/dev/tty.fixture'}]}),
 }))
-vi.mock('../../lib/flashFirmware.js', () => ({resolveFlashPlan, assertFilesystemKept}))
+vi.mock('../../lib/flashFirmware.ts', () => ({resolveFlashPlan, assertFilesystemKept}))
 // The device probe: a device running custom firmware.
-vi.mock('../../lib/serial/openSession.js', () => ({openSession}))
+vi.mock('../../lib/serial/openSession.ts', () => ({openSession}))
 function customFirmwareDevice() {
   openSession.mockResolvedValue({
     session: {awaitReady$: () => of({fw: 'my-firmware', chip: 'esp32c6'})},

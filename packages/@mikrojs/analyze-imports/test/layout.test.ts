@@ -1,7 +1,7 @@
 import {expect, it} from 'vitest'
 
-import type {Graph} from '../src/discover.js'
-import {layout} from '../src/layout.js'
+import type {Graph} from '../src/discover.ts'
+import {layout} from '../src/layout.ts'
 
 it('lays out a graph without reading anything', () => {
   const graph: Graph = {

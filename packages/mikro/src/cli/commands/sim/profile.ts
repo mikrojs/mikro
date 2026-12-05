@@ -7,16 +7,16 @@ import {fileURLToPath} from 'node:url'
 
 import {lastValueFrom} from 'rxjs'
 
-import {build} from '../../lib/build.js'
-import {connectSim} from '../../lib/connectSim.js'
-import {collectFiles, loadEnvFiles} from '../../lib/deploy.js'
-import {describeError, UserError} from '../../lib/errorMessage.js'
-import {parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.js'
-import {parseSize} from '../../lib/parseSize.js'
-import {getDevBuildDir, getMikroDir, resolveProjectRoot} from '../../lib/projectRoot.js'
-import {resolveEntry} from '../../lib/resolveEntry.js'
-import {loadSimConfig} from '../../lib/simConfig.js'
-import {checkPid, SimAlreadyRunningError} from '../../lib/simPid.js'
+import {build} from '../../lib/build.ts'
+import {connectSim} from '../../lib/connectSim.ts'
+import {collectFiles, loadEnvFiles} from '../../lib/deploy.ts'
+import {describeError, UserError} from '../../lib/errorMessage.ts'
+import {parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.ts'
+import {parseSize} from '../../lib/parseSize.ts'
+import {getDevBuildDir, getMikroDir, resolveProjectRoot} from '../../lib/projectRoot.ts'
+import {resolveEntry} from '../../lib/resolveEntry.ts'
+import {loadSimConfig} from '../../lib/simConfig.ts'
+import {checkPid, SimAlreadyRunningError} from '../../lib/simPid.ts'
 
 // Profile mode measures, not enforces. Default to 32 MB so apps larger than
 // the device-realistic ceiling can still be profiled. Override with --mem-limit.

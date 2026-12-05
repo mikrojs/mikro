@@ -14,7 +14,7 @@ import {
   SchemaError,
   type Unit,
   validate,
-} from './core.js'
+} from './core.ts'
 
 export type SchemaCheck<T> = {ok: true; value: T} | {ok: false; error: SchemaError}
 

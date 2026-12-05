@@ -1,8 +1,8 @@
 import {ok} from 'mikro/result'
 import {describe, expect, it} from 'vitest'
 
-import type {Result} from '../../result/types.js'
-import {BodyConsumedError, makeResponse, prepareBody, type RequestError} from '../helpers.js'
+import type {Result} from '../../result/types.ts'
+import {BodyConsumedError, makeResponse, prepareBody, type RequestError} from '../helpers.ts'
 
 describe('prepareBody', () => {
   it('defaults to null body with empty headers', () => {

@@ -8,13 +8,13 @@ import type {InferValue} from '@optique/core/parser'
 import {defineProgram} from '@optique/core/program'
 import {run} from '@optique/run'
 
-import {args} from './args.js'
-import {scaffoldBoard} from './board.js'
-import {projectNameProblem, targetDirProblem} from './folder.js'
-import {printLogo} from './logo.js'
-import {formatTargetDir, isValidPackageName, packageNameFor, toValidPackageName} from './names.js'
-import {detectPkgManager, installCommand, mikroCommand} from './pkg-manager.js'
-import {CHIPS, scaffold, TEMPLATES} from './scaffold.js'
+import {args} from './args.ts'
+import {scaffoldBoard} from './board.ts'
+import {projectNameProblem, targetDirProblem} from './folder.ts'
+import {printLogo} from './logo.ts'
+import {formatTargetDir, isValidPackageName, packageNameFor, toValidPackageName} from './names.ts'
+import {detectPkgManager, installCommand, mikroCommand} from './pkg-manager.ts'
+import {CHIPS, scaffold, TEMPLATES} from './scaffold.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const templatesDir = path.resolve(__dirname, '..', 'src', 'templates')

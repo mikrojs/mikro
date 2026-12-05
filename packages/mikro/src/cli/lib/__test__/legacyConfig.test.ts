@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {assertNoLegacyMikroConfig} from '../legacyConfig.js'
+import {assertNoLegacyMikroConfig} from '../legacyConfig.ts'
 
 describe('assertNoLegacyMikroConfig', () => {
   it('passes when no legacy "mikrojs" key is present', () => {

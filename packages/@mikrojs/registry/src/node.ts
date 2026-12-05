@@ -10,8 +10,8 @@ import type {
   Registry,
   RegistryStorage,
   TokenRecord,
-} from './types.js'
-import {channelKey, CLIENT_IP_HEADER, configSchemaKey} from './util.js'
+} from './types.ts'
+import {channelKey, CLIENT_IP_HEADER, configSchemaKey} from './util.ts'
 
 /** Publish is the only route with a large body; everything else is a small
  *  JSON document. Bodies are buffered before routing, so this is what keeps an

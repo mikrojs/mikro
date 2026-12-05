@@ -5,7 +5,7 @@
 
 import {config as nativeConfig} from 'native:mikro/ota_client'
 
-import type {RegisteredConfig} from './types.js'
+import type {RegisteredConfig} from './types.ts'
 
 /**
  * The effective config for the running build: the manifest defaults with the

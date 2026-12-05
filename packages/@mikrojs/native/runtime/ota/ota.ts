@@ -19,7 +19,7 @@ import {
   settle,
 } from 'native:mikro/ota_client'
 
-import type {Ota} from './types.js'
+import type {Ota} from './types.ts'
 
 const ota: Ota = {
   reconcile,

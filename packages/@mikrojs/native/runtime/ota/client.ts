@@ -18,7 +18,7 @@ export type {
   Teardown,
   Watcher,
   WatchOptions,
-} from './types.js'
+} from './types.ts'
 
 /**
  * One-shot update check for wake-cycle apps: check in with the registry,

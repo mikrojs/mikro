@@ -2,9 +2,9 @@ import {ok} from 'mikro/result'
 import {Observable} from 'native:mikro/observable'
 import {bind as nativeBind, type NativeUdpSocket} from 'native:mikro/udp'
 
-import type {Subscriber} from '../observable/types.js'
-import type {Result} from '../result/types.js'
-import type {BindOptions, MulticastGroup, UdpError, UdpMessage, UdpSocket} from './types.js'
+import type {Subscriber} from '../observable/types.ts'
+import type {Result} from '../result/types.ts'
+import type {BindOptions, MulticastGroup, UdpError, UdpMessage, UdpSocket} from './types.ts'
 
 const utf8 = new TextEncoder()
 

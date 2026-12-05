@@ -1,4 +1,4 @@
-import type {ParsedCommit} from './commits.js'
+import type {ParsedCommit} from './commits.ts'
 
 const SECTIONS: Array<{title: string; types: string[]}> = [
   {title: 'Breaking changes', types: []},

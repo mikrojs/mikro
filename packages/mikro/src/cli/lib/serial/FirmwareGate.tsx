@@ -7,13 +7,13 @@ import pkg from 'mikro/package.json' with {type: 'json'}
 import {type ReactNode, useEffect, useRef, useState} from 'react'
 import {firstValueFrom} from 'rxjs'
 
-import {customFirmwareOf, type DeviceBoard, genericBoardOf} from '../bundledFirmware.js'
-import {AbortQuestion, useConfirmAbort} from '../exitKeys.js'
-import {flashFirmware} from '../flashFirmware.js'
-import {isExitKey, plainKey} from '../keys.js'
-import {detectPreferredPm, rerunCommand} from '../pkgManager.js'
-import {Spinner} from '../Spinner.js'
-import {openSession} from './openSession.js'
+import {customFirmwareOf, type DeviceBoard, genericBoardOf} from '../bundledFirmware.ts'
+import {AbortQuestion, useConfirmAbort} from '../exitKeys.tsx'
+import {flashFirmware} from '../flashFirmware.ts'
+import {isExitKey, plainKey} from '../keys.ts'
+import {detectPreferredPm, rerunCommand} from '../pkgManager.ts'
+import {Spinner} from '../Spinner.tsx'
+import {openSession} from './openSession.ts'
 
 /** Probe handshake budget. A healthy device replies to CMD_HELLO almost
  *  immediately; this only bounds how long we wait before giving up on the

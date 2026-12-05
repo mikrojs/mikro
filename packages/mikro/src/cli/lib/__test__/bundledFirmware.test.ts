@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {customFirmwareOf, genericBoardOf} from '../bundledFirmware.js'
+import {customFirmwareOf, genericBoardOf} from '../bundledFirmware.ts'
 
 describe('customFirmwareOf', () => {
   it('treats a device reporting no identity as the bundled firmware (legacy)', () => {

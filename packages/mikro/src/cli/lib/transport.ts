@@ -10,7 +10,7 @@
 import {Observable} from 'rxjs'
 import {SerialPort} from 'serialport'
 
-import {UserError} from './errorMessage.js'
+import {UserError} from './errorMessage.ts'
 
 export interface Transport {
   /** Push data to the device. Returns a promise that resolves once the

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {bareOptions} from '../bareOptions.js'
+import {bareOptions} from '../bareOptions.ts'
 
 describe('bareOptions', () => {
   it('asks for the board for a bare --board of fw build and fw pack', () => {

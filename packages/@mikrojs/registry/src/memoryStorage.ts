@@ -5,8 +5,8 @@ import type {
   DeviceRecord,
   RegistryStorage,
   TokenRecord,
-} from './types.js'
-import {channelKey, configSchemaKey} from './util.js'
+} from './types.ts'
+import {channelKey, configSchemaKey} from './util.ts'
 
 /** In-memory storage: everything is lost on restart. For tests and demos. */
 export function memoryStorage(): RegistryStorage {

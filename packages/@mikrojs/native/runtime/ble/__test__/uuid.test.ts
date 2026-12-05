@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {parseUuid, uuidsEqual} from '../uuid.js'
+import {parseUuid, uuidsEqual} from '../uuid.ts'
 
 describe('parseUuid', () => {
   describe('16-bit shorthand', () => {

@@ -1,7 +1,7 @@
 /* mikro/neopixel, declared here and implemented in C (mik_neopixel.cpp). */
 
-import type {GpioInUse} from '../gpio/types.js'
-import type {Result} from '../result/types.js'
+import type {GpioInUse} from '../gpio/types.ts'
+import type {Result} from '../result/types.ts'
 
 export interface NeoPixelOptions {
   /** Number of LEDs in the strip, 1 to 1024 */

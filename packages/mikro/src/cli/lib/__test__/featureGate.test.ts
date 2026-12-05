@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest'
 
-import type {BuildFeatures, NativeNeeds} from '../build.js'
-import {agentFeatures, formatFeaturesLine, missingFeaturesError} from '../featureGate.js'
+import type {BuildFeatures, NativeNeeds} from '../build.ts'
+import {agentFeatures, formatFeaturesLine, missingFeaturesError} from '../featureGate.ts'
 
 function natives(over: Partial<NativeNeeds> = {}): NativeNeeds {
   return {imported: [], optional: [], owners: {}, ...over}

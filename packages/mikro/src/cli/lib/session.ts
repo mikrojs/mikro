@@ -42,9 +42,9 @@ import {
   timer,
 } from 'rxjs'
 
-import {customFirmwareOf, genericBoardOf} from './bundledFirmware.js'
-import {decodeDeviceName} from './deviceName.js'
-import {describeError, UserError} from './errorMessage.js'
+import {customFirmwareOf, genericBoardOf} from './bundledFirmware.ts'
+import {decodeDeviceName} from './deviceName.ts'
+import {describeError, UserError} from './errorMessage.ts'
 import {
   checkFirmwareCompat,
   type FirmwareCompatDirection,
@@ -53,8 +53,8 @@ import {
   formatBestEffortWarning,
   formatCustomIncompatibleError,
   formatIncompatibleError,
-} from './firmwareCompat.js'
-import {detectPreferredPm} from './pkgManager.js'
+} from './firmwareCompat.ts'
+import {detectPreferredPm} from './pkgManager.ts'
 import {
   buildCompleteCommand,
   buildConfigDeleteCommand,
@@ -91,9 +91,9 @@ import {
   parseChecksumListPayload,
   parseCompletions,
   parseDeployResultPayload,
-} from './protocol.js'
-import type {Transport} from './transport.js'
-import {TROUBLESHOOTING_URL} from './troubleshooting.js'
+} from './protocol.ts'
+import type {Transport} from './transport.ts'
+import {TROUBLESHOOTING_URL} from './troubleshooting.tsx'
 
 // ── Event types ────────────────────────────────────────────────────
 

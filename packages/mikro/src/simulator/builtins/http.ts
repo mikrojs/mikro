@@ -1,4 +1,4 @@
-import type {BuiltinDefinition} from './types.js'
+import type {BuiltinDefinition} from './types.ts'
 
 // http delegates to Node's global fetch via the dev runner's RPC handler
 // ('http.fetch'). The QuickJS-side stub keeps a per-request message queue so

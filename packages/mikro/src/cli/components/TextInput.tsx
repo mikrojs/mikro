@@ -1,6 +1,6 @@
 import {Text} from 'ink'
 
-import {isKey} from '../lib/keys.js'
+import {isKey} from '../lib/keys.ts'
 
 export interface TextInputProps {
   value: string

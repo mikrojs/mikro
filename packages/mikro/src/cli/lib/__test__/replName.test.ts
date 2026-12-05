@@ -1,9 +1,9 @@
 import {Observable, Subject} from 'rxjs'
 import {describe, expect, it, vi} from 'vitest'
 
-import {decodeDeviceName} from '../deviceName.js'
-import {createRepl, type KeyInfo} from '../serial/replStateMachine.js'
-import type {ReplEvent, ReplSession} from '../session.js'
+import {decodeDeviceName} from '../deviceName.ts'
+import {createRepl, type KeyInfo} from '../serial/replStateMachine.ts'
+import type {ReplEvent, ReplSession} from '../session.ts'
 
 const NO_KEY: KeyInfo = {
   ctrl: false,

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {filesystemLoss, growFilesystemToFlash, parsePartitionTable} from '../partitionTable.js'
+import {filesystemLoss, growFilesystemToFlash, parsePartitionTable} from '../partitionTable.ts'
 
 // gen_esp32part.py output for a partitions.csv with user = 0x100000, cut
 // after the MD5 entry. The rest is erased flash.

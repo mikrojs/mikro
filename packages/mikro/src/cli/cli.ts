@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 /* eslint-disable no-console */
 // Side-effect import: must run before any code path that strips .ts types.
-import '../suppressStripTypesWarning.js'
+import '../suppressStripTypesWarning.ts'
 
 import {run} from '@optique/run'
 import type {RenderOptions} from 'ink'
 import type {ComponentType} from 'react'
 
 import pkg from '../../package.json' with {type: 'json'}
-import {isAgentMode} from './lib/agent.js'
-import {bareOptions} from './lib/bareOptions.js'
-import {noticeLegacyAliases} from './lib/legacyAliases.js'
-import {runCommand} from './lib/runCommand.js'
-import {prog} from './program.js'
+import {isAgentMode} from './lib/agent.ts'
+import {bareOptions} from './lib/bareOptions.ts'
+import {noticeLegacyAliases} from './lib/legacyAliases.ts'
+import {runCommand} from './lib/runCommand.ts'
+import {prog} from './program.ts'
 
 /* Global flag: --native-loglevel=<error|warn|info|debug|verbose>
  *
@@ -74,8 +74,8 @@ async function renderInk<T>(
 
 switch (config.command.action) {
   case 'dev': {
-    const {dispatchReplCommand} = await import('./lib/serial/dispatchReplCommand.js')
-    const devCommand = await import('./commands/dev.js')
+    const {dispatchReplCommand} = await import('./lib/serial/dispatchReplCommand.ts')
+    const devCommand = await import('./commands/dev.tsx')
     dispatchReplCommand({
       commandName: 'dev',
       config: config.command,
@@ -86,7 +86,7 @@ switch (config.command.action) {
     break
   }
   case 'env': {
-    const envCommand = await import('./commands/env.js')
+    const envCommand = await import('./commands/env.tsx')
     if (config.command.sub.subcommand === 'ui') {
       await renderInk(envCommand.default, config.command, {exitOnCtrlC: false})
     } else {
@@ -95,8 +95,8 @@ switch (config.command.action) {
     break
   }
   case 'deploy': {
-    const {dispatchReplCommand} = await import('./lib/serial/dispatchReplCommand.js')
-    const deployCommand = await import('./commands/deploy.js')
+    const {dispatchReplCommand} = await import('./lib/serial/dispatchReplCommand.ts')
+    const deployCommand = await import('./commands/deploy.tsx')
     dispatchReplCommand({
       commandName: 'deploy',
       config: config.command,
@@ -108,7 +108,7 @@ switch (config.command.action) {
     break
   }
   case 'list': {
-    const listCommand = await import('./commands/ls.js')
+    const listCommand = await import('./commands/ls.tsx')
     if (config.command.json || isAgentMode(config.command.agent) || !process.stdin.isTTY) {
       runCommand(listCommand.run(config.command))
       break
@@ -117,7 +117,7 @@ switch (config.command.action) {
     break
   }
   case 'build': {
-    const buildCommand = await import('./commands/build.js')
+    const buildCommand = await import('./commands/build.tsx')
     if (config.command.json || isAgentMode(config.command.agent) || !process.stdin.isTTY) {
       runCommand(buildCommand.run(config.command))
       break
@@ -126,8 +126,8 @@ switch (config.command.action) {
     break
   }
   case 'console': {
-    const {dispatchReplCommand} = await import('./lib/serial/dispatchReplCommand.js')
-    const consoleCommand = await import('./commands/console.js')
+    const {dispatchReplCommand} = await import('./lib/serial/dispatchReplCommand.ts')
+    const consoleCommand = await import('./commands/console.tsx')
     dispatchReplCommand({
       commandName: 'console',
       config: config.command,
@@ -138,52 +138,52 @@ switch (config.command.action) {
     break
   }
   case 'clean': {
-    const cleanCommand = await import('./commands/clean.js')
+    const cleanCommand = await import('./commands/clean.ts')
     runCommand(cleanCommand.run(config.command))
     break
   }
   case 'docs': {
-    const docsCommand = await import('./commands/docs.js')
+    const docsCommand = await import('./commands/docs.ts')
     runCommand(docsCommand.run())
     break
   }
   case 'home': {
-    const homeCommand = await import('./commands/home.js')
+    const homeCommand = await import('./commands/home.ts')
     runCommand(homeCommand.run())
     break
   }
   case 'name': {
-    const nameCommand = await import('./commands/name.js')
+    const nameCommand = await import('./commands/name.ts')
     runCommand(nameCommand.run(config.command))
     break
   }
   case 'logs': {
-    const logsCommand = await import('./commands/logs.js')
+    const logsCommand = await import('./commands/logs.ts')
     runCommand(logsCommand.run(config.command))
     break
   }
   case 'test': {
-    const testCommand = await import('./commands/test.js')
+    const testCommand = await import('./commands/test.tsx')
     runCommand(testCommand.run(config.command))
     break
   }
   case 'ota': {
-    const otaCommand = await import('./commands/ota.js')
+    const otaCommand = await import('./commands/ota.ts')
     runCommand(otaCommand.run(config.command))
     break
   }
   case 'profile': {
-    const profileCommand = await import('./commands/profile.js')
+    const profileCommand = await import('./commands/profile.ts')
     runCommand(profileCommand.run(config.command))
     break
   }
   case 'idf': {
-    const idfCommand = await import('./commands/idf.js')
+    const idfCommand = await import('./commands/idf.ts')
     runCommand(idfCommand.run(config.command))
     break
   }
   case 'fw': {
-    const fwCommand = await import('./commands/fw.js')
+    const fwCommand = await import('./commands/fw.ts')
     runCommand(fwCommand.run(config.command))
     break
   }
@@ -201,7 +201,7 @@ switch (config.command.action) {
       )
       process.exit(1)
     }
-    const simCommand = await import('./commands/sim.js')
+    const simCommand = await import('./commands/sim.tsx')
     if (wantsInk) {
       await renderInk(simCommand.default, config.command)
     } else {
@@ -214,7 +214,7 @@ switch (config.command.action) {
       console.error(`Error: ${config.command.action} requires an interactive terminal`)
       process.exit(1)
     }
-    const flashCommand = await import('./commands/flash.js')
+    const flashCommand = await import('./commands/flash.tsx')
     await renderInk(flashCommand.default, config.command)
     break
   }
@@ -223,7 +223,7 @@ switch (config.command.action) {
       console.error(`Error: ${config.command.action} requires an interactive terminal`)
       process.exit(1)
     }
-    const eraseCommand = await import('./commands/erase.js')
+    const eraseCommand = await import('./commands/erase.tsx')
     await renderInk(eraseCommand.default, config.command)
     break
   }

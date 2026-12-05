@@ -1,4 +1,4 @@
-import {isExitByte} from './keys.js'
+import {isExitByte} from './keys.ts'
 
 /** Enable iTerm2 Secure Keyboard Entry (prevents other apps from intercepting keystrokes) */
 function setSecureKeyboardEntry(enabled: boolean) {

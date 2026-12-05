@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {deviceIdFromSerial} from '../deviceId.js'
+import {deviceIdFromSerial} from '../deviceId.ts'
 
 describe('deviceIdFromSerial', () => {
   // Regression vector cross-checked against the firmware's esp32_get_device_id()

@@ -2,8 +2,8 @@ import {basename} from 'node:path'
 
 import {readFile} from 'fs/promises'
 
-import {UserError} from './errorMessage.js'
-import type {OtaManifest} from './ota.js'
+import {UserError} from './errorMessage.ts'
+import type {OtaManifest} from './ota.ts'
 
 export interface PublishInput {
   registry: string

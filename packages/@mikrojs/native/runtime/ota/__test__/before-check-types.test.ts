@@ -1,8 +1,8 @@
 import {err, ok} from 'mikro/result'
 import {describe, expect, it} from 'vitest'
 
-import type {Result} from '../../result/types.js'
-import type {BeforeCheckResult, WatchOptions} from '../types.js'
+import type {Result} from '../../result/types.ts'
+import type {BeforeCheckResult, WatchOptions} from '../types.ts'
 
 // The hook's shapes are the whole point of this file: it is a type test with a
 // token assertion, because every form below is one an app should be able to

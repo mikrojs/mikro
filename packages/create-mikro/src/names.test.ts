@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {formatTargetDir, isValidPackageName, packageNameFor, toValidPackageName} from './names.js'
+import {formatTargetDir, isValidPackageName, packageNameFor, toValidPackageName} from './names.ts'
 
 describe('formatTargetDir', () => {
   it.each([

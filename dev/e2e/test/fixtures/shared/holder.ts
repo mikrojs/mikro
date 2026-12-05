@@ -1,4 +1,4 @@
-import {value} from './dep.js'
+import {value} from './dep.ts'
 
 const g = globalThis as unknown as {__phaseEvals?: Record<string, number>}
 g.__phaseEvals ??= {}

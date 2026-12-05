@@ -3,8 +3,8 @@ import path from 'node:path'
 
 import type {PackageJson} from 'type-fest'
 
-import {mikroCommand, type PkgManager, runCommand} from './pkg-manager.js'
-import {devDependencies} from './templates/_common/dependencies.js'
+import {mikroCommand, type PkgManager, runCommand} from './pkg-manager.ts'
+import {devDependencies} from './templates/_common/dependencies.ts'
 
 export interface BoardScaffoldOptions {
   targetDir: string

@@ -1,4 +1,4 @@
-import type {Env} from './types.js'
+import type {Env} from './types.ts'
 
 export const env: Env = {
   get(key: string): string | undefined {

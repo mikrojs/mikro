@@ -1,4 +1,4 @@
-import type {BuiltinDefinition} from './types.js'
+import type {BuiltinDefinition} from './types.ts'
 
 // sntp uses a raw source module instead of RPC because the native sync()
 // returns {ok, value: Promise<...>} which can't survive JSON serialization.

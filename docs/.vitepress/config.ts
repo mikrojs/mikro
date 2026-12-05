@@ -3,7 +3,7 @@ import {defineConfig} from 'vitepress'
 import {groupIconMdPlugin, groupIconVitePlugin} from 'vitepress-plugin-group-icons'
 import llmstxt from 'vitepress-plugin-llms'
 
-import {abbrPlugin} from './markdown-abbr.js'
+import {abbrPlugin} from './markdown-abbr.ts'
 
 export default defineConfig({
   title: 'Mikro.js',

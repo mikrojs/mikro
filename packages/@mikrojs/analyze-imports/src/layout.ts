@@ -1,7 +1,7 @@
 import {posix, relative, sep} from 'node:path'
 
-import type {Graph, TracedModule} from './discover.js'
-import type {DuplicatePackage} from './types.js'
+import type {Graph, TracedModule} from './discover.ts'
+import type {DuplicatePackage} from './types.ts'
 
 /** Replaces `[start, end)` of a file's source with `text`. */
 export interface Rewrite {

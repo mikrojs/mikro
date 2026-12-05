@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vitest'
 
-import {isExitByte, isExitKey, isKey, KEYS, plainKey, replKeysHelp} from '../keys.js'
+import {isExitByte, isExitKey, isKey, KEYS, plainKey, replKeysHelp} from '../keys.ts'
 
 describe('keys', () => {
   test('a binding needs Ctrl', () => {

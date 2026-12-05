@@ -2,10 +2,10 @@ import {createHash} from 'node:crypto'
 
 import {describe, expect, it, vi} from 'vitest'
 
-import {decodeCbor, encodeCbor} from '../cbor.js'
-import {memoryStorage} from '../memoryStorage.js'
-import {createRegistry} from '../registry.js'
-import type {Registry, RegistryStorage} from '../types.js'
+import {decodeCbor, encodeCbor} from '../cbor.ts'
+import {memoryStorage} from '../memoryStorage.ts'
+import {createRegistry} from '../registry.ts'
+import type {Registry, RegistryStorage} from '../types.ts'
 
 const TOKEN = 'tok_test'
 const BASE = 'https://updates.test'
@@ -2871,7 +2871,7 @@ describe('node adapter', () => {
     handler: Registry,
     options: {maxBodyBytes?: number} = {},
   ): Promise<{origin: string; close: () => void}> {
-    const {serve} = await import('../node.js')
+    const {serve} = await import('../node.ts')
     const server = serve(handler, {port: 0, hostname: '127.0.0.1', ...options})
     await new Promise((resolve) => server.once('listening', resolve))
     const address = server.address() as {port: number}
@@ -2970,7 +2970,7 @@ describe('node adapter', () => {
   })
 
   it('fileStorage does not confuse prototype keys with records', async () => {
-    const {fileStorage} = await import('../node.js')
+    const {fileStorage} = await import('../node.ts')
     const {mkdtempSync} = await import('node:fs')
     const {tmpdir} = await import('node:os')
     const {join} = await import('node:path')
@@ -3002,7 +3002,7 @@ describe('node adapter', () => {
     const {mkdtempSync, readdirSync, readFileSync} = await import('node:fs')
     const {tmpdir} = await import('node:os')
     const {join} = await import('node:path')
-    const {fileStorage} = await import('../node.js')
+    const {fileStorage} = await import('../node.ts')
 
     const dir = mkdtempSync(join(tmpdir(), 'mikro-registry-'))
     const storage = fileStorage(dir)
@@ -3022,7 +3022,7 @@ describe('node adapter', () => {
     const {mkdtempSync, writeFileSync} = await import('node:fs')
     const {tmpdir} = await import('node:os')
     const {join} = await import('node:path')
-    const {fileStorage} = await import('../node.js')
+    const {fileStorage} = await import('../node.ts')
 
     const dir = mkdtempSync(join(tmpdir(), 'mikro-registry-'))
     const storage = fileStorage(dir)

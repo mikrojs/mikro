@@ -16,7 +16,7 @@
 
 import {err, ok} from 'mikro/result'
 
-import type {Result} from '../result/types.js'
+import type {Result} from '../result/types.ts'
 
 /** Decode a stream of UTF-8 byte chunks into a stream of strings. */
 export async function* decodeUtf8<E>(

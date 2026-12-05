@@ -1,15 +1,15 @@
 import type {InferValue} from '@optique/core/parser'
 
-import {agentError, agentResult, isAgentMode} from '../../lib/agent.js'
-import {describeError, UserError} from '../../lib/errorMessage.js'
-import {releaseBuild} from '../../lib/otaPublish.js'
-import {readProjectApp} from '../../lib/projectApp.js'
+import {agentError, agentResult, isAgentMode} from '../../lib/agent.ts'
+import {describeError, UserError} from '../../lib/errorMessage.ts'
+import {releaseBuild} from '../../lib/otaPublish.ts'
+import {readProjectApp} from '../../lib/projectApp.ts'
 import {
   requireRegistryToken,
   requireRegistryUrl,
   resolveRegistryConnection,
-} from '../../lib/registryConfig.js'
-import type {args} from './release.args.js'
+} from '../../lib/registryConfig.ts'
+import type {args} from './release.args.ts'
 
 type Args = InferValue<typeof args>
 

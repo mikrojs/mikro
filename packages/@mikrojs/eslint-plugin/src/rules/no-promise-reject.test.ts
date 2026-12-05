@@ -1,7 +1,7 @@
 import {RuleTester} from '@typescript-eslint/rule-tester'
 import {afterAll, describe, it} from 'vitest'
 
-import {noPromiseReject} from './no-promise-reject.js'
+import {noPromiseReject} from './no-promise-reject.ts'
 
 RuleTester.afterAll = afterAll
 RuleTester.describe = describe

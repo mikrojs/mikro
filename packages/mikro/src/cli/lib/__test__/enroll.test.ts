@@ -6,8 +6,8 @@ import {
   enrollDevice,
   rotateUpdateKey,
   UPDATE_KEY_KV,
-} from '../enroll.js'
-import type {FetchLike} from '../otaPublish.js'
+} from '../enroll.ts'
+import type {FetchLike} from '../otaPublish.ts'
 
 const input = {registry: 'https://updates.example.com/', deviceId: '0wvfa7cccg'}
 

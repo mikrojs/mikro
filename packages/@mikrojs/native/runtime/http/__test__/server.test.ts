@@ -1,7 +1,7 @@
 import {err, ok} from 'mikro/result'
 import {describe, expect, it} from 'vitest'
 
-import {createServerFromNative, type NativeHttpServerModule, ServerError} from '../server-impl.js'
+import {createServerFromNative, type NativeHttpServerModule, ServerError} from '../server-impl.ts'
 
 /* ── Fake native:mikro/http_server ───────────────────────────────────────── */
 

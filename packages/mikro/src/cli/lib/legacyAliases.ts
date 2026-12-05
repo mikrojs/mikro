@@ -1,7 +1,7 @@
 import {existsSync, renameSync} from 'node:fs'
 import {join} from 'node:path'
 
-import {paths} from './envPaths.js'
+import {paths} from './envPaths.ts'
 
 /**
  * Aliases used to live in this workstation-local file, keyed by USB serial.

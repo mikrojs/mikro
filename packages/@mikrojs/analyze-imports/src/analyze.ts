@@ -2,8 +2,8 @@ import {tsPlugin} from '@sveltejs/acorn-typescript'
 import {Parser as AcornParser} from 'acorn'
 import {type AsyncHandler, asyncWalk} from 'estree-walker'
 
-import {evaluate} from './utils/static-eval.js'
-import type {Ast, EvaluatedValue, Node, StaticValue} from './utils/types.js'
+import {evaluate} from './utils/static-eval.ts'
+import type {Ast, EvaluatedValue, Node, StaticValue} from './utils/types.ts'
 
 const Parser = AcornParser.extend(tsPlugin())
 

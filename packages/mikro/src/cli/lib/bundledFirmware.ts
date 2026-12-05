@@ -1,4 +1,4 @@
-import {bundledBoards} from './boards.js'
+import {bundledBoards} from './boards.ts'
 
 /** A board on the generic firmware, as the device reports it: the board's
  *  name `mikro flash` wrote in, and the generic board it runs. */

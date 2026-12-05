@@ -1,5 +1,5 @@
-export {memoryStorage} from './memoryStorage.js'
-export {createRegistry} from './registry.js'
+export {memoryStorage} from './memoryStorage.ts'
+export {createRegistry} from './registry.ts'
 export type {
   BuildRecord,
   ConfigSchemaRecord,
@@ -8,4 +8,4 @@ export type {
   RegistryOptions,
   RegistryStorage,
   TokenRecord,
-} from './types.js'
+} from './types.ts'

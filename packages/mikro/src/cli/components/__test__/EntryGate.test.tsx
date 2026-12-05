@@ -7,7 +7,7 @@ import {Text} from 'ink'
 import {cleanup, render} from 'ink-testing-library'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {EntryGate} from '../EntryGate.js'
+import {EntryGate} from '../EntryGate.tsx'
 
 describe('EntryGate', () => {
   let originalCwd: string

@@ -4,7 +4,7 @@ import {Box, Text} from 'ink'
 import {cleanup, render} from 'ink-testing-library'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
-import {AbortQuestion, useConfirmAbort, useExitKeys} from '../exitKeys.js'
+import {AbortQuestion, useConfirmAbort, useExitKeys} from '../exitKeys.tsx'
 
 /** Past Ink's render */
 const settle = () => new Promise((r) => setTimeout(r, 40))

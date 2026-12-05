@@ -8,7 +8,7 @@ import {
   requireRegistryToken,
   requireRegistryUrl,
   resolveRegistryConnection,
-} from '../registryConfig.js'
+} from '../registryConfig.ts'
 
 let dir = ''
 

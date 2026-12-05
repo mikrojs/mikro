@@ -8,7 +8,7 @@ import {
 } from '@mikrojs/schema/config'
 import semver from 'semver'
 
-import {decodeCbor} from './cbor.js'
+import {decodeCbor} from './cbor.ts'
 import type {
   BuildRecord,
   ChannelRecord,
@@ -16,7 +16,7 @@ import type {
   Registry,
   RegistryOptions,
   TokenRecord,
-} from './types.js'
+} from './types.ts'
 import {
   bearerToken,
   cbor,
@@ -35,7 +35,7 @@ import {
   REGISTRY_NAME,
   secretsMatch,
   sha256Hex,
-} from './util.js'
+} from './util.ts'
 
 const CHECKSUM_RE = /^[0-9a-f]{64}$/
 

@@ -14,7 +14,7 @@ import {fileURLToPath} from 'node:url'
 
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {CHIPS, scaffold, TEMPLATES} from './scaffold.js'
+import {CHIPS, scaffold, TEMPLATES} from './scaffold.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const templatesDir = __dirname + '/templates'

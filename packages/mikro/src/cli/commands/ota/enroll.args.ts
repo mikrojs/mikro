@@ -3,7 +3,7 @@ import {object} from '@optique/core/constructs'
 import {flag, option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
 
-import {port} from '../../lib/portValueParser.js'
+import {port} from '../../lib/portValueParser.ts'
 
 export const args = command(
   'enroll',

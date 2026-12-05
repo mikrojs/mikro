@@ -6,7 +6,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 // Redirect the cache file to a throwaway temp dir.
 const state = vi.hoisted(() => ({dir: ''}))
-vi.mock('../envPaths.js', () => ({
+vi.mock('../envPaths.ts', () => ({
   paths: {
     get config() {
       return state.dir
@@ -17,13 +17,13 @@ vi.mock('../envPaths.js', () => ({
   },
 }))
 
-const {deviceCacheFilePath} = await import('../deviceCache.js')
+const {deviceCacheFilePath} = await import('../deviceCache.ts')
 
 /** Seed the cache the way a connect handshake would. */
 function cacheName(serial: string, name: string) {
   writeFileSync(deviceCacheFilePath(), JSON.stringify({[serial]: {name}}))
 }
-const {deviceLabel, formatDeviceList} = await import('../deviceLabel.js')
+const {deviceLabel, formatDeviceList} = await import('../deviceLabel.ts')
 
 // 543204227bd4 derives to this id (cross-checked against the firmware encoding).
 const MAC = '543204227bd4'

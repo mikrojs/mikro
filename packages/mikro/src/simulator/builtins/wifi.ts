@@ -1,4 +1,4 @@
-import type {BuiltinDefinition} from './types.js'
+import type {BuiltinDefinition} from './types.ts'
 
 // wifi uses a raw source module instead of RPC because connect() and scan()
 // return {ok, value: Promise<...>} which can't survive JSON serialization.

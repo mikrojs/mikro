@@ -1,7 +1,7 @@
 import {err, ok, PanicError, type Result} from 'mikro/result'
 import * as native from 'native:mikro/sys'
 
-import type {DeviceName} from './types.js'
+import type {DeviceName} from './types.ts'
 
 export function uptime(): {boot: number; rtc: number} {
   return native.uptime()

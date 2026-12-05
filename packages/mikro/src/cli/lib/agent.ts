@@ -3,7 +3,7 @@ import {createInterface} from 'node:readline'
 import type {Subscription} from 'rxjs'
 import {isAgent} from 'std-env'
 
-import type {ReplSession} from './session.js'
+import type {ReplSession} from './session.ts'
 
 export interface NextAction {
   command: string

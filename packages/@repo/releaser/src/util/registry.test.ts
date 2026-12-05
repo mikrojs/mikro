@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vitest'
 
-import {packageVersionUrl} from './registry.js'
+import {packageVersionUrl} from './registry.ts'
 
 const REG = 'https://registry.npmjs.org'
 

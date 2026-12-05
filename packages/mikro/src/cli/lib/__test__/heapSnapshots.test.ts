@@ -16,7 +16,7 @@ import {
   sysTolerance,
   writeBootSnapshot,
   writeSnapshot,
-} from '../heapSnapshots.js'
+} from '../heapSnapshots.ts'
 
 let root: string
 

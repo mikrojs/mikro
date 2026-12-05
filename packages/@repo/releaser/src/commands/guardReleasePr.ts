@@ -5,8 +5,8 @@ import type {InferValue} from '@optique/core/parser'
 import {option} from '@optique/core/primitives'
 import {choice} from '@optique/core/valueparser'
 
-import {RELEASE_BRANCH} from '../util/constants.js'
-import {octokit, repoSlug} from '../util/octokit.js'
+import {RELEASE_BRANCH} from '../util/constants.ts'
+import {octokit, repoSlug} from '../util/octokit.ts'
 
 // Keeps the rolling release PR from being merged mid-regeneration: `start`
 // converts it to a draft (unmergeable) and prepends a caution notice,

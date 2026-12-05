@@ -5,16 +5,16 @@ import type {InferValue} from '@optique/core/parser'
 import {readFile} from 'fs/promises'
 import {lastValueFrom, tap} from 'rxjs'
 
-import type {LogLevel, Minifier, MinifyLevel} from '../../../_exports/index.js'
-import {agentError, agentResult, isAgentMode} from '../../lib/agent.js'
-import {build, type BuildEvent, type BuildFeatures} from '../../lib/build.js'
-import {buildConfigDefaults, serializeConfigSchema} from '../../lib/configSchema.js'
-import {displayPath} from '../../lib/displayPath.js'
-import {formatDuplicatePackagesNotice} from '../../lib/duplicatePackages.js'
-import {describeError, UserError} from '../../lib/errorMessage.js'
-import {formatFeaturesLine} from '../../lib/featureGate.js'
-import {formatSize} from '../../lib/formatSize.js'
-import {loadMikroConfig} from '../../lib/loadMikroConfig.js'
+import type {LogLevel, Minifier, MinifyLevel} from '../../../_exports/index.ts'
+import {agentError, agentResult, isAgentMode} from '../../lib/agent.ts'
+import {build, type BuildEvent, type BuildFeatures} from '../../lib/build.ts'
+import {buildConfigDefaults, serializeConfigSchema} from '../../lib/configSchema.ts'
+import {displayPath} from '../../lib/displayPath.ts'
+import {formatDuplicatePackagesNotice} from '../../lib/duplicatePackages.ts'
+import {describeError, UserError} from '../../lib/errorMessage.ts'
+import {formatFeaturesLine} from '../../lib/featureGate.ts'
+import {formatSize} from '../../lib/formatSize.ts'
+import {loadMikroConfig} from '../../lib/loadMikroConfig.ts'
 import {
   finalizeBuild,
   normalizeRepositoryDirectory,
@@ -25,11 +25,11 @@ import {
   resolveFirmwareVersion,
   resolveGitState,
   snapshotVersion,
-} from '../../lib/ota.js'
-import {parseLogLevel, parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.js'
-import {getMikroDir, resolveProjectRoot} from '../../lib/projectRoot.js'
-import {resolveEntry} from '../../lib/resolveEntry.js'
-import type {args} from './pack.args.js'
+} from '../../lib/ota.ts'
+import {parseLogLevel, parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.ts'
+import {getMikroDir, resolveProjectRoot} from '../../lib/projectRoot.ts'
+import {resolveEntry} from '../../lib/resolveEntry.ts'
+import type {args} from './pack.args.ts'
 
 type Args = InferValue<typeof args>
 

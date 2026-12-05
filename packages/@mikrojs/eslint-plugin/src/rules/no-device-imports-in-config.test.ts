@@ -1,7 +1,7 @@
 import {RuleTester} from '@typescript-eslint/rule-tester'
 import {afterAll, describe, it} from 'vitest'
 
-import {noDeviceImportsInConfig} from './no-device-imports-in-config.js'
+import {noDeviceImportsInConfig} from './no-device-imports-in-config.ts'
 
 RuleTester.afterAll = afterAll
 RuleTester.describe = describe

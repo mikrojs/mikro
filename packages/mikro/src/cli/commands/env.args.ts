@@ -3,7 +3,7 @@ import {object as objectConstruct, or as orConstruct} from '@optique/core/constr
 import {argument, flag, option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
 
-import {port} from '../lib/portValueParser.js'
+import {port} from '../lib/portValueParser.ts'
 
 const portOption = optional(
   option('-p', '--port', port(), {

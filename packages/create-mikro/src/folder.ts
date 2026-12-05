@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import {formatTargetDir} from './names.js'
+import {formatTargetDir} from './names.ts'
 
 /** Why the project can't go in `targetDir` of `cwd`, if it can't. `idf`:
  *  ESP-IDF builds in the folder. */

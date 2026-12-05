@@ -15,9 +15,9 @@ import * as pathlib from 'node:path'
 import {lastValueFrom, toArray} from 'rxjs'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import type {LogLevel, MikroEnv} from '../../../_exports/index.js'
-import {build, type BuildEvent, buildTests, entryRootDir, OUT_DIR_MARKER} from '../build.js'
-import {UserError} from '../errorMessage.js'
+import type {LogLevel, MikroEnv} from '../../../_exports/index.ts'
+import {build, type BuildEvent, buildTests, entryRootDir, OUT_DIR_MARKER} from '../build.ts'
+import {UserError} from '../errorMessage.ts'
 
 function listFiles(dir: string): string[] {
   return (readdirSync(dir, {recursive: true}) as string[])

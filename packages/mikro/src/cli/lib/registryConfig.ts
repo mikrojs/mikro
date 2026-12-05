@@ -2,8 +2,8 @@ import {readFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import * as pathlib from 'node:path'
 
-import {UserError} from './errorMessage.js'
-import {resolveProjectRoot} from './projectRoot.js'
+import {UserError} from './errorMessage.ts'
+import {resolveProjectRoot} from './projectRoot.ts'
 
 /** Environment variable read for the registry token when --token is not passed. */
 export const TOKEN_ENV = 'MIKRO_OTA_TOKEN'
