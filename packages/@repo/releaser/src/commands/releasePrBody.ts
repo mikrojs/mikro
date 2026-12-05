@@ -5,6 +5,7 @@ import {option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
 
 import {formatChangelog} from '../util/changelogFormat.ts'
+import {readChangesetNotes} from '../util/changesets.ts'
 import {findReleaseBase, getCommitsSince} from '../util/commits.ts'
 
 export const args = command(
@@ -35,7 +36,7 @@ export async function run(opts: Args): Promise<void> {
     '',
     `### Pending changes (${commits.length} commits)`,
     '',
-    formatChangelog(commits),
+    formatChangelog(commits, readChangesetNotes()),
   ]
   process.stdout.write(lines.join('\n'))
 }

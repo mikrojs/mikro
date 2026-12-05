@@ -386,6 +386,10 @@ The public API exposes no constructors and no `new`. Handles come from PascalCas
 
 Every module or driver that configures a GPIO pin claims it with `MIK_ClaimGpio(gpio, "ClassName")` (or `MIK_ClaimGpios` for several, which on a conflict releases the ones it claimed and returns a `GpioInUse` Result) and releases it with `MIK_ReleaseGpio(gpio, "ClassName")` in `end()` and the finalizer. A handle lives until `end()`, even when the app no longer refers to it. Call `MIK_KeepHandle(ctx, obj)` when creating the handle and `MIK_DropHandle(ctx, this_val)` in `end()`. The finalizer then runs only after `end()` or at runtime teardown. The console's GPIO pins are claimed at boot with owner `console`.
 
+## Release Notes
+
+The PR title (conventional commits) decides the version bump and the changelog entry. A PR can add longer release notes, such as migration steps, as a markdown file in `.changeset/` named after the change plus a 4-character random suffix (`cli-require-esm-7f3a.md`, not generated word lists; see `.changeset/README.md`); the release PR puts the text under the PR's changelog entry and deletes the file.
+
 ## Pre-commit Hooks
 
 Lefthook runs different pre-commit checks depending on whether the committer is a human or an AI agent (detected via `std-env`, see `scripts/is-agent.js`).

@@ -41,7 +41,17 @@ function commitLine(c: ParsedCommit): string {
   return `- ${scope}${subject} ${ref}`
 }
 
-export function formatChangelog(commits: ParsedCommit[]): string {
+// Notes from changesets go under the commit's bullet as written: they are
+// markdown, so no escaping.
+function noteLines(notes: string[]): string[] {
+  return notes.flatMap((note) => ['', ...note.split('\n').map((l) => (l ? `  ${l}` : ''))])
+}
+
+// `notes` maps a commit hash to the changeset notes its PR added.
+export function formatChangelog(
+  commits: ParsedCommit[],
+  notes: Map<string, string[]> = new Map(),
+): string {
   const conventional = commits.filter((c) => c.type !== null)
   if (conventional.length === 0) return '_No notable changes._\n'
 
@@ -55,7 +65,7 @@ export function formatChangelog(commits: ParsedCommit[]): string {
         : conventional.filter((c) => c.type && section.types.includes(c.type) && !c.breaking)
     if (matched.length === 0) continue
     lines.push(`### ${section.title}`, '')
-    for (const c of matched) lines.push(commitLine(c))
+    for (const c of matched) lines.push(commitLine(c), ...noteLines(notes.get(c.hash) ?? []))
     lines.push('')
   }
 

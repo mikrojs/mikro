@@ -9,6 +9,7 @@ import {flag, option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
 
 import {formatChangelog} from '../util/changelogFormat.ts'
+import {readChangesetNotes} from '../util/changesets.ts'
 import {findReleaseBase, getCommitsSince} from '../util/commits.ts'
 import {MONOREPO_ROOT} from '../util/repo.ts'
 import {getPublishablePackages} from '../util/workspace.ts'
@@ -49,7 +50,7 @@ export async function run(opts: ChangelogArgs): Promise<void> {
 
   const date = new Date().toISOString().slice(0, 10)
   const heading = `## ${opts.version} (${date})\n\n`
-  const section = heading + formatChangelog(commits)
+  const section = heading + formatChangelog(commits, readChangesetNotes())
 
   prepend(join(MONOREPO_ROOT, 'CHANGELOG.md'), section)
 

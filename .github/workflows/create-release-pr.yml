@@ -132,6 +132,12 @@ jobs:
             echo "RELEASEPR_EOF"
           } >> "$GITHUB_OUTPUT"
 
+      # The changelog and PR body are written, so the changesets are spent.
+      # README.md explains the folder and stays.
+      - name: Consume changesets
+        if: steps.plan.outputs.should_run == 'true'
+        run: find .changeset -maxdepth 1 -name '*.md' ! -name README.md -delete
+
       - name: Create or update PR
         if: steps.plan.outputs.should_run == 'true'
         uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # ratchet:peter-evans/create-pull-request@v8
