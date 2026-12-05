@@ -173,7 +173,7 @@ CONFIG_LWIP_TCP_OOSEQ_MAX_PBUFS=2
 # Bounds how many pbufs can queue up waiting on the tcpip task.
 CONFIG_LWIP_TCPIP_RECVMBOX_SIZE=12
 
-# --- MbedTLS: TLS 1.2 only, AES-GCM/CCM, ECDHE ---
+# --- MbedTLS: TLS 1.2 client only, ECDHE ---
 # 1.3's handshake working state plus its Kconfig-forced
 # KEEP_PEER_CERTIFICATE add several KB of peak heap per connection, so disable for now
 CONFIG_MBEDTLS_SSL_PROTO_TLS1_3=n
@@ -188,6 +188,18 @@ CONFIG_MBEDTLS_X509_CSR_PARSE_C=n
 
 CONFIG_MBEDTLS_ERROR_STRINGS=n
 CONFIG_MBEDTLS_FS_IO=n
+
+# The device is a TLS client only. Kconfig leaves the server session cache
+# and tickets on without the server; turn them off so sdkconfig matches.
+CONFIG_MBEDTLS_TLS_CLIENT_ONLY=y
+CONFIG_MBEDTLS_SSL_CACHE_C=n
+CONFIG_MBEDTLS_SERVER_SSL_SESSION_TICKETS=n
+
+# Unused cipher modes. CBC stays for WiFi (wpa_supplicant's aes_128_cbc_*),
+# so TLS 1.2 still offers CBC suites. XTS stays: nvs_flash calls
+# mbedtls_aes_xts_* when hardware AES is off.
+CONFIG_MBEDTLS_CIPHER_MODE_CFB=n
+CONFIG_MBEDTLS_CIPHER_MODE_OFB=n
 
 # Allocate TLS record buffers on demand (vs. a fixed 16 KB IN +
 # 4 KB OUT block alive per connection). Incompatible with DTLS.
