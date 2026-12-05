@@ -12,7 +12,6 @@ import * as pathlib from 'node:path'
 
 import {type InferValue, parseSync} from '@optique/core/parser'
 import {render} from 'ink-testing-library'
-import React from 'react'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {args} from '../build.args.js'

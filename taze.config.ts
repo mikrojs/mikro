@@ -12,6 +12,9 @@ export default defineConfig({
   ],
   // ignore package.json that in other workspaces (with their own .git,pnpm-workspace.yaml,etc.)
   ignoreOtherWorkspaces: true,
+  // dev/npm-packages and dev/npm-packages-uptime pin two different majors on
+  // purpose, so the CLI deploys two copies of it.
+  exclude: ['pretty-ms'],
 
   packageMode: {
     node: 'minor',

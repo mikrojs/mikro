@@ -3,7 +3,7 @@ import spinners from 'cli-spinners'
 import figures from 'figures'
 import {Box, Text, useInput} from 'ink'
 import SelectInput from 'ink-select-input'
-import React, {useEffect, useMemo, useState} from 'react'
+import {useEffect, useMemo, useState} from 'react'
 import {defer, EMPTY, firstValueFrom, type Observable, of} from 'rxjs'
 import {catchError, map, startWith} from 'rxjs/operators'
 

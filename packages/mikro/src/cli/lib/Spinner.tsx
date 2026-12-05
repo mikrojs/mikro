@@ -1,6 +1,6 @@
 import type {Spinner as SpinnerData} from 'cli-spinners'
 import {Text} from 'ink'
-import React, {type ComponentProps, useEffect, useState} from 'react'
+import {type ComponentProps, useEffect, useState} from 'react'
 
 export type SpinnerProps = ComponentProps<typeof Text> & {spinner: SpinnerData}
 

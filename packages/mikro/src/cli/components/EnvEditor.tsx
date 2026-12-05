@@ -1,6 +1,6 @@
 import spinners from 'cli-spinners'
-import {Box, Text, useInput, useStdout} from 'ink'
-import React, {useCallback, useEffect, useState} from 'react'
+import {Box, Text, useInput, useWindowSize} from 'ink'
+import {useCallback, useEffect, useState} from 'react'
 
 import {isExitKey, plainKey} from '../lib/keys.js'
 import type {EnvEntry} from '../lib/session.js'
@@ -33,8 +33,7 @@ type Mode =
   | {type: 'error'; message: string}
 
 export function EnvEditor({config, onClose}: EnvEditorProps) {
-  const {stdout} = useStdout()
-  const termRows = stdout?.rows ?? 24
+  const {rows: termRows, columns: termCols} = useWindowSize()
 
   const [entries, setEntries] = useState<EnvEntry[]>([])
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -246,8 +245,6 @@ export function EnvEditor({config, onClose}: EnvEditorProps) {
   const footerLines = 3
   const contentHeight = headerLines + listHeight + footerLines + (isInputMode ? 2 : 0)
   const topPad = Math.max(0, Math.floor((termRows - contentHeight) / 2))
-
-  const termCols = stdout?.columns ?? 80
 
   return (
     <Box flexDirection="column" paddingTop={topPad}>

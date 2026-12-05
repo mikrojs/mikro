@@ -1,6 +1,5 @@
 import {Box, render, Text} from 'ink'
 import SelectInput from 'ink-select-input'
-import React from 'react'
 
 /** Ask in the terminal for one of `items`, with the arrow keys and Enter, as
  *  `mikro flash` asks for a board. For commands that are not Ink apps

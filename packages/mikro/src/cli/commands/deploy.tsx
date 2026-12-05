@@ -1,7 +1,7 @@
 import * as pathlib from 'node:path'
 
 import type {InferValue} from '@optique/core/parser'
-import React, {useEffect, useState} from 'react'
+import {useEffect, useState} from 'react'
 import {firstValueFrom, lastValueFrom, tap} from 'rxjs'
 
 import {DevicePicker} from '../components/DevicePicker.js'

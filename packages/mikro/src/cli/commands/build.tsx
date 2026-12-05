@@ -5,7 +5,7 @@ import type {InferValue} from '@optique/core/parser'
 import spinners from 'cli-spinners'
 import figures from 'figures'
 import {Box, Text} from 'ink'
-import React, {useEffect, useMemo, useReducer} from 'react'
+import {useEffect, useMemo, useReducer} from 'react'
 import {lastValueFrom, tap} from 'rxjs'
 
 import type {LogLevel, Minifier, MinifyLevel} from '../../_exports/index.js'
