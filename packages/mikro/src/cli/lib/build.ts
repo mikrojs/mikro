@@ -598,10 +598,19 @@ export function build(
         )
       })
 
+      const pkgPath = pathlib.join(process.cwd(), 'package.json')
+      let pkg: {name?: string; version?: string; type?: string} = {}
+      // The device runs every file as ESM; without "type": "module", tsc and
+      // Node tools read the app's files as CommonJS.
+      const checkPackageJson = defer(async () => {
+        pkg = JSON.parse(await readFile(pkgPath, 'utf-8'))
+        if (pkg.type !== 'module') {
+          throw new UserError(`Add "type": "module" to ${pkgPath}: Mikro.js apps are ES modules.`)
+        }
+      })
+
       // Write package.json into the app directory with name, version, type, and main
-      const writePackageJson = defer(async () => {
-        const pkgPath = pathlib.join(process.cwd(), 'package.json')
-        const pkg = JSON.parse(await readFile(pkgPath, 'utf-8'))
+      const writePackageJson = defer(() => {
         // Mirror writeFiles' co-locate logic: files outside rootDir are
         // placed under it (e.g. `test/x.test.ts` with rootDir=`app` lands at
         // `app/test/x.test.js`). The package.json main must therefore be the
@@ -670,6 +679,7 @@ export function build(
           logLevel,
           bundle: shouldBundle,
         }),
+        checkPackageJson.pipe(ignoreElements()),
         phase(shouldBundle ? 'Bundling' : 'Tracing imports'),
         defer(() => emptyBuildDir(buildDir, options.markOutDir === true)).pipe(ignoreElements()),
         writeFiles,
