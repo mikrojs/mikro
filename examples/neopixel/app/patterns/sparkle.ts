@@ -2,7 +2,7 @@ import type {NeoPixel} from 'mikro/neopixel'
 import {ok} from 'mikro/result'
 import {sleep} from 'mikro/sleep'
 
-import {hsv} from '../color.js'
+import {hsv} from '../color.ts'
 
 /** Sparkle: random pixels flash white on a dim background */
 export async function sparkle(pixels: NeoPixel, numLeds: number, brightness: number, ms: number) {

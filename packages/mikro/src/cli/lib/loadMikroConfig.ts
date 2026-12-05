@@ -31,8 +31,8 @@ export function resolveConfig(config: MikroJSConfig | null, env: MikroEnv): Mikr
  *   implementation, so a config can build its `configSchema`) is rewritten to
  *   `schemaUrl`, the CLI's resolved location of that implementation.
  * - Relative imports (the app's own schema module, typically) are resolved
- *   against `dir`, with a `.js` specifier falling back to the `.ts` source
- *   when only that exists, matching how app imports are written.
+ *   against `dir`. A `.js` specifier falls back to the `.ts` source when
+ *   only that exists, so both import styles work.
  * - Any other mikro/* import is rejected with a clear message: the backstop
  *   for the no-device-imports-in-config lint rule.
  */

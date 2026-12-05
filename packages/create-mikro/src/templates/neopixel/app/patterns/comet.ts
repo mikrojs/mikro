@@ -2,7 +2,7 @@ import type { NeoPixel } from "mikro/neopixel";
 import { ok } from "mikro/result";
 import { sleep } from "mikro/sleep";
 
-import { hsv } from "../color.js";
+import { hsv } from "../color.ts";
 
 /** Comet: a bright head with a fading tail orbits the ring */
 export async function comet(pixels: NeoPixel, numLeds: number, brightness: number, ms: number) {

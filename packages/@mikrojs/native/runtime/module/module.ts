@@ -6,7 +6,7 @@ import {isUnloadableNamespace, unloadNamespace} from 'native:mikro/sys'
  *
  * ```ts
  * const status = await withUnload(
- *   import('./phases/modem.js'),
+ *   import('./phases/modem.ts'),
  *   (modem) => modem.runPhase(input),
  * )
  * // the modem phase is unloaded and reclaimed by the time this resolves

@@ -1,6 +1,6 @@
 import {defineConfig} from 'mikro'
 
-import {ConfigSchema} from './app/ota.config.js'
+import {ConfigSchema} from './app/ota.config.ts'
 
 export default defineConfig({
   wifi: {country: 'NO'},

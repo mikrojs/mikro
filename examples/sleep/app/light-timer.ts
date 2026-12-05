@@ -16,7 +16,7 @@
 import {lightSleep, sleep} from 'mikro/sleep'
 import {getWakeupCause} from 'mikro/sys'
 
-import {blinkLed} from './led.js'
+import {blinkLed} from './led.ts'
 
 await blinkLed()
 

@@ -2,7 +2,7 @@ import type { NeoPixel } from "mikro/neopixel";
 import { ok } from "mikro/result";
 import { sleep } from "mikro/sleep";
 
-import { hsv } from "../color.js";
+import { hsv } from "../color.ts";
 
 /** Color wipe: fill pixels one by one, then clear one by one */
 export async function colorWipe(pixels: NeoPixel, numLeds: number, brightness: number, ms: number) {

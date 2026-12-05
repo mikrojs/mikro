@@ -5,7 +5,7 @@
 import {DigitalOut} from 'mikro/gpio'
 import {sleep} from 'mikro/sleep'
 
-import {pins} from './pins.js'
+import {pins} from './pins.ts'
 
 // Start at 1 so the LED is off.
 const led = DigitalOut(pins.led, {initial: 1}).orPanic('Failed to configure LED')

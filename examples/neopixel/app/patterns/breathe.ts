@@ -2,7 +2,7 @@ import type {NeoPixel} from 'mikro/neopixel'
 import {ok} from 'mikro/result'
 import {sleep} from 'mikro/sleep'
 
-import {hsv} from '../color.js'
+import {hsv} from '../color.ts'
 
 /** Breathe: all LEDs pulse a single color in and out */
 export async function breathe(pixels: NeoPixel, numLeds: number, brightness: number, ms: number) {

@@ -16,8 +16,8 @@ import {DigitalIn} from 'mikro/gpio'
 import {lightSleep, sleep} from 'mikro/sleep'
 import {getWakeupCause} from 'mikro/sys'
 
-import {blinkLed} from './led.js'
-import {pins} from './pins.js'
+import {blinkLed} from './led.ts'
+import {pins} from './pins.ts'
 
 const button = DigitalIn(pins.buttonPin, {pull: 'up'}).orPanic('Failed to configure button pin')
 await blinkLed()
