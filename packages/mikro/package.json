@@ -327,7 +327,7 @@
     "semver": "^7.8.5",
     "serialport": "^13.0.0",
     "std-env": "^4.2.0",
-    "tar": "^7.5.22",
+    "tar": "^8.0.0",
     "uint8array-extras": "^1.5.0",
     "update-notifier": "^7.3.1"
   },
