@@ -99,11 +99,11 @@ static void mik__add_exports(JSContext* ctx, JSModuleDef* m, const char* const* 
 }
 
 static const char* const sys_exports[] = {
-    "evalScript",      "memoryUsage",           "storageUsage", "jsMemoryUsage",
-    "gc",              "setTime",               "uptime",       "restart",
-    "version",         "board",                 "firmware",     "deviceId",
-    "deviceName",      "setDeviceName",         "resetReason",  "activeTimers",
-    "unloadNamespace", "isUnloadableNamespace", "getWakeupCause"};
+    "evalScript",      "memoryUsage",           "storageUsage",   "jsMemoryUsage",
+    "gc",              "setTime",               "uptime",         "restart",
+    "version",         "board",                 "firmware",       "deviceId",
+    "deviceName",      "setDeviceName",         "resetReason",    "activeTimers",
+    "unloadNamespace", "isUnloadableNamespace", "getWakeupCause", "app"};
 
 static int mik__sys_module_init(JSContext* ctx, JSModuleDef* m) {
     JSValue ns = JS_NewObjectProto(ctx, JS_NULL);

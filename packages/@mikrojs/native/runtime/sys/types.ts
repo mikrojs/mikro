@@ -161,6 +161,15 @@ export declare const firmware: {
   readonly bytecodeVersion: number
 }
 
+/** The deployed app, from its package.json. Both are absent when nothing is
+ *  deployed. Import this rather than the app's package.json, which the build refuses. */
+export declare const app: {
+  /** The app's package name */
+  readonly name?: string
+  /** Its version. A `--snapshot` OTA build reports its derived version */
+  readonly version?: string
+}
+
 /** Why the device last reset. A clean `restart()` reports `'software'`;
  *  a crash reports `'panic'`. Host/Node builds always report `'unknown'`. */
 export type ResetReason =

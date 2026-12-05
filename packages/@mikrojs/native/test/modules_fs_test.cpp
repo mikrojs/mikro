@@ -211,6 +211,51 @@ TEST_CASE_FIXTURE(ModFixture, "a project folder named build loads" *
     CHECK(read_global_string(ctx, "__w") == "2");
 }
 
+TEST_CASE_FIXTURE(ModFixture, "sys app reads the app's package.json" *
+                                  doctest::test_suite("modules-fs")) {
+    MIK_SetAppDir(rt, "/build");
+    write("/build/package.json",
+          "{\"name\":\"blinky\",\"version\":\"1.2.3\",\"main\":\"./app/main.js\"}");
+    CHECK(eval_main(ctx,
+                    "import {app} from 'mikro/sys'\n"
+                    "globalThis.__app = JSON.stringify(app)\n",
+                    "/app/main.js") == "ok");
+    CHECK(read_global_string(ctx, "__app") == "{\"name\":\"blinky\",\"version\":\"1.2.3\"}");
+}
+
+TEST_CASE_FIXTURE(ModFixture, "sys app is empty with nothing deployed" *
+                                  doctest::test_suite("modules-fs")) {
+    MIK_SetAppDir(rt, "/build");
+    write("/build/app/main.js", "export {}\n");
+    CHECK(eval_main(ctx,
+                    "import {app} from 'mikro/sys'\n"
+                    "globalThis.__app = JSON.stringify(app)\n",
+                    "/app/main.js") == "ok");
+    CHECK(read_global_string(ctx, "__app") == "{}");
+}
+
+TEST_CASE_FIXTURE(ModFixture, "sys app is empty for a malformed package.json" *
+                                  doctest::test_suite("modules-fs")) {
+    MIK_SetAppDir(rt, "/build");
+    write("/build/package.json", "{\"name\":\"blinky\",");
+    CHECK(eval_main(ctx,
+                    "import {app} from 'mikro/sys'\n"
+                    "globalThis.__app = JSON.stringify(app)\n",
+                    "/app/main.js") == "ok");
+    CHECK(read_global_string(ctx, "__app") == "{}");
+}
+
+TEST_CASE_FIXTURE(ModFixture, "sys app leaves out fields that are not strings" *
+                                  doctest::test_suite("modules-fs")) {
+    MIK_SetAppDir(rt, "/build");
+    write("/build/package.json", "{\"name\":\"blinky\",\"version\":1}");
+    CHECK(eval_main(ctx,
+                    "import {app} from 'mikro/sys'\n"
+                    "globalThis.__app = JSON.stringify(app)\n",
+                    "/app/main.js") == "ok");
+    CHECK(read_global_string(ctx, "__app") == "{\"name\":\"blinky\"}");
+}
+
 TEST_CASE_FIXTURE(ModFixture, "json and txt imports default-export content" *
                                   doctest::test_suite("modules-fs")) {
     write("/app/cfg.json", "{\"answer\": 42, \"nested\": {\"on\": true}}");

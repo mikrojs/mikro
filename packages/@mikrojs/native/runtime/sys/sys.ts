@@ -42,6 +42,8 @@ export const board = native.board
 
 export const firmware = native.firmware
 
+export const app = native.app
+
 export const deviceId: string = native.deviceId
 
 /**

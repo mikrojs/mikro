@@ -350,6 +350,31 @@ describe('build', () => {
     )
   })
 
+  it.each([
+    [false, '../package.json', ' from "app/main.ts"'],
+    [true, '../package.json', ' from "app/main.ts"'],
+    [false, '#pkg', ''],
+    [true, '#pkg', ''],
+  ])(
+    "refuses an import of the app's package.json (bundle: %s, %s)",
+    async (bundle, specifier, from) => {
+      writeFileSync(
+        pathlib.join(tempDir, 'package.json'),
+        JSON.stringify({name: 'fixture', type: 'module', imports: {'#pkg': './package.json'}}),
+      )
+      writeFileSync(
+        pathlib.join(tempDir, 'app', 'main.ts'),
+        `import meta from '${specifier}' with {type: 'json'}\nconsole.log(meta)\n`,
+      )
+      const buildDir = pathlib.join(tempDir, 'out')
+      await expect(
+        lastValueFrom(build('app/main.ts', buildDir, {minify: false, bytecode: false, bundle})),
+      ).rejects.toThrow(
+        `Cannot import the app's package.json${from}. Import {app} from 'mikro/sys' to read its name and version.`,
+      )
+    },
+  )
+
   it('refuses to delete a non-empty output directory it did not mark', async () => {
     const markedBuild = build('app/main.ts', tempDir, {
       minify: false,

@@ -114,6 +114,18 @@ function unknownModuleError(name: string): string {
   )
 }
 
+/** The build writes the deployed package.json itself, with only what the device
+ *  needs, so the app's own cannot be imported. The importer is known for a relative import. */
+function ownPackageJsonError(importer?: string) {
+  const from = importer === undefined ? '' : ` from "${pathlib.relative(process.cwd(), importer)}"`
+  return `Cannot import the app's package.json${from}. Import {app} from 'mikro/sys' to read its name and version.`
+}
+
+const isOwnPackageJson = (path: string) => path === pathlib.join(process.cwd(), 'package.json')
+
+const isOwnPackageJsonImport = (specifier: string, fromDir: string) =>
+  specifier.startsWith('.') && isOwnPackageJson(pathlib.resolve(fromDir, specifier))
+
 /** esbuild plugin that marks mikrojs firmware builtins as external so the
  * on-device loader resolves them against the firmware instead of esbuild
  * trying to inline their source. Board and driver packages are ordinary JS
@@ -139,6 +151,16 @@ function mikrojsExternalsPlugin(
           onBuiltinImport?.(name, kind)
         }
         return {path: args.path, external: true}
+      })
+      // A relative import is refused here, where its importer is known.
+      build.onResolve({filter: /^\..*package\.json$/}, (args) => {
+        if (!isOwnPackageJsonImport(args.path, args.resolveDir)) return null
+        return {errors: [{text: ownPackageJsonError(args.importer)}]}
+      })
+      // By the resolved path, so a package-name or `#` import of it is refused too.
+      build.onLoad({filter: /[\\/]package\.json$/}, (args) => {
+        if (!isOwnPackageJson(args.path)) return null
+        return {errors: [{text: ownPackageJsonError()}]}
       })
       // A bare package specifier (scoped `@scope/...` or unscoped `name/...`)
       // that resolves to a native module is externalized: the firmware binds it.
@@ -284,11 +306,15 @@ function duplicatePackagesEvent(duplicates: DuplicatePackage[]): Observable<Buil
  *  and packages land under node_modules/ at its root. */
 export async function trace(entries: string[]) {
   const nativeOwners = new Map<string, string>()
+  const ownPackageJsonImporters = new Set<string>()
   const {files, problems, duplicatePackages, externals} = await traceImports(entries, {
     conditions: ['import'],
     assetExtensions: ['.txt'],
     // Every mikro/* name is the firmware's; unknown ones are rejected below.
     isExternal: (id, importer) => {
+      if (isOwnPackageJsonImport(id, pathlib.dirname(importer))) {
+        ownPackageJsonImporters.add(importer)
+      }
       if (id.startsWith('mikro/') || isBuiltinModule(id)) return true
       if (!/^@?[^./]/.test(id)) return false
       const fromDir = pathlib.dirname(importer)
@@ -313,6 +339,12 @@ export async function trace(entries: string[]) {
   const builtinImports = new Map<string, BuiltinImportKind>(
     names.map((name) => [name, externals.get(`mikro/${name}`)!]),
   )
+  for (const file of files.values()) {
+    if (!('source' in file) || !isOwnPackageJson(file.source)) continue
+    // A package-name or `#` import of it names no importer.
+    if (ownPackageJsonImporters.size === 0) problems.push(ownPackageJsonError())
+    for (const importer of ownPackageJsonImporters) problems.push(ownPackageJsonError(importer))
+  }
   // `transform` applies rewrites to these only. Any other file would deploy with
   // its imports as written, which the device cannot load.
   for (const [path, file] of files) {

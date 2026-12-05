@@ -105,6 +105,7 @@ declare module 'native:mikro/sys' {
     psram: number
   }
   export const firmware: {hash: string; date: string; idfVersion: string | undefined}
+  export const app: {name?: string; version?: string}
   export const deviceId: string
   export const resetReason: ResetReason
 }
