@@ -9,8 +9,8 @@ import {createReadStream} from 'fs'
 import {mkdir, readdir, readFile, rm, stat, writeFile} from 'fs/promises'
 import {create as tarCreate} from 'tar'
 
-import type {BuildFeatures} from './build.js'
-import {UserError} from './errorMessage.js'
+import type {BuildFeatures} from './build.ts'
+import {UserError} from './errorMessage.ts'
 
 const execFileAsync = promisify(execFile)
 

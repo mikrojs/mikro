@@ -18,6 +18,6 @@ vi.mock('serialport', () => {
 // Every run parses with program.ts before it loads a command, so the parsers
 // must not pull in what the handlers use.
 it('loads no ink, react or serialport to parse', async () => {
-  await import('../../program.js')
+  await import('../../program.ts')
   expect([...loaded]).toEqual([])
 })

@@ -1,6 +1,6 @@
 import type MarkdownIt from 'markdown-it'
 
-import {abbreviations} from './abbreviations.js'
+import {abbreviations} from './abbreviations.ts'
 
 /**
  * markdown-it plugin that wraps known acronyms in <Abbr> Vue components with tooltips.

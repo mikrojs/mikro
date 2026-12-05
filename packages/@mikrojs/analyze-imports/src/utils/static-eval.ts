@@ -1,4 +1,4 @@
-import type {ConditionalValue, EvaluatedValue, Node, StaticValue} from './types.js'
+import type {ConditionalValue, EvaluatedValue, Node, StaticValue} from './types.ts'
 type Walk = (node: Node) => Promise<EvaluatedValue> | undefined
 type State = {computeBranches: boolean; vars: Record<string, any>}
 

@@ -1,4 +1,4 @@
-import type {Result} from '../result/types.js'
+import type {Result} from '../result/types.ts'
 
 export interface SntpOptions {
   /** NTP server(s). Default: ['pool.ntp.org'] */

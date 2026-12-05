@@ -1,5 +1,5 @@
-import type {Observable} from '../observable/types.js'
-import type {Result} from '../result/types.js'
+import type {Observable} from '../observable/types.ts'
+import type {Result} from '../result/types.ts'
 
 export type UdpFamily = 'ipv4' | 'ipv6'
 

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {SpawnError, spawnErrorMessage} from '../ospawn.js'
+import {SpawnError, spawnErrorMessage} from '../ospawn.ts'
 
 describe('spawnErrorMessage', () => {
   it('reports the exit code of a tool that ran and failed', () => {

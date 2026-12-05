@@ -4,22 +4,22 @@ import * as pathlib from 'node:path'
 import type {InferValue} from '@optique/core/parser'
 import {firstValueFrom, lastValueFrom} from 'rxjs'
 
-import {agentResult, isAgentMode} from '../lib/agent.js'
-import {UserError} from '../lib/errorMessage.js'
+import {agentResult, isAgentMode} from '../lib/agent.ts'
+import {UserError} from '../lib/errorMessage.ts'
 import {
   applyBootSnapshot,
   type BootFigures,
   DEFAULT_MEM_RESERVED,
   defaultMemReserved,
-} from '../lib/heapSnapshots.js'
-import {loadMikroConfig} from '../lib/loadMikroConfig.js'
-import {parseSize} from '../lib/parseSize.js'
-import {getMikroDir, resolveProjectRoot} from '../lib/projectRoot.js'
-import {openSession} from '../lib/serial/openSession.js'
-import type {ReadyEvent} from '../lib/session.js'
-import {formatBootLine, formatBytes} from '../lib/testRunner.js'
-import {packProject} from './ota/pack.js'
-import type {args} from './profile.args.js'
+} from '../lib/heapSnapshots.ts'
+import {loadMikroConfig} from '../lib/loadMikroConfig.ts'
+import {parseSize} from '../lib/parseSize.ts'
+import {getMikroDir, resolveProjectRoot} from '../lib/projectRoot.ts'
+import {openSession} from '../lib/serial/openSession.ts'
+import type {ReadyEvent} from '../lib/session.ts'
+import {formatBootLine, formatBytes} from '../lib/testRunner.ts'
+import {packProject} from './ota/pack.ts'
+import type {args} from './profile.args.ts'
 
 const yellow = (s: string) => `\x1b[33m${s}\x1b[0m`
 

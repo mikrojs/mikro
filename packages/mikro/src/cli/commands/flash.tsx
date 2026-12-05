@@ -7,13 +7,13 @@ import {useEffect, useMemo, useState} from 'react'
 import {defer, EMPTY, firstValueFrom, type Observable, of} from 'rxjs'
 import {catchError, map, startWith} from 'rxjs/operators'
 
-import {type PortInfo, useDevices} from '../hooks/useDevices.js'
-import type {BoardInfo} from '../lib/boards.js'
-import {customFirmwareOf, type DeviceBoard, genericBoardOf} from '../lib/bundledFirmware.js'
-import {formatDeviceList} from '../lib/deviceLabel.js'
-import {describeError} from '../lib/errorMessage.js'
-import {type FlasherArgs, getWriteFlashMultiArgs} from '../lib/esptool.js'
-import {AbortQuestion, ExitKeys, useConfirmAbort, useExitKeys} from '../lib/exitKeys.js'
+import {type PortInfo, useDevices} from '../hooks/useDevices.ts'
+import type {BoardInfo} from '../lib/boards.ts'
+import {customFirmwareOf, type DeviceBoard, genericBoardOf} from '../lib/bundledFirmware.ts'
+import {formatDeviceList} from '../lib/deviceLabel.ts'
+import {describeError} from '../lib/errorMessage.ts'
+import {type FlasherArgs, getWriteFlashMultiArgs} from '../lib/esptool.ts'
+import {AbortQuestion, ExitKeys, useConfirmAbort, useExitKeys} from '../lib/exitKeys.tsx'
 import {
   assertFilesystemKept,
   type BoardSource,
@@ -21,19 +21,19 @@ import {
   type ImageChoice,
   parseFeatures,
   resolveFlashPlan,
-} from '../lib/flashFirmware.js'
-import {formatSize} from '../lib/formatSize.js'
-import {plainKey} from '../lib/keys.js'
-import {loadMikroConfig} from '../lib/loadMikroConfig.js'
-import {INITIAL_SPAWN_STATE, ospawn, spawnErrorMessage, type SpawnState} from '../lib/ospawn.js'
-import {detectPreferredPm, mikroCommand, type PkgManager} from '../lib/pkgManager.js'
-import {type PostFlashResult, runPostFlash} from '../lib/postFlash.js'
-import {RenderAndExit} from '../lib/RenderAndExit.js'
-import {openSession} from '../lib/serial/openSession.js'
-import {Spinner} from '../lib/Spinner.js'
-import {TroubleshootingHint} from '../lib/troubleshooting.js'
-import {useObservable} from '../lib/useObservable.js'
-import type {args} from './flash.args.js'
+} from '../lib/flashFirmware.ts'
+import {formatSize} from '../lib/formatSize.ts'
+import {plainKey} from '../lib/keys.ts'
+import {loadMikroConfig} from '../lib/loadMikroConfig.ts'
+import {INITIAL_SPAWN_STATE, ospawn, spawnErrorMessage, type SpawnState} from '../lib/ospawn.ts'
+import {detectPreferredPm, mikroCommand, type PkgManager} from '../lib/pkgManager.ts'
+import {type PostFlashResult, runPostFlash} from '../lib/postFlash.ts'
+import {RenderAndExit} from '../lib/RenderAndExit.tsx'
+import {openSession} from '../lib/serial/openSession.ts'
+import {Spinner} from '../lib/Spinner.tsx'
+import {TroubleshootingHint} from '../lib/troubleshooting.tsx'
+import {useObservable} from '../lib/useObservable.ts'
+import type {args} from './flash.args.ts'
 
 type Props = {
   args: InferValue<typeof args>

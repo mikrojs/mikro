@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest'
 
-import {string} from '../../schema/schema.js'
-import {makeCreateValue, type NativeKvFns} from '../shared.js'
+import {string} from '../../schema/schema.ts'
+import {makeCreateValue, type NativeKvFns} from '../shared.ts'
 
 function fakeNative(setResult: ReturnType<NativeKvFns['set']>): NativeKvFns {
   return {

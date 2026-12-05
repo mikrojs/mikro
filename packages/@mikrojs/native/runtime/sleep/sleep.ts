@@ -1,8 +1,8 @@
 import {deepSleep as nativeDeepSleep, lightSleep as nativeLightSleep} from 'native:mikro/sleep'
 
-import type {DeepWakeupSources, LightWakeupSources} from './types.js'
+import type {DeepWakeupSources, LightWakeupSources} from './types.ts'
 
-export type {DeepWakeupSources, LightWakeupSources, RtcGpio, WakeupLevel} from './types.js'
+export type {DeepWakeupSources, LightWakeupSources, RtcGpio, WakeupLevel} from './types.ts'
 export {canWakeFromExt0, canWakeFromExt1} from 'native:mikro/sleep'
 
 export function deepSleep(sources: DeepWakeupSources | number): never {

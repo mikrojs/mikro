@@ -9,13 +9,13 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import type {InferValue} from '@optique/core/parser'
 import open from 'open'
 
-import {isAgentMode} from '../../lib/agent.js'
-import {displayPath} from '../../lib/displayPath.js'
-import {joinUrl} from '../../lib/otaPublish.js'
-import {readProjectApp} from '../../lib/projectApp.js'
-import {getMikroDir} from '../../lib/projectRoot.js'
-import {readRegistryFile, REGISTRY_FILE} from '../../lib/registryConfig.js'
-import type {args} from './setup.args.js'
+import {isAgentMode} from '../../lib/agent.ts'
+import {displayPath} from '../../lib/displayPath.ts'
+import {joinUrl} from '../../lib/otaPublish.ts'
+import {readProjectApp} from '../../lib/projectApp.ts'
+import {getMikroDir} from '../../lib/projectRoot.ts'
+import {readRegistryFile, REGISTRY_FILE} from '../../lib/registryConfig.ts'
+import type {args} from './setup.args.ts'
 
 type Args = InferValue<typeof args>
 

@@ -1,9 +1,9 @@
 import * as pathlib from 'node:path'
 
-import type {MikroEnv, MikroJSConfig} from '../../_exports/index.js'
-import {loadMikroConfig} from './loadMikroConfig.js'
-import {parseSize} from './parseSize.js'
-import {getMikroDir} from './projectRoot.js'
+import type {MikroEnv, MikroJSConfig} from '../../_exports/index.ts'
+import {loadMikroConfig} from './loadMikroConfig.ts'
+import {parseSize} from './parseSize.ts'
+import {getMikroDir} from './projectRoot.ts'
 
 export interface ResolvedSimConfig {
   memLimit: number

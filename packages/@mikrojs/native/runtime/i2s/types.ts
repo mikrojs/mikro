@@ -1,7 +1,7 @@
 /* mikro/i2s, declared here and implemented in C (mik_i2s.cpp). */
 
-import type {GpioInUse} from '../gpio/types.js'
-import type {Result} from '../result/types.js'
+import type {GpioInUse} from '../gpio/types.ts'
+import type {Result} from '../result/types.ts'
 
 /**
  * Samples crossing the I2S boundary. `Int16Array` when configured 16-bit,

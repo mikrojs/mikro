@@ -1,4 +1,4 @@
-import {isTableModule} from './cli/lib/capabilities.js'
+import {isTableModule} from './cli/lib/capabilities.ts'
 
 /** Check if a module specifier matches a firmware builtin pattern.
  * `mikro/<name>` builtins come from the capability table

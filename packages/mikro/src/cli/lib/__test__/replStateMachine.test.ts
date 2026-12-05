@@ -6,7 +6,7 @@ import {
   reduce,
   type ReplAction,
   type ReplMachineState,
-} from '../serial/replStateMachine.js'
+} from '../serial/replStateMachine.ts'
 
 const NO_KEY: KeyInfo = {
   ctrl: false,
@@ -1179,7 +1179,7 @@ describe('replStateMachine', () => {
         config: {list: async () => [], set: async () => {}, delete: async () => {}},
       }
 
-      const {createRepl: create} = await import('../serial/replStateMachine.js')
+      const {createRepl: create} = await import('../serial/replStateMachine.ts')
       const repl = create({
         session: mockSession as any,
         port: '/dev/test',
@@ -1243,7 +1243,7 @@ describe('replStateMachine', () => {
         config: {list: async () => [], set: async () => {}, delete: async () => {}},
       }
 
-      const {createRepl: create} = await import('../serial/replStateMachine.js')
+      const {createRepl: create} = await import('../serial/replStateMachine.ts')
       const onEnd = () => calls.push('end')
       const repl = create({
         session: mockSession as any,
@@ -1289,7 +1289,7 @@ describe('replStateMachine', () => {
         config: {list: async () => [], set: async () => {}, delete: async () => {}},
       }
 
-      const {createRepl: create} = await import('../serial/replStateMachine.js')
+      const {createRepl: create} = await import('../serial/replStateMachine.ts')
       const repl = create({
         session: mockSession as any,
         port: '/dev/test',
@@ -1341,7 +1341,7 @@ describe('replStateMachine', () => {
         config: {list: async () => [], set: async () => {}, delete: async () => {}},
       }
 
-      const {createRepl: create} = await import('../serial/replStateMachine.js')
+      const {createRepl: create} = await import('../serial/replStateMachine.ts')
       const repl = create({
         session: mockSession as any,
         port: '/dev/test',

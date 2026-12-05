@@ -1,7 +1,7 @@
 import {parseSync} from '@optique/core/parser'
 import {describe, expect, it} from 'vitest'
 
-import {args} from './args.js'
+import {args} from './args.ts'
 
 function parse(argv: string[]) {
   const result = parseSync(args, argv)

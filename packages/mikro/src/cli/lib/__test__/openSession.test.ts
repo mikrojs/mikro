@@ -1,7 +1,7 @@
 import {SerialPortMock} from 'serialport'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
-import {openSession} from '../serial/openSession.js'
+import {openSession} from '../serial/openSession.ts'
 
 // The real stream class over serialport's mock binding, so closing a port
 // behaves as it does on a device.

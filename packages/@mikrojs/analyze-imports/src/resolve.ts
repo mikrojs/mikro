@@ -1,6 +1,6 @@
 import {isAbsolute, resolve, sep} from 'path'
 
-import type {FileSystem} from './fs.js'
+import type {FileSystem} from './fs.ts'
 
 export interface ResolveContext {
   fs: FileSystem

@@ -4,8 +4,8 @@ import * as pathlib from 'node:path'
 
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {UserError} from '../errorMessage.js'
-import {resolveEntry} from '../resolveEntry.js'
+import {UserError} from '../errorMessage.ts'
+import {resolveEntry} from '../resolveEntry.ts'
 
 describe('resolveEntry', () => {
   let originalCwd: string

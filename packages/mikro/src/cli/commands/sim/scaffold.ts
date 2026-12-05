@@ -2,8 +2,8 @@
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs'
 import * as pathlib from 'node:path'
 
-import type {BuiltinName} from '../../../simulator/builtins/types.js'
-import {getScaffoldTemplate, SCAFFOLDABLE_BUILTINS} from '../../../simulator/simTemplates.js'
+import type {BuiltinName} from '../../../simulator/builtins/types.ts'
+import {getScaffoldTemplate, SCAFFOLDABLE_BUILTINS} from '../../../simulator/simTemplates.ts'
 
 export function run(config: {overwrite?: boolean}): void {
   const overwrite = config.overwrite === true

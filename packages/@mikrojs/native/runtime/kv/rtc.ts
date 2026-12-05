@@ -1,7 +1,7 @@
 import {KVError, makeCreateValue} from 'mikro/kv/shared'
 import {clear, get, info, remove, set} from 'native:mikro/rtc'
 
-import type {RtcStorage} from './types.js'
+import type {RtcStorage} from './types.ts'
 
 // Loaded in isolation: this file avoids `native:mikro/nvs_kv`, so apps importing
 // `mikrojs/kv/rtc` directly don't pay for the NVS backend. `KVError` and

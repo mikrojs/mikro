@@ -1,4 +1,4 @@
-import {mikroCommand as mikro, type PkgManager} from '../../pkg-manager.js'
+import {mikroCommand as mikro, type PkgManager} from '../../pkg-manager.ts'
 
 export interface ReadmeOptions {
   projectName: string

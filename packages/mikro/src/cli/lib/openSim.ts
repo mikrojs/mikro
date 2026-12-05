@@ -11,10 +11,10 @@
  * then connects via `connectSim`.
  */
 
-import {connectSim, type SimConnection} from './connectSim.js'
-import {getMikroDir} from './projectRoot.js'
-import {loadSimConfig, type ResolvedSimConfig} from './simConfig.js'
-import {checkPid, claimPid} from './simPid.js'
+import {connectSim, type SimConnection} from './connectSim.ts'
+import {getMikroDir} from './projectRoot.ts'
+import {loadSimConfig, type ResolvedSimConfig} from './simConfig.ts'
+import {checkPid, claimPid} from './simPid.ts'
 
 export interface OpenSimOptions {
   /** Long-lived command: claim the pid file (kills predecessor). Default false. */

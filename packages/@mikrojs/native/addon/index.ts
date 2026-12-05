@@ -7,7 +7,7 @@ import type {
   NativeBindings,
   NativeMikroRuntime,
   ProfileEntry,
-} from './types.js'
+} from './types.ts'
 
 const require = createRequire(import.meta.url)
 const nodeGypBuild = require('node-gyp-build') as (pkgRoot: string) => unknown

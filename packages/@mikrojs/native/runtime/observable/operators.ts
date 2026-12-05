@@ -15,7 +15,7 @@
  * See `.claude/plans/observable.md` for the full design.
  */
 
-import type {Observable} from './types.js'
+import type {Observable} from './types.ts'
 
 type Op<A, B> = (source: Observable<A>) => Observable<B>
 

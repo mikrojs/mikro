@@ -40,8 +40,8 @@ import {
   type ReadyEvent,
   type ReplEvent,
   type ReplSession,
-} from '../session.js'
-import {createSerialTransport} from '../transport.js'
+} from '../session.ts'
+import {createSerialTransport} from '../transport.ts'
 
 /** How long to keep trying to reopen the port before giving up. Defaults
  *  to Infinity: once the initial connect has succeeded, the supervisor

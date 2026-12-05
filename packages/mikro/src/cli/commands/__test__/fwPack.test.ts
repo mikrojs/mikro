@@ -18,25 +18,25 @@ import pkg from 'mikro/package.json' with {type: 'json'}
 import {afterAll, afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 const agent = vi.hoisted(() => ({mode: false}))
-vi.mock('../../lib/agent.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../lib/agent.js')>()),
+vi.mock('../../lib/agent.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/agent.ts')>()),
   isAgentMode: () => agent.mode,
 }))
 
 // `fw build --flash` runs `mikro flash`, which needs a device: record the call
 const flashed = vi.hoisted(() => ({calls: [] as unknown[][], code: 0}))
-vi.mock('../fw/shared.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../fw/shared.js')>()),
+vi.mock('../fw/shared.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../fw/shared.ts')>()),
   flashBuiltImage: (...args: unknown[]) => {
     flashed.calls.push(args)
     return flashed.code
   },
 }))
 
-const {run} = await import('../fw/pack.js')
-const {run: runBuild} = await import('../fw/build.js')
-const {run: runCheck} = await import('../fw/check.js')
-const {run: runList} = await import('../fw/list.js')
+const {run} = await import('../fw/pack.ts')
+const {run: runBuild} = await import('../fw/build.ts')
+const {run: runCheck} = await import('../fw/check.ts')
+const {run: runList} = await import('../fw/list.ts')
 
 /* `mikro fw pack`, `build` and `check` against a fake idf.py that writes a
  * finished build into -B. */

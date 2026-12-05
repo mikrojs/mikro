@@ -1,12 +1,12 @@
 /* eslint-disable no-console */
 import type {InferValue} from '@optique/core/parser'
 
-import {agentError, agentResult, isAgentMode} from '../../lib/agent.js'
-import {openSim} from '../../lib/openSim.js'
-import {readSecretValue} from '../../lib/secretInput.js'
-import type {ReplSession} from '../../lib/session.js'
-import {SimAlreadyRunningError} from '../../lib/simPid.js'
-import type {args} from './env.args.js'
+import {agentError, agentResult, isAgentMode} from '../../lib/agent.ts'
+import {openSim} from '../../lib/openSim.ts'
+import {readSecretValue} from '../../lib/secretInput.ts'
+import type {ReplSession} from '../../lib/session.ts'
+import {SimAlreadyRunningError} from '../../lib/simPid.ts'
+import type {args} from './env.args.ts'
 
 type EnvSub = InferValue<typeof args>['envSub']
 

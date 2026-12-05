@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {rewriteConfigImports} from '../loadMikroConfig.js'
+import {rewriteConfigImports} from '../loadMikroConfig.ts'
 
 const SCHEMA_URL = 'file:///resolved/mikro/schema.js'
 

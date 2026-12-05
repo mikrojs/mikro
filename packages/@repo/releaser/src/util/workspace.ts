@@ -2,7 +2,7 @@ import {execSync} from 'node:child_process'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 
-import {MONOREPO_ROOT} from './repo.js'
+import {MONOREPO_ROOT} from './repo.ts'
 
 export interface PnpmPackage {
   name: string

@@ -8,34 +8,34 @@ import {getEsptoolPath} from '@mikrojs/esptool'
 import {boardFileName, FULL_IMAGE, readFirmwareJson} from '@mikrojs/firmware/boards'
 import {lastValueFrom} from 'rxjs'
 
-import {writeBoardName} from './boardName.js'
+import {writeBoardName} from './boardName.ts'
 import {
   type BoardInfo,
   bundledBoards,
   discoverBoards,
   onGenericImage,
   staleImage,
-} from './boards.js'
-import type {DeviceBoard} from './bundledFirmware.js'
-import {didYouMean} from './didYouMean.js'
-import {paths} from './envPaths.js'
-import {UserError} from './errorMessage.js'
+} from './boards.ts'
+import type {DeviceBoard} from './bundledFirmware.ts'
+import {didYouMean} from './didYouMean.ts'
+import {paths} from './envPaths.ts'
+import {UserError} from './errorMessage.ts'
 import {
   type FlasherArgs,
   type FlashSize,
   getWriteFlashMultiArgs,
   readFlasherArgs,
-} from './esptool.js'
-import {type Chip, resolveFrom} from './firmware.js'
-import {formatSize} from './formatSize.js'
-import {ospawn} from './ospawn.js'
+} from './esptool.ts'
+import {type Chip, resolveFrom} from './firmware.ts'
+import {formatSize} from './formatSize.ts'
+import {ospawn} from './ospawn.ts'
 import {
   filesystemLoss,
   growFilesystemToFlash,
   PARTITION_TABLE_OFFSET,
   PARTITION_TABLE_SIZE,
   userSize,
-} from './partitionTable.js'
+} from './partitionTable.ts'
 
 export const DEFAULT_FLASH_BAUD = 460800
 

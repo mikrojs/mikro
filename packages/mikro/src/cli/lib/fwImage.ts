@@ -14,10 +14,10 @@ import {
   readGenericBoardJson,
 } from '@mikrojs/firmware/boards'
 
-import {boardBuildDir, staleImage} from './boards.js'
-import {UserError} from './errorMessage.js'
-import {readFlasherArgs} from './esptool.js'
-import {checkFirmwareCompat} from './firmwareCompat.js'
+import {boardBuildDir, staleImage} from './boards.ts'
+import {UserError} from './errorMessage.ts'
+import {readFlasherArgs} from './esptool.ts'
+import {checkFirmwareCompat} from './firmwareCompat.ts'
 
 /** The files of the image in `dir`, relative to it: flasher_args.json, the
  *  files it flashes, and firmware.json (which builds before it lack). */

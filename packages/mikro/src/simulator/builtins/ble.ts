@@ -1,4 +1,4 @@
-import type {BuiltinDefinition} from './types.js'
+import type {BuiltinDefinition} from './types.ts'
 
 // ble uses a raw source module (not RPC) to match the native class shape exactly
 // and keep its synchronous getter/setter semantics.

@@ -1,14 +1,14 @@
 import {Subject} from 'rxjs'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
-import {DeviceNotFoundError} from '../../lib/deploy.js'
-import {UserError} from '../../lib/errorMessage.js'
-import type {ReplEvent} from '../../lib/session.js'
-import {PortOpenError} from '../../lib/transport.js'
-import {run} from '../logs.js'
+import {DeviceNotFoundError} from '../../lib/deploy.ts'
+import {UserError} from '../../lib/errorMessage.ts'
+import type {ReplEvent} from '../../lib/session.ts'
+import {PortOpenError} from '../../lib/transport.ts'
+import {run} from '../logs.ts'
 
 const {openSession} = vi.hoisted(() => ({openSession: vi.fn()}))
-vi.mock('../../lib/serial/openSession.js', () => ({openSession}))
+vi.mock('../../lib/serial/openSession.ts', () => ({openSession}))
 
 afterEach(() => {
   vi.restoreAllMocks()

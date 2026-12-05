@@ -3,8 +3,8 @@
 // operators section of mik_observable.cpp: same argument checks, same
 // subscription order, same completion rules.
 
-import {Observable} from './native-observable.node-shim.js'
-import type {Subscriber} from './types.js'
+import {Observable} from './native-observable.node-shim.ts'
+import type {Subscriber} from './types.ts'
 
 type Obs = Observable<unknown, unknown>
 type Sub = Subscriber<unknown>

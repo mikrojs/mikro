@@ -4,9 +4,9 @@ import {dirname, isAbsolute, join} from 'node:path'
 
 import {afterEach, describe, expect, it} from 'vitest'
 
-import {applyRewrites, type FileSystem, traceImports} from '../src/index.js'
-import {type Package, pkg, pnpmInstall} from './install.js'
-import {memoryFs} from './memoryFs.js'
+import {applyRewrites, type FileSystem, traceImports} from '../src/index.ts'
+import {type Package, pkg, pnpmInstall} from './install.ts'
+import {memoryFs} from './memoryFs.ts'
 
 async function trace(
   fs: FileSystem,

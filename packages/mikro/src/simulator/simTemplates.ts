@@ -1,9 +1,9 @@
-import {gpioBuiltin} from './builtins/gpio.js'
-import {httpBuiltin} from './builtins/http.js'
-import {i2cBuiltin} from './builtins/i2c.js'
-import {spiBuiltin} from './builtins/spi.js'
-import type {BuiltinName} from './builtins/types.js'
-import {wifiBuiltin} from './builtins/wifi.js'
+import {gpioBuiltin} from './builtins/gpio.ts'
+import {httpBuiltin} from './builtins/http.ts'
+import {i2cBuiltin} from './builtins/i2c.ts'
+import {spiBuiltin} from './builtins/spi.ts'
+import type {BuiltinName} from './builtins/types.ts'
+import {wifiBuiltin} from './builtins/wifi.ts'
 
 /** Builtin names that get auto-scaffolded when first used without a user stub */
 export const SCAFFOLDABLE_BUILTINS = new Set<BuiltinName>(['wifi', 'http', 'gpio', 'i2c', 'spi'])

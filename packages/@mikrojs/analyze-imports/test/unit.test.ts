@@ -3,7 +3,7 @@ import {join} from 'node:path'
 
 import {describe, expect, it} from 'vitest'
 
-import {traceImports} from '../src/index.js'
+import {traceImports} from '../src/index.ts'
 
 const testDir = join(import.meta.dirname, 'unit')
 // Every other fixture has to trace without a problem.

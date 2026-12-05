@@ -4,8 +4,8 @@ import {stripTypeScriptTypes} from 'node:module'
 import * as pathlib from 'node:path'
 import {pathToFileURL} from 'node:url'
 
-import type {MikroEnv, MikroJSConfig} from '../../_exports/index.js'
-import {UserError} from './errorMessage.js'
+import type {MikroEnv, MikroJSConfig} from '../../_exports/index.ts'
+import {UserError} from './errorMessage.ts'
 
 /**
  * Resolve the config for `env`: the base config (every field except `env`)

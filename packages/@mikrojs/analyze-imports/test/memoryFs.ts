@@ -1,6 +1,6 @@
 import {dirname, resolve, sep} from 'node:path'
 
-import type {FileSystem} from '../src/index.js'
+import type {FileSystem} from '../src/index.ts'
 
 /** An in-memory tree. `files` maps absolute paths to contents, `links` maps
  *  absolute paths to symlink targets (relative targets are relative to the link's

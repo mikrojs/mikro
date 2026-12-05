@@ -21,7 +21,7 @@ import {
   sha256File,
   snapshotVersion,
   writeManifest,
-} from '../ota.js'
+} from '../ota.ts'
 
 const execFileAsync = promisify(execFile)
 

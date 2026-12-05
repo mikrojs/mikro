@@ -13,7 +13,7 @@ import {
   taggedUnion,
   tuple,
   union,
-} from '../core.js'
+} from '../core.ts'
 
 /* InferRead is the read type: what applyDefaults alone can hand back. A field
  * defaults cannot fill reads as optional; Infer keeps it required, because

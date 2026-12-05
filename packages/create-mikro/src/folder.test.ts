@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {projectNameProblem, targetDirProblem} from './folder.js'
+import {projectNameProblem, targetDirProblem} from './folder.ts'
 
 describe('where a project can go', () => {
   let cwd: string

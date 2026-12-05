@@ -2,8 +2,8 @@ import {firstValueFrom} from 'rxjs'
 import type {SerialPort} from 'serialport'
 import {describe, expect, it, type MockInstance, vi} from 'vitest'
 
-import {UserError} from '../errorMessage.js'
-import {createSerialTransport, openSerial, serialOpenError} from '../transport.js'
+import {UserError} from '../errorMessage.ts'
+import {createSerialTransport, openSerial, serialOpenError} from '../transport.ts'
 
 const {MockSerialPort, nextOpen} = await vi.hoisted(async () => {
   const {EventEmitter} = await import('node:events')

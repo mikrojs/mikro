@@ -1,4 +1,4 @@
-import type {BuiltinDefinition} from './types.js'
+import type {BuiltinDefinition} from './types.ts'
 
 // nvs_kv mirrors the firmware NVS contract: values must survive process
 // restarts (firmware NVS survives power cycles). The QuickJS-side stub

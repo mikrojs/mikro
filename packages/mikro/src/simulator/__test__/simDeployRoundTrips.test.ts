@@ -19,10 +19,10 @@ import {
   CMD_DEPLOY_KEEP_MANY,
   CMD_RUNTIME_PAUSE,
   CMD_RUNTIME_RESUME,
-} from '../../cli/lib/protocol.js'
-import {connectRepl, type DeployFile, type ReplSession} from '../../cli/lib/session.js'
-import {createSimTransport} from '../../cli/lib/simTransport.js'
-import type {Transport} from '../../cli/lib/transport.js'
+} from '../../cli/lib/protocol.ts'
+import {connectRepl, type DeployFile, type ReplSession} from '../../cli/lib/session.ts'
+import {createSimTransport} from '../../cli/lib/simTransport.ts'
+import type {Transport} from '../../cli/lib/transport.ts'
 
 const FILE_COUNT = 40
 

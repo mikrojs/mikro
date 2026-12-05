@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
-import {rerunCommand} from '../pkgManager.js'
+import {rerunCommand} from '../pkgManager.ts'
 
 const originalArgv = process.argv
 

@@ -4,8 +4,8 @@ import type {InferValue} from '@optique/core/parser'
 import {option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
 
-import {formatChangelog} from '../util/changelogFormat.js'
-import {findReleaseBase, getCommitsSince} from '../util/commits.js'
+import {formatChangelog} from '../util/changelogFormat.ts'
+import {findReleaseBase, getCommitsSince} from '../util/commits.ts'
 
 export const args = command(
   'release-pr-body',

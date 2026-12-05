@@ -2,17 +2,17 @@
 import type {InferValue} from '@optique/core/parser'
 import {firstValueFrom} from 'rxjs'
 
-import {agentError, agentResult, isAgentMode} from '../lib/agent.js'
-import {rememberDeviceForPort} from '../lib/deviceCache.js'
+import {agentError, agentResult, isAgentMode} from '../lib/agent.ts'
+import {rememberDeviceForPort} from '../lib/deviceCache.ts'
 import {
   deviceGeneratedName,
   encodeDeviceName,
   NAME_KV,
   validateDeviceName,
-} from '../lib/deviceName.js'
-import {describeError} from '../lib/errorMessage.js'
-import {openSession} from '../lib/serial/openSession.js'
-import type {args} from './name.args.js'
+} from '../lib/deviceName.ts'
+import {describeError} from '../lib/errorMessage.ts'
+import {openSession} from '../lib/serial/openSession.ts'
+import type {args} from './name.args.ts'
 
 type Args = InferValue<typeof args>
 

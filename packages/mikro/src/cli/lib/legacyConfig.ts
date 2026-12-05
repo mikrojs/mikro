@@ -1,4 +1,4 @@
-import {UserError} from './errorMessage.js'
+import {UserError} from './errorMessage.ts'
 
 /**
  * The package.json config namespace was renamed from `mikrojs` to `mikro`.

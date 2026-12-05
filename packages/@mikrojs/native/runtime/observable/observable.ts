@@ -1,6 +1,6 @@
 import {from, Observable, of} from 'native:mikro/observable'
 
-import type {Subscription} from './types.js'
+import type {Subscription} from './types.ts'
 
 export {from, Observable, of}
 

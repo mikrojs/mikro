@@ -1,4 +1,4 @@
-import type {BuiltinDefinition} from './types.js'
+import type {BuiltinDefinition} from './types.ts'
 
 // sleep uses a raw source module so deepSleep can use setTimeout + restart.
 export const sleepBuiltin: BuiltinDefinition = {

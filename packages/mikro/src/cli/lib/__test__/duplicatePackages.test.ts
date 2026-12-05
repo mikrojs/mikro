@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {formatDuplicatePackagesNotice} from '../duplicatePackages.js'
+import {formatDuplicatePackagesNotice} from '../duplicatePackages.ts'
 
 describe('formatDuplicatePackagesNotice', () => {
   it('returns undefined when there are no duplicates', () => {

@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
-import {UserError} from '../errorMessage.js'
-import {runCommand} from '../runCommand.js'
+import {UserError} from '../errorMessage.ts'
+import {runCommand} from '../runCommand.ts'
 
 afterEach(() => {
   vi.restoreAllMocks()

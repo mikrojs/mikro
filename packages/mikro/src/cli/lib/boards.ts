@@ -12,8 +12,8 @@ import {
 } from '@mikrojs/firmware/boards'
 import {findPackageDir} from '@mikrojs/firmware/manifest'
 
-import {bundledBoardsDir, bundledImages} from './bundledImages.js'
-import {assertNoLegacyMikroConfig} from './legacyConfig.js'
+import {bundledBoardsDir, bundledImages} from './bundledImages.ts'
+import {assertNoLegacyMikroConfig} from './legacyConfig.ts'
 
 export interface BoardInfo {
   /** The board's name, as its firmware reports it ("@acme/boards/t-display",

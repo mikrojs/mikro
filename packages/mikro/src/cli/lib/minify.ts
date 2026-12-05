@@ -1,5 +1,5 @@
-import type {Minifier, MinifyLevel} from '../../_exports/index.js'
-import {UserError} from './errorMessage.js'
+import type {Minifier, MinifyLevel} from '../../_exports/index.ts'
+import {UserError} from './errorMessage.ts'
 
 export async function minifyJs(
   code: string,

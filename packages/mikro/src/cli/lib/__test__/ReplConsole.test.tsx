@@ -4,7 +4,7 @@ import {cleanup, render} from 'ink-testing-library'
 import {BehaviorSubject, EMPTY} from 'rxjs'
 import {afterEach, describe, expect, it} from 'vitest'
 
-import {ReplConsole} from '../serial/ReplConsole.js'
+import {ReplConsole} from '../serial/ReplConsole.tsx'
 import {
   createInitialState,
   EMPTY_HINT,
@@ -14,7 +14,7 @@ import {
   type ReplAction,
   type ReplHandle,
   type ReplMachineState,
-} from '../serial/replStateMachine.js'
+} from '../serial/replStateMachine.ts'
 
 /** A handle over the real reducer, driven synchronously from the test */
 function fakeRepl() {

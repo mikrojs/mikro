@@ -1,7 +1,7 @@
 import {err, ok} from 'mikro/result'
 import * as native from 'native:mikro/fs'
 
-import type {Result} from '../result/types.js'
+import type {Result} from '../result/types.ts'
 import type {
   DirEntry,
   FSError,
@@ -9,7 +9,7 @@ import type {
   ReadStreamOptions,
   StatResult,
   WriteFileOptions,
-} from './types.js'
+} from './types.ts'
 
 // native:mikro/fs emits typed FSError variants directly (see mik__fs_err_result in
 // src/fs.cpp), including the `path` field for path-level operations. These

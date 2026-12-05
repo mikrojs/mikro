@@ -1,6 +1,6 @@
 import {Observable} from 'native:mikro/observable'
 
-import type {Subscriber} from './types.js'
+import type {Subscriber} from './types.ts'
 
 /* Lazy-attach Observable: native.on is only called once a JS subscriber
  * appears, and native.off runs when the last one unsubscribes. Code paths

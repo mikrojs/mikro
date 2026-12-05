@@ -8,7 +8,7 @@ import {option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
 import semver from 'semver'
 
-import {MONOREPO_ROOT} from '../util/repo.js'
+import {MONOREPO_ROOT} from '../util/repo.ts'
 
 export const args = command(
   'tag',

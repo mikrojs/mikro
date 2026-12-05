@@ -14,8 +14,8 @@ import {type InferValue, parseSync} from '@optique/core/parser'
 import {render} from 'ink-testing-library'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {args} from '../build.args.js'
-import Build, {run} from '../build.js'
+import {args} from '../build.args.ts'
+import Build, {run} from '../build.tsx'
 
 type Args = InferValue<typeof args>
 

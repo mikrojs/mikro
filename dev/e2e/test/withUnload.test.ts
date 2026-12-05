@@ -24,7 +24,7 @@ describe('withUnload', () => {
 
     // index -> sensor -> util, index -> report -> util (diamond). The callback
     // returns the heap reading taken while the tree is still loaded.
-    const loaded = await withUnload(import('./fixtures/phase/index.js'), (phase) => {
+    const loaded = await withUnload(import('./fixtures/phase/index.ts'), (phase) => {
       assert.equal(phase.run(), 'entry-000000/entry-000003')
       return memoryUsage().heapUsed
     })
@@ -49,7 +49,7 @@ describe('withUnload', () => {
 
     // Re-loading re-evaluates every module — proving the unload of the root AND
     // its now-orphaned transitive deps was real.
-    const again = await withUnload(import('./fixtures/phase/index.js'), (p) => p.run())
+    const again = await withUnload(import('./fixtures/phase/index.ts'), (p) => p.run())
     assert.equal(again, 'entry-000000/entry-000003')
     assert.equal(g.__phaseEvals?.index, 2, 'index re-evaluated after unload')
     assert.equal(g.__phaseEvals?.sensor, 2, 'sensor re-evaluated after unload')
@@ -61,17 +61,17 @@ describe('withUnload', () => {
     const g = globalThis as unknown as {__phaseEvals?: Evals}
 
     // holder imports ./dep.js and is kept alive for the whole test.
-    const holder = await import('./fixtures/shared/holder.js')
+    const holder = await import('./fixtures/shared/holder.ts')
     assert.equal(g.__phaseEvals?.sharedHolder, 1)
     assert.equal(g.__phaseEvals?.sharedDep, 1)
 
     // phase also imports ./dep.js, but we dispose it.
-    const result = await withUnload(import('./fixtures/shared/phase.js'), (p) => p.compute())
+    const result = await withUnload(import('./fixtures/shared/phase.ts'), (p) => p.compute())
     assert.equal(result, 14)
     assert.equal(g.__phaseEvals?.sharedPhase, 1)
 
     // The disposed phase re-evaluates on re-load (it was unloaded)...
-    const again = await withUnload(import('./fixtures/shared/phase.js'), (p) => p.compute())
+    const again = await withUnload(import('./fixtures/shared/phase.ts'), (p) => p.compute())
     assert.equal(again, 14)
     assert.equal(g.__phaseEvals?.sharedPhase, 2, 'phase was unloaded and reloaded')
 

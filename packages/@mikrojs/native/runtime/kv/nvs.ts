@@ -2,8 +2,8 @@ import {KVError, makeCreateValue, mapKvError} from 'mikro/kv/shared'
 import {err, ok} from 'mikro/result'
 import {clear, get, info, remove, set, sysClear} from 'native:mikro/nvs_kv'
 
-import type {Result} from '../result/types.js'
-import type {KVError as KVErrorType, NvsStorage} from './types.js'
+import type {Result} from '../result/types.ts'
+import type {KVError as KVErrorType, NvsStorage} from './types.ts'
 
 // Loaded in isolation: this file avoids `native:mikro/rtc`, so apps importing
 // `mikrojs/kv/nvs` directly don't pay for the RTC backend. `KVError` and

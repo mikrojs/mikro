@@ -1,10 +1,10 @@
 import {command, constant, message, or} from '@optique/core'
 import {object} from '@optique/core/constructs'
 
-import {args as buildArgs} from './fw/build.args.js'
-import {args as checkArgs} from './fw/check.args.js'
-import {args as listArgs} from './fw/list.args.js'
-import {args as packArgs} from './fw/pack.args.js'
+import {args as buildArgs} from './fw/build.args.ts'
+import {args as checkArgs} from './fw/check.args.ts'
+import {args as listArgs} from './fw/list.args.ts'
+import {args as packArgs} from './fw/pack.args.ts'
 
 export const args = command(
   'fw',

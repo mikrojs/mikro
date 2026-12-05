@@ -1,7 +1,7 @@
 import {RuleTester} from '@typescript-eslint/rule-tester'
 import {afterAll, describe, it} from 'vitest'
 
-import {noUnhandledResult} from './no-unhandled-result.js'
+import {noUnhandledResult} from './no-unhandled-result.ts'
 
 RuleTester.afterAll = afterAll
 RuleTester.describe = describe

@@ -12,9 +12,9 @@ import {
   type ConfiguredImage,
 } from '@mikrojs/firmware/boards'
 
-import {boardBuildDir, boardProjectDir} from './boards.js'
-import {UserError} from './errorMessage.js'
-import {rewriteConfigImports} from './loadMikroConfig.js'
+import {boardBuildDir, boardProjectDir} from './boards.ts'
+import {UserError} from './errorMessage.ts'
+import {rewriteConfigImports} from './loadMikroConfig.ts'
 
 /** A board package's config: at its root, next to package.json. */
 export const BOARDS_CONFIG = 'boards.config.ts'

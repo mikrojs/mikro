@@ -25,8 +25,8 @@ import * as pathlib from 'node:path'
 import {defer, firstValueFrom, of, Subject} from 'rxjs'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {readBootSnapshot, readSnapshot, writeSnapshot} from '../heapSnapshots.js'
-import type {ReadyEvent, ReplEvent, ReplSession, TestEvent} from '../session.js'
+import {readBootSnapshot, readSnapshot, writeSnapshot} from '../heapSnapshots.ts'
+import type {ReadyEvent, ReplEvent, ReplSession, TestEvent} from '../session.ts'
 import {
   applyHeapSnapshot,
   collectManifestEvents,
@@ -38,7 +38,7 @@ import {
   runTestManifestIsolated,
   type TestFileResult,
   type TestManifestCallbacks,
-} from '../testRunner.js'
+} from '../testRunner.ts'
 
 // ── Mock session ────────────────────────────────────────────────────
 

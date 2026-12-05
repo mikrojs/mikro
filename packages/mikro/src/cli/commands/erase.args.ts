@@ -2,7 +2,7 @@ import {command, constant, message, object, optional} from '@optique/core'
 import {flag, option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
 
-import {port} from '../lib/portValueParser.js'
+import {port} from '../lib/portValueParser.ts'
 
 export const args = command(
   'erase',

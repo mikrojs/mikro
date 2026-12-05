@@ -7,7 +7,7 @@ import {
   formatBestEffortWarning,
   formatCustomIncompatibleError,
   formatIncompatibleError,
-} from '../firmwareCompat.js'
+} from '../firmwareCompat.ts'
 
 const cliVersion = pkg.version
 

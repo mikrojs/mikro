@@ -1,4 +1,4 @@
-import type {DeployEvent} from './session.js'
+import type {DeployEvent} from './session.ts'
 
 /**
  * Format a DeployEvent as a single-line progress string, or null if the

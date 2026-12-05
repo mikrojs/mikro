@@ -1,5 +1,5 @@
-import {send} from './report.js'
-import {read} from './sensor.js'
+import {send} from './report.ts'
+import {read} from './sensor.ts'
 
 const g = globalThis as unknown as {__phaseEvals?: Record<string, number>}
 g.__phaseEvals ??= {}

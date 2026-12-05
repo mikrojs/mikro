@@ -15,8 +15,8 @@ import {filter, firstValueFrom, lastValueFrom, take, timeout, toArray} from 'rxj
 import {SerialPort} from 'serialport'
 import {afterAll, beforeAll, describe, expect, it} from 'vitest'
 
-import {connectRepl, type ReplEvent, type ReplSession} from '../session.js'
-import {createSerialTransport, type Transport} from '../transport.js'
+import {connectRepl, type ReplEvent, type ReplSession} from '../session.ts'
+import {createSerialTransport, type Transport} from '../transport.ts'
 
 const DEVICE_PORT = process.env['DEVICE_PORT']
 const DEVICE_TEST = process.env['DEVICE_TEST'] === '1' || !!DEVICE_PORT

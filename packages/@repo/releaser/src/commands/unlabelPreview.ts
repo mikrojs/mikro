@@ -5,8 +5,8 @@ import type {InferValue} from '@optique/core/parser'
 import {option} from '@optique/core/primitives'
 import {integer} from '@optique/core/valueparser'
 
-import {PREVIEW_LABEL} from '../util/constants.js'
-import {octokit, repoSlug} from '../util/octokit.js'
+import {PREVIEW_LABEL} from '../util/constants.ts'
+import {octokit, repoSlug} from '../util/octokit.ts'
 
 export const args = command(
   'unlabel-preview',

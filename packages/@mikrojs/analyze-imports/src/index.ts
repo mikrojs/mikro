@@ -1,10 +1,10 @@
-export type {FileKind, FileSystem} from './fs.js'
-export {nodeFileSystem} from './fs.js'
-export type {DeployedFile, GeneratedFile, Rewrite, SourceFile} from './layout.js'
+export type {FileKind, FileSystem} from './fs.ts'
+export {nodeFileSystem} from './fs.ts'
+export type {DeployedFile, GeneratedFile, Rewrite, SourceFile} from './layout.ts'
 export {
   applyRewrites,
   traceImports,
   type TraceImportsOptions,
   type TraceImportsResult,
-} from './trace.js'
-export type {DuplicatePackage} from './types.js'
+} from './trace.ts'
+export type {DuplicatePackage} from './types.ts'

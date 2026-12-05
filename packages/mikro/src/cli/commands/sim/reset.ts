@@ -5,8 +5,8 @@ import * as readline from 'node:readline/promises'
 
 import figures from 'figures'
 
-import {getMikroDir} from '../../lib/projectRoot.js'
-import {checkPid, SimAlreadyRunningError} from '../../lib/simPid.js'
+import {getMikroDir} from '../../lib/projectRoot.ts'
+import {checkPid, SimAlreadyRunningError} from '../../lib/simPid.ts'
 
 const green = (s: string) => `\x1b[32m${s}\x1b[0m`
 const yellow = (s: string) => `\x1b[33m${s}\x1b[0m`

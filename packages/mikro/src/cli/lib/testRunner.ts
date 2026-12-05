@@ -16,12 +16,12 @@ import {
   tap,
 } from 'rxjs'
 
-import type {Minifier, MinifyLevel} from '../../_exports/index.js'
-import {type BuildFeatures, buildTests, entryRootDir} from './build.js'
-import {collectFiles, type EnvVar} from './deploy.js'
-import {formatDuplicatePackagesNotice} from './duplicatePackages.js'
-import {UserError} from './errorMessage.js'
-import {missingFeaturesError} from './featureGate.js'
+import type {Minifier, MinifyLevel} from '../../_exports/index.ts'
+import {type BuildFeatures, buildTests, entryRootDir} from './build.ts'
+import {collectFiles, type EnvVar} from './deploy.ts'
+import {formatDuplicatePackagesNotice} from './duplicatePackages.ts'
+import {UserError} from './errorMessage.ts'
+import {missingFeaturesError} from './featureGate.ts'
 import {
   applyBootSnapshot,
   type BootFigures,
@@ -34,9 +34,9 @@ import {
   sysTolerance,
   type TestFigures,
   writeSnapshot,
-} from './heapSnapshots.js'
-import {resolveProjectRoot} from './projectRoot.js'
-import type {DeployEvent, ReplEvent, ReplSession, TestEvent} from './session.js'
+} from './heapSnapshots.ts'
+import {resolveProjectRoot} from './projectRoot.ts'
+import type {DeployEvent, ReplEvent, ReplSession, TestEvent} from './session.ts'
 
 /**
  * Resolve the deploy root directory for a test run.

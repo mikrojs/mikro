@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-import {describeError, UserError} from './errorMessage.js'
+import {describeError, UserError} from './errorMessage.ts'
 
 /**
  * Start a one-shot command. Commands that report their own failures exit on

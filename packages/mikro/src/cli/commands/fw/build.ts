@@ -15,11 +15,11 @@ import {
 import {findPackageRoot} from '@mikrojs/firmware/manifest'
 import type {InferValue} from '@optique/core/parser'
 
-import {agentError, agentResult, isAgentMode} from '../../lib/agent.js'
-import {boardBuildDir, boardProjectDir} from '../../lib/boards.js'
-import {BOARDS_CONFIG, loadBoardsConfig, selectBoards} from '../../lib/boardsConfig.js'
-import {displayPath} from '../../lib/displayPath.js'
-import {UserError} from '../../lib/errorMessage.js'
+import {agentError, agentResult, isAgentMode} from '../../lib/agent.ts'
+import {boardBuildDir, boardProjectDir} from '../../lib/boards.ts'
+import {BOARDS_CONFIG, loadBoardsConfig, selectBoards} from '../../lib/boardsConfig.ts'
+import {displayPath} from '../../lib/displayPath.ts'
+import {UserError} from '../../lib/errorMessage.ts'
 import {
   boardPackageProblems,
   builtImageProblems,
@@ -29,8 +29,8 @@ import {
   writeBoardImage,
   writeBoardImages,
   writeGenericBoard,
-} from '../../lib/fwImage.js'
-import type {args} from './build.args.js'
+} from '../../lib/fwImage.ts'
+import type {args} from './build.args.ts'
 import {
   buildBoard,
   buildBoardLogged,
@@ -38,7 +38,7 @@ import {
   flashBuiltImage,
   pickBoard,
   pickImage,
-} from './shared.js'
+} from './shared.ts'
 
 type Args = InferValue<typeof args>
 

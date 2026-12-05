@@ -5,15 +5,15 @@ import * as path from 'node:path'
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {UserError} from '../errorMessage.js'
+import {UserError} from '../errorMessage.ts'
 import {
   assertFilesystemKept,
   flashFirmware,
   type FlashPlan,
   resolveFlashPlan,
-} from '../flashFirmware.js'
-import {growFilesystemToFlash, parsePartitionTable} from '../partitionTable.js'
-import {appImage} from './appImage.js'
+} from '../flashFirmware.ts'
+import {growFilesystemToFlash, parsePartitionTable} from '../partitionTable.ts'
+import {appImage} from './appImage.ts'
 
 const {execFile, spawned, firmwareDir, installed, cache} = vi.hoisted(() => ({
   execFile: vi.fn(),
@@ -27,15 +27,15 @@ const {execFile, spawned, firmwareDir, installed, cache} = vi.hoisted(() => ({
 }))
 vi.mock('node:child_process', () => ({execFile}))
 vi.mock('@mikrojs/esptool', () => ({getEsptoolPath: async () => '/fixture/esptool'}))
-vi.mock('../boards.js', async (importOriginal) => ({
-  onGenericImage: (await importOriginal<typeof import('../boards.js')>()).onGenericImage,
+vi.mock('../boards.ts', async (importOriginal) => ({
+  onGenericImage: (await importOriginal<typeof import('../boards.ts')>()).onGenericImage,
   bundledBoards: () => [
     {name: 'esp32c6-generic', chip: 'esp32c6', bundled: true, dir: firmwareDir.current},
   ],
   discoverBoards: async () => ({boards: installed.boards, problems: []}),
   staleImage: () => undefined,
 }))
-vi.mock('../ospawn.js', async () => {
+vi.mock('../ospawn.ts', async () => {
   const {of} = await import('rxjs')
   return {
     ospawn: (_file: string, args: string[]) => {
@@ -44,8 +44,8 @@ vi.mock('../ospawn.js', async () => {
     },
   }
 })
-vi.mock('../firmware.js', () => ({resolveFrom: async () => firmwareDir.current}))
-vi.mock('../envPaths.js', () => ({
+vi.mock('../firmware.ts', () => ({resolveFrom: async () => firmwareDir.current}))
+vi.mock('../envPaths.ts', () => ({
   paths: {
     get cache() {
       return cache.current

@@ -1,4 +1,4 @@
-import type {Result} from '../result/types.js'
+import type {Result} from '../result/types.ts'
 
 type Primitive = string | number | boolean
 

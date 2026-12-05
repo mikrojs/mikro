@@ -12,7 +12,7 @@ import * as pathlib from 'node:path'
 
 import {afterAll, afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {run} from '../idf.js'
+import {run} from '../idf.ts'
 
 /* `mikro idf` against a fake idf.py and a fake eim on a controlled PATH. */
 

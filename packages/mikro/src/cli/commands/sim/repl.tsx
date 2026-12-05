@@ -1,11 +1,11 @@
 import {Text} from 'ink'
 import {useCallback, useEffect, useState} from 'react'
 
-import {agentEmit, agentResult, createAgentStdinReader} from '../../lib/agent.js'
-import {openSim, type OpenSimResult} from '../../lib/openSim.js'
-import {ReplConsole} from '../../lib/serial/ReplConsole.js'
-import {createRepl} from '../../lib/serial/replStateMachine.js'
-import {SimAlreadyRunningError} from '../../lib/simPid.js'
+import {agentEmit, agentResult, createAgentStdinReader} from '../../lib/agent.ts'
+import {openSim, type OpenSimResult} from '../../lib/openSim.ts'
+import {ReplConsole} from '../../lib/serial/ReplConsole.tsx'
+import {createRepl} from '../../lib/serial/replStateMachine.ts'
+import {SimAlreadyRunningError} from '../../lib/simPid.ts'
 
 interface ReplConfig {
   agent?: boolean

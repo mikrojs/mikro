@@ -4,7 +4,7 @@ import {join} from 'node:path'
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {createDevRunner, type DevRunner} from '../devRunner.js'
+import {createDevRunner, type DevRunner} from '../devRunner.ts'
 
 /* The tick loop must sleep (setTimeout, at most the idle cap) rather than
  * spin on setImmediate whenever the runtime has no work, including after an

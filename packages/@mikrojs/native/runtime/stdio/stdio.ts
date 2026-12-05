@@ -1,6 +1,6 @@
 import * as native from 'native:mikro/stdio'
 
-import type {StdIn, StdOut} from './types.js'
+import type {StdIn, StdOut} from './types.ts'
 
 function createStdIn(nativeStdin: typeof native.stdin): StdIn {
   const listeners: ((buffer: Uint8Array) => void)[] = []

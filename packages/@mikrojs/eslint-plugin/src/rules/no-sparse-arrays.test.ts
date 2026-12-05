@@ -1,7 +1,7 @@
 import {RuleTester} from '@typescript-eslint/rule-tester'
 import {afterAll, describe, it} from 'vitest'
 
-import {noSparseArrays} from './no-sparse-arrays.js'
+import {noSparseArrays} from './no-sparse-arrays.ts'
 
 RuleTester.afterAll = afterAll
 RuleTester.describe = describe

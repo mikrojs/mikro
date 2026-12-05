@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs'
 
 import {describe, expect, it} from 'vitest'
 
-import {builtinModules, isTypesOnlyModule} from '../cli/lib/capabilities.js'
+import {builtinModules, isTypesOnlyModule} from '../cli/lib/capabilities.ts'
 
 type ExportEntry = string | {[condition: string]: ExportEntry}
 

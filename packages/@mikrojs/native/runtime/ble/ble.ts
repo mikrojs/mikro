@@ -2,7 +2,7 @@ import {lazyEvent} from 'mikro/observable/lazy'
 import {err, ok} from 'mikro/result'
 import {Ble as NativeBle} from 'native:mikro/ble'
 
-import type {Result} from '../result/types.js'
+import type {Result} from '../result/types.ts'
 import type {
   AdvertiseHandle,
   AdvertiseOptions,
@@ -14,9 +14,9 @@ import type {
   MtuInfo,
   Peripheral,
   Service,
-} from './types.js'
-import {parseUuid} from './uuid.js'
-import {ADV_PAYLOAD_MAX, computeAdvertisingPayloadSize, validateInterval} from './validators.js'
+} from './types.ts'
+import {parseUuid} from './uuid.ts'
+import {ADV_PAYLOAD_MAX, computeAdvertisingPayloadSize, validateInterval} from './validators.ts'
 
 // Inline constructors for the JS-side validated variants (native:mikro/ble doesn't
 // emit these — they come from validateInterval, validateServices, and the

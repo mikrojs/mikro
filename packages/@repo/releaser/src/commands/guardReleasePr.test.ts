@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vitest'
 
-import {addCaution, removeCaution} from './guardReleasePr.js'
+import {addCaution, removeCaution} from './guardReleasePr.ts'
 
 const BODY = '## Release v0.15.0\n\n- feat: things'
 

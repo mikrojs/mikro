@@ -5,8 +5,8 @@ import * as path from 'node:path'
 import {pipeline} from 'node:stream/promises'
 import {promisify} from 'node:util'
 
-import {paths} from './envPaths.js'
-import {UserError} from './errorMessage.js'
+import {paths} from './envPaths.ts'
+import {UserError} from './errorMessage.ts'
 
 const execFileAsync = promisify(execFile)
 

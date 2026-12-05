@@ -4,8 +4,8 @@ import * as pathlib from 'node:path'
 
 import {concat, Observable} from 'rxjs'
 
-import {UserError} from './errorMessage.js'
-import {assertNoLegacyMikroConfig} from './legacyConfig.js'
+import {UserError} from './errorMessage.ts'
+import {assertNoLegacyMikroConfig} from './legacyConfig.ts'
 
 /**
  * Read `mikro.predeploy` from the project's package.json. Returns an

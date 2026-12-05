@@ -1,13 +1,13 @@
 import {describe, expect, it} from 'vitest'
 
-import type {BleError} from '../types.js'
+import type {BleError} from '../types.ts'
 import {
   ADV_PAYLOAD_MAX,
   computeAdvertisingPayloadSize,
   MAX_INTERVAL_MS,
   MIN_INTERVAL_MS,
   validateInterval,
-} from '../validators.js'
+} from '../validators.ts'
 
 const factory = {
   InvalidInterval: (min: number, max: number): BleError => ({

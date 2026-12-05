@@ -5,8 +5,8 @@ import * as pathlib from 'node:path'
 import {type HostMessage, MikroRuntime} from '@mikrojs/native'
 import {Subject} from 'rxjs'
 
-import {builtinModuleNames, defaultBuiltins} from './builtins/index.js'
-import type {BuiltinName} from './builtins/types.js'
+import {builtinModuleNames, defaultBuiltins} from './builtins/index.ts'
+import type {BuiltinName} from './builtins/types.ts'
 
 const DEFAULT_MEM_LIMIT = 300 * 1024 // 300 KB
 const DEFAULT_FS_ROOT = '.mikro/sim-fs'

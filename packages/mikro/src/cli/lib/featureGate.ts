@@ -1,6 +1,6 @@
-import type {BuildFeatures, NativeNeeds} from './build.js'
-import {customFirmwareOf} from './bundledFirmware.js'
-import type {ReadyEvent} from './session.js'
+import type {BuildFeatures, NativeNeeds} from './build.ts'
+import {customFirmwareOf} from './bundledFirmware.ts'
+import type {ReadyEvent} from './session.ts'
 
 /** One-line summary of a build's firmware needs (e.g.
  * `features: wifi (imported), ble (from config), @mikrojs/drivers/sh8601 (imported)`),

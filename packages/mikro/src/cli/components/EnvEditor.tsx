@@ -2,10 +2,10 @@ import spinners from 'cli-spinners'
 import {Box, Text, useInput, useWindowSize} from 'ink'
 import {useCallback, useEffect, useState} from 'react'
 
-import {isExitKey, plainKey} from '../lib/keys.js'
-import type {EnvEntry} from '../lib/session.js'
-import {Spinner} from '../lib/Spinner.js'
-import {EMPTY_INPUT, type InputState, reduceInput, TextInput} from './TextInput.js'
+import {isExitKey, plainKey} from '../lib/keys.ts'
+import type {EnvEntry} from '../lib/session.ts'
+import {Spinner} from '../lib/Spinner.tsx'
+import {EMPTY_INPUT, type InputState, reduceInput, TextInput} from './TextInput.tsx'
 
 export interface EnvEditorConfig {
   list(): Promise<EnvEntry[]>

@@ -1,6 +1,6 @@
 import {expect, it} from 'vitest'
 
-import analyze from '../src/analyze.js'
+import analyze from '../src/analyze.ts'
 
 it('reports every import with its kind and the range of its specifier', async () => {
   const code = [

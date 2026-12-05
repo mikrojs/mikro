@@ -13,10 +13,10 @@ import * as pathlib from 'node:path'
 import {chips} from '@mikrojs/firmware'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {bundledBoards, discoverBoards, staleImage} from '../boards.js'
-import {loadBoardsConfig} from '../boardsConfig.js'
-import {bundledBoardsDir} from '../bundledImages.js'
-import {type BoardDiscovery, discoverBoard} from '../flashFirmware.js'
+import {bundledBoards, discoverBoards, staleImage} from '../boards.ts'
+import {loadBoardsConfig} from '../boardsConfig.ts'
+import {bundledBoardsDir} from '../bundledImages.ts'
+import {type BoardDiscovery, discoverBoard} from '../flashFirmware.ts'
 
 describe('bundledBoards', () => {
   it('has one <chip>-generic board per supported chip', () => {

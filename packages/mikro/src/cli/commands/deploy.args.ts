@@ -4,7 +4,7 @@ import {argument, flag, option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
 import {path} from '@optique/run'
 
-import {port} from '../lib/portValueParser.js'
+import {port} from '../lib/portValueParser.ts'
 
 export const args = command(
   'deploy',

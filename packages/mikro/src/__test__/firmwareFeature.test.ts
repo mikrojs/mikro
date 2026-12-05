@@ -1,7 +1,7 @@
 import modulesJson from '@mikrojs/native/runtime/modules.json' with {type: 'json'}
 import {describe, expect, it} from 'vitest'
 
-import type {FirmwareFeature} from '../_exports/index.js'
+import type {FirmwareFeature} from '../_exports/index.ts'
 
 // Compile-time exhaustiveness both ways: `satisfies` rejects values outside
 // the union, the Record rejects a union member missing from the list.

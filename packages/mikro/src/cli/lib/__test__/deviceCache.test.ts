@@ -7,7 +7,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 // The cache dir is redirected to a throwaway temp dir per test, and SerialPort
 // is mocked so rememberDeviceForPort can resolve a path to a serial number.
 const state = vi.hoisted(() => ({dir: ''}))
-vi.mock('../envPaths.js', () => ({
+vi.mock('../envPaths.ts', () => ({
   paths: {
     get cache() {
       return state.dir
@@ -24,7 +24,7 @@ const {
   getCachedDeviceId,
   getCachedName,
   rememberDeviceForPort,
-} = await import('../deviceCache.js')
+} = await import('../deviceCache.ts')
 
 beforeEach(() => {
   state.dir = mkdtempSync(join(tmpdir(), 'mikro-cache-'))

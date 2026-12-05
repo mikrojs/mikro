@@ -3,16 +3,16 @@ import * as pathlib from 'node:path'
 
 import {lastValueFrom, tap} from 'rxjs'
 
-import {agentEmit, agentError, agentResult, isAgentMode} from '../../lib/agent.js'
-import {build} from '../../lib/build.js'
-import {writeDevManifest} from '../../lib/configSchema.js'
-import {collectFiles, loadEnvFiles} from '../../lib/deploy.js'
-import {formatDeployEvent} from '../../lib/deployProgress.js'
-import {openSim} from '../../lib/openSim.js'
-import {parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.js'
-import {getDevBuildDir, resolveProjectRoot} from '../../lib/projectRoot.js'
-import {resolveEntry} from '../../lib/resolveEntry.js'
-import {SimAlreadyRunningError} from '../../lib/simPid.js'
+import {agentEmit, agentError, agentResult, isAgentMode} from '../../lib/agent.ts'
+import {build} from '../../lib/build.ts'
+import {writeDevManifest} from '../../lib/configSchema.ts'
+import {collectFiles, loadEnvFiles} from '../../lib/deploy.ts'
+import {formatDeployEvent} from '../../lib/deployProgress.ts'
+import {openSim} from '../../lib/openSim.ts'
+import {parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.ts'
+import {getDevBuildDir, resolveProjectRoot} from '../../lib/projectRoot.ts'
+import {resolveEntry} from '../../lib/resolveEntry.ts'
+import {SimAlreadyRunningError} from '../../lib/simPid.ts'
 
 interface RunConfig {
   entry?: string

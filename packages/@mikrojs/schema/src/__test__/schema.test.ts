@@ -13,8 +13,8 @@ import {
   taggedUnion,
   union,
   unknown,
-} from '../core.js'
-import {parse} from './parse.js'
+} from '../core.ts'
+import {parse} from './parse.ts'
 
 describe('schema', () => {
   describe('string', () => {

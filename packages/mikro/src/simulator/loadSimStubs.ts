@@ -2,7 +2,7 @@ import {existsSync, readdirSync, readFileSync} from 'node:fs'
 import {stripTypeScriptTypes} from 'node:module'
 import * as pathlib from 'node:path'
 
-import {builtinModuleNames, type BuiltinName} from './builtins/index.js'
+import {builtinModuleNames, type BuiltinName} from './builtins/index.ts'
 
 /**
  * Load user-provided sim stubs from the `sim/` directory.

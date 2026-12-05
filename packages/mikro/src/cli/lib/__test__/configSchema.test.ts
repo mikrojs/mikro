@@ -10,7 +10,7 @@ import {
   CONFIG_STALE_KVS,
   serializeConfigSchema,
   writeDevManifest,
-} from '../configSchema.js'
+} from '../configSchema.ts'
 
 describe('serializeConfigSchema', () => {
   it('rejects a schema whose defaults alone exceed the document cap', () => {

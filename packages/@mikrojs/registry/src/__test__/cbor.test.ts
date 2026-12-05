@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {decodeCbor, encodeCbor} from '../cbor.js'
+import {decodeCbor, encodeCbor} from '../cbor.ts'
 
 const hex = (s: string): Uint8Array =>
   new Uint8Array((s.match(/../g) ?? []).map((b) => parseInt(b, 16)))

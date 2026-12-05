@@ -5,8 +5,8 @@ import * as pathlib from 'node:path'
 import {filter, firstValueFrom, of, Subject} from 'rxjs'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {createDevSession, type DevSessionHandle} from '../serial/devSession.js'
-import type {ReadyEvent, ReplEvent, ReplSession} from '../session.js'
+import {createDevSession, type DevSessionHandle} from '../serial/devSession.ts'
+import type {ReadyEvent, ReplEvent, ReplSession} from '../session.ts'
 
 describe('dev session feature gate', () => {
   let originalCwd: string

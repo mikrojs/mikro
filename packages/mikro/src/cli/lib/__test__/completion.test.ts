@@ -11,8 +11,8 @@ const listMock = vi.hoisted(() =>
 
 vi.mock('serialport', () => ({SerialPort: {list: listMock}}))
 
-const {argsParser} = await import('../../program.js')
-const {args: devArgs} = await import('../../commands/dev.args.js')
+const {argsParser} = await import('../../program.ts')
+const {args: devArgs} = await import('../../commands/dev.args.ts')
 
 describe('shell completion', () => {
   it('suggests every top-level subcommand', async () => {

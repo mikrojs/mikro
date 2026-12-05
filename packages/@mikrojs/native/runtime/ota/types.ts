@@ -1,7 +1,7 @@
 import type {RequestError} from 'mikro/http/helpers'
 
-import type {CborError} from '../cbor/types.js'
-import type {Result} from '../result/types.js'
+import type {CborError} from '../cbor/types.ts'
+import type {Result} from '../result/types.ts'
 
 /** An update offered by a registry: what to fetch and how to verify it, nothing
  *  more. Whether this device should take it is the registry's decision, made

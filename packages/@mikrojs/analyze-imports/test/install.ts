@@ -1,6 +1,6 @@
 import {dirname, join, relative} from 'node:path'
 
-import {memoryFs} from './memoryFs.js'
+import {memoryFs} from './memoryFs.ts'
 
 export type Package = {files: Record<string, string>; deps?: Record<string, string>; pjson?: object}
 

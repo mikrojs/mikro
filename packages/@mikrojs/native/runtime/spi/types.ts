@@ -1,7 +1,7 @@
 /* mikro/spi, declared here and implemented in C (mik_spi.cpp). */
 
-import type {GpioInUse} from '../gpio/types.js'
-import type {Result} from '../result/types.js'
+import type {GpioInUse} from '../gpio/types.ts'
+import type {Result} from '../result/types.ts'
 
 /**
  * @public

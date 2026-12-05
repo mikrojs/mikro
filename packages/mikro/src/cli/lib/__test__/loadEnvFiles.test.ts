@@ -4,7 +4,7 @@ import * as pathlib from 'node:path'
 
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {loadEnvFiles, validateNvsKeys} from '../deploy.js'
+import {loadEnvFiles, validateNvsKeys} from '../deploy.ts'
 
 describe('loadEnvFiles', () => {
   let cwd: string

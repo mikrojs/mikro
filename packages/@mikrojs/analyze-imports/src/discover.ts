@@ -1,8 +1,8 @@
 import {dirname, join, relative, resolve} from 'node:path'
 
-import analyze, {type ImportRef} from './analyze.js'
-import {type FileSystem, realpath} from './fs.js'
-import resolveDependency, {NotFoundError, readPackageJson, type ResolveContext} from './resolve.js'
+import analyze, {type ImportRef} from './analyze.ts'
+import {type FileSystem, realpath} from './fs.ts'
+import resolveDependency, {NotFoundError, readPackageJson, type ResolveContext} from './resolve.ts'
 
 /** A directory with a package.json that has a name. */
 export interface TracedPackage {

@@ -7,10 +7,10 @@ import type {InferValue} from '@optique/core/parser'
 import {flag, option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
 
-import {isPublished} from '../util/registry.js'
-import {MONOREPO_ROOT} from '../util/repo.js'
-import {stripBuildMetadata} from '../util/version.js'
-import {getPublishablePackages, type PnpmPackage} from '../util/workspace.js'
+import {isPublished} from '../util/registry.ts'
+import {MONOREPO_ROOT} from '../util/repo.ts'
+import {stripBuildMetadata} from '../util/version.ts'
+import {getPublishablePackages, type PnpmPackage} from '../util/workspace.ts'
 
 export const args = command(
   'publish',

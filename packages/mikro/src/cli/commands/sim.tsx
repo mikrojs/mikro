@@ -1,16 +1,16 @@
 import type {InferValue} from '@optique/core/parser'
 import {type ComponentType, createElement} from 'react'
 
-import type {args} from './sim.args.js'
-import * as cleanSub from './sim/clean.js'
-import * as deploySub from './sim/deploy.js'
-import * as devSub from './sim/dev.js'
-import * as envSub from './sim/env.js'
-import * as profileSub from './sim/profile.js'
-import * as replSub from './sim/repl.js'
-import * as resetSub from './sim/reset.js'
-import * as scaffoldSub from './sim/scaffold.js'
-import * as testSub from './sim/test.js'
+import type {args} from './sim.args.ts'
+import * as cleanSub from './sim/clean.ts'
+import * as deploySub from './sim/deploy.ts'
+import * as devSub from './sim/dev.tsx'
+import * as envSub from './sim/env.ts'
+import * as profileSub from './sim/profile.ts'
+import * as replSub from './sim/repl.tsx'
+import * as resetSub from './sim/reset.ts'
+import * as scaffoldSub from './sim/scaffold.ts'
+import * as testSub from './sim/test.ts'
 
 type Args = InferValue<typeof args>
 

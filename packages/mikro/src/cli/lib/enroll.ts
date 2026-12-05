@@ -1,5 +1,5 @@
-import {UserError} from './errorMessage.js'
-import {type FetchLike, joinUrl} from './otaPublish.js'
+import {UserError} from './errorMessage.ts'
+import {type FetchLike, joinUrl} from './otaPublish.ts'
 
 /** System-store (`mik.sys`) key holding the device update key (15-byte NVS cap). */
 export const UPDATE_KEY_KV = 'ota.updateKey'

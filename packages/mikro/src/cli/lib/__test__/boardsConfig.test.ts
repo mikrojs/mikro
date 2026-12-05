@@ -14,7 +14,7 @@ import * as pathlib from 'node:path'
 import type {ConfiguredBoard} from '@mikrojs/firmware/boards'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {boardBuildArgs, loadBoardsConfig, selectBoards, writeBoardProject} from '../boardsConfig.js'
+import {boardBuildArgs, loadBoardsConfig, selectBoards, writeBoardProject} from '../boardsConfig.ts'
 
 let dir: string
 

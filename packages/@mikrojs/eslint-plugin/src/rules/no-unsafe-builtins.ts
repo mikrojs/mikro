@@ -1,6 +1,6 @@
 import {ESLintUtils, type TSESLint, type TSESTree} from '@typescript-eslint/utils'
 
-import {DEFAULT_CONFIG_FILES} from './no-device-imports-in-config.js'
+import {DEFAULT_CONFIG_FILES} from './no-device-imports-in-config.ts'
 
 const createRule = ESLintUtils.RuleCreator(
   (name) => `https://github.com/mikrojs/mikro/blob/main/docs/rules/${name}.md`,

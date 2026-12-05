@@ -1,10 +1,10 @@
 import {FULL_IMAGE} from '@mikrojs/firmware/boards'
 import type {InferValue} from '@optique/core/parser'
 
-import {agentResult, isAgentMode} from '../../lib/agent.js'
-import {configuredPackage, noBoardsConfig} from './build.js'
-import type {args} from './list.args.js'
-import {failFw} from './shared.js'
+import {agentResult, isAgentMode} from '../../lib/agent.ts'
+import {configuredPackage, noBoardsConfig} from './build.ts'
+import type {args} from './list.args.ts'
+import {failFw} from './shared.ts'
 
 type Args = InferValue<typeof args>
 

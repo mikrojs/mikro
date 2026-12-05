@@ -1,8 +1,8 @@
 import {firstValueFrom} from 'rxjs'
 
-import {rememberDeviceForPort} from './deviceCache.js'
-import {deviceGeneratedName, encodeDeviceName, NAME_KV} from './deviceName.js'
-import {openSession} from './serial/openSession.js'
+import {rememberDeviceForPort} from './deviceCache.ts'
+import {deviceGeneratedName, encodeDeviceName, NAME_KV} from './deviceName.ts'
+import {openSession} from './serial/openSession.ts'
 
 /**
  * The post-flash step: reconnect once the freshly flashed firmware has booted

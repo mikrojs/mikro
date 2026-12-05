@@ -1,5 +1,5 @@
-import type {LogLevel, Minifier, MinifyLevel} from '../../_exports/index.js'
-import {UserError} from './errorMessage.js'
+import type {LogLevel, Minifier, MinifyLevel} from '../../_exports/index.ts'
+import {UserError} from './errorMessage.ts'
 
 const VALID_MINIFIERS = new Set<Minifier>(['esbuild', 'terser', 'swc'])
 const VALID_MINIFY_LEVELS = new Set<MinifyLevel>(['default', 'max'])

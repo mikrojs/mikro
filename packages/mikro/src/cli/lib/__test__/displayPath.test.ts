@@ -3,7 +3,7 @@ import {join} from 'node:path'
 
 import {describe, expect, it} from 'vitest'
 
-import {displayPath} from '../displayPath.js'
+import {displayPath} from '../displayPath.ts'
 
 describe('displayPath', () => {
   it('shows a path under the working directory relative to it', () => {

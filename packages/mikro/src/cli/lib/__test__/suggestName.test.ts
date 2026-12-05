@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest'
 
-import {validateDeviceName} from '../deviceName.js'
-import {suggestDeviceName} from '../suggestName.js'
+import {validateDeviceName} from '../deviceName.ts'
+import {suggestDeviceName} from '../suggestName.ts'
 
 describe('suggestDeviceName', () => {
   it('is deterministic for a given seed', () => {

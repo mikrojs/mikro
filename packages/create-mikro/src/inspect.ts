@@ -4,7 +4,7 @@ import {mkdirSync, mkdtempSync, readdirSync, symlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
-import {scaffold, TEMPLATES} from './scaffold.js'
+import {scaffold, TEMPLATES} from './scaffold.ts'
 
 const tempDir = mkdtempSync(path.join(tmpdir(), 'create-mikro-inspect-'))
 const templateNames = TEMPLATES.map((t) => t.name)

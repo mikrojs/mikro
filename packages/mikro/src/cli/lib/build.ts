@@ -29,8 +29,8 @@ import type {
   MikroJSConfig,
   Minifier,
   MinifyLevel,
-} from '../../_exports/index.js'
-import {isBuiltinModule} from '../../constants.js'
+} from '../../_exports/index.ts'
+import {isBuiltinModule} from '../../constants.ts'
 import {
   allFeatures,
   builtinModules,
@@ -38,13 +38,13 @@ import {
   isTypesOnlyModule,
   moduleFeature,
   requiredFeatures,
-} from './capabilities.js'
-import {didYouMean} from './didYouMean.js'
-import {UserError} from './errorMessage.js'
-import {nativeModuleLabel} from './firmwareModules.js'
-import {loadMikroConfig} from './loadMikroConfig.js'
-import {minifyJs} from './minify.js'
-import {parseSize} from './parseSize.js'
+} from './capabilities.ts'
+import {didYouMean} from './didYouMean.ts'
+import {UserError} from './errorMessage.ts'
+import {nativeModuleLabel} from './firmwareModules.ts'
+import {loadMikroConfig} from './loadMikroConfig.ts'
+import {minifyJs} from './minify.ts'
+import {parseSize} from './parseSize.ts'
 
 /** Console methods to mark as pure (side-effect-free) for each log level.
  * The minifier drops pure calls whose return value is unused, eliminating

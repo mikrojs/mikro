@@ -1,11 +1,11 @@
 import type {InferValue} from '@optique/core/parser'
 
-import type {args} from './ota.args.js'
-import * as enrollSub from './ota/enroll.js'
-import * as packSub from './ota/pack.js'
-import * as pushSub from './ota/push.js'
-import * as releaseSub from './ota/release.js'
-import * as setupSub from './ota/setup.js'
+import type {args} from './ota.args.ts'
+import * as enrollSub from './ota/enroll.ts'
+import * as packSub from './ota/pack.ts'
+import * as pushSub from './ota/push.ts'
+import * as releaseSub from './ota/release.ts'
+import * as setupSub from './ota/setup.ts'
 
 type Args = InferValue<typeof args>
 

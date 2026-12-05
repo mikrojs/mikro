@@ -1,14 +1,14 @@
 import pkg from 'mikro/package.json' with {type: 'json'}
 import {lt, major, minor, patch, satisfies} from 'semver'
 
-import type {DeviceBoard} from './bundledFirmware.js'
-import {UserError} from './errorMessage.js'
+import type {DeviceBoard} from './bundledFirmware.ts'
+import {UserError} from './errorMessage.ts'
 import {
   installLatestCommand,
   installVersionCommand,
   mikroCommand,
   type PkgManager,
-} from './pkgManager.js'
+} from './pkgManager.ts'
 
 export type FirmwareCompatStatus = 'match' | 'update_available' | 'incompatible'
 export type FirmwareCompatDirection = 'device_older' | 'device_newer'

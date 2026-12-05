@@ -8,15 +8,15 @@ type NR<T> = {ok: true; value: T} | {ok: false; error: {code: number; message: s
 // import them. Keep these in sync with the MODULES list in the firmware +
 // @mikrojs/native CMakeLists.
 declare module 'mikro/kv/shared' {
-  export {KVError, makeCreateValue, mapKvError, type NativeKvFns} from './kv/shared.js'
+  export {KVError, makeCreateValue, mapKvError, type NativeKvFns} from './kv/shared.ts'
 }
 
 declare module 'mikro/ota/config' {
-  export {config} from './ota/config.js'
+  export {config} from './ota/config.ts'
 }
 
 declare module 'mikro/observable/lazy' {
-  export {lazyEvent} from './observable/lazy.js'
+  export {lazyEvent} from './observable/lazy.ts'
 }
 
 declare module 'native:mikro/cbor' {
@@ -55,7 +55,7 @@ declare module 'native:mikro/schema' {
 }
 
 declare module 'native:mikro/result' {
-  import type {ErrResult, OkResult} from './result/types.js'
+  import type {ErrResult, OkResult} from './result/types.ts'
   export function ok(): OkResult<void>
   export function ok<T>(value: T): OkResult<T>
   export function err<E>(error: E): ErrResult<E>
@@ -67,7 +67,7 @@ declare module 'native:mikro/observable' {
 }
 
 declare module 'native:mikro/sys' {
-  import type {JsMemoryUsage, ResetReason} from './sys/types.js'
+  import type {JsMemoryUsage, ResetReason} from './sys/types.ts'
   export function evalScript(code: string): Promise<{value: unknown}>
   export function memoryUsage(): {
     heapUsed: number
@@ -110,8 +110,8 @@ declare module 'native:mikro/sys' {
 }
 
 declare module 'native:mikro/fs' {
-  import type {DirEntry, FSError, MkdirOptions, StatResult, WriteFileOptions} from './fs/types.js'
-  import type {Result} from './result/types.js'
+  import type {DirEntry, FSError, MkdirOptions, StatResult, WriteFileOptions} from './fs/types.ts'
+  import type {Result} from './result/types.ts'
 
   export interface FileHandle {
     /** Reads up to `size` bytes. Value is `undefined` at EOF. */
@@ -178,7 +178,7 @@ declare module 'native:mikro/http' {
   import type {RequestError} from 'mikro/http/helpers'
   import type {Result} from 'mikro/result'
 
-  import type {ErrResult} from './result/types.js'
+  import type {ErrResult} from './result/types.ts'
   type HeadersMsg = {status: number; headers: [string, string][]}
   export type HttpMessage =
     | {kind: 'chunk'; data: Uint8Array}
@@ -199,7 +199,7 @@ declare module 'native:mikro/http' {
 declare module 'native:mikro/http_server' {
   import type {Result} from 'mikro/result'
 
-  import type {ServerError} from './http/server-impl.js'
+  import type {ServerError} from './http/server-impl.ts'
 
   export type NativeRequestDescriptor = {
     id: number
@@ -437,7 +437,7 @@ declare module 'native:mikro/ota_client' {
     Ota,
     Watcher,
     WatchOptions,
-  } from './ota/types.js'
+  } from './ota/types.ts'
 
   // Backed by src/mik_ota_client.cpp, src/mik_ota_config.cpp and
   // src/mik_ota_policy.cpp.

@@ -1,9 +1,9 @@
 import {useCallback, useMemo} from 'react'
 
-import type {LogLevel} from '../../../_exports/index.js'
-import type {ReplSession} from '../session.js'
-import {ReplConsole} from './ReplConsole.js'
-import {createRepl, type ReplHandle} from './replStateMachine.js'
+import type {LogLevel} from '../../../_exports/index.ts'
+import type {ReplSession} from '../session.ts'
+import {ReplConsole} from './ReplConsole.tsx'
+import {createRepl, type ReplHandle} from './replStateMachine.ts'
 
 export interface InkReplConsoleProps {
   session: ReplSession

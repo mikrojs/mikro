@@ -1,9 +1,9 @@
 import {SerialPort} from 'serialport'
 
-import {BAUD_RATE, resolveDevice} from '../deploy.js'
-import {triggerSafeMode} from '../recover.js'
-import {connectRepl, type ReplSession} from '../session.js'
-import {createSerialTransport, serialOpenError} from '../transport.js'
+import {BAUD_RATE, resolveDevice} from '../deploy.ts'
+import {triggerSafeMode} from '../recover.ts'
+import {connectRepl, type ReplSession} from '../session.ts'
+import {createSerialTransport, serialOpenError} from '../transport.ts'
 
 export interface SessionHandles {
   session: ReplSession

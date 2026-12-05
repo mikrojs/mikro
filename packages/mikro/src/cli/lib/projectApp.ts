@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs'
 import * as pathlib from 'node:path'
 
-import {resolveProjectRoot} from './projectRoot.js'
+import {resolveProjectRoot} from './projectRoot.ts'
 
 /**
  * The project's package.json name, which is the app a registry scopes a token

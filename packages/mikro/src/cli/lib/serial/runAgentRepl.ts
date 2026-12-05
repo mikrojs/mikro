@@ -7,11 +7,11 @@ import {
   createAgentStdinReader,
   forwardSessionToAgent,
   type NextAction,
-} from '../agent.js'
-import {FirmwareIncompatibleError} from '../firmwareCompat.js'
-import {flashFirmware} from '../flashFirmware.js'
-import {detectPreferredPm, rerunCommand} from '../pkgManager.js'
-import {openSession, type SessionHandles} from './openSession.js'
+} from '../agent.ts'
+import {FirmwareIncompatibleError} from '../firmwareCompat.ts'
+import {flashFirmware} from '../flashFirmware.ts'
+import {detectPreferredPm, rerunCommand} from '../pkgManager.ts'
+import {openSession, type SessionHandles} from './openSession.ts'
 
 export interface AgentReplHooks {
   /** Command name used in agentError / agentResult envelopes. */

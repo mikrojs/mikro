@@ -4,7 +4,7 @@ import * as pathlib from 'node:path'
 
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {checkPid, claimPid, clearPid, isAlive, readPid, SimAlreadyRunningError} from '../simPid.js'
+import {checkPid, claimPid, clearPid, isAlive, readPid, SimAlreadyRunningError} from '../simPid.ts'
 
 describe('simPid', () => {
   let dir: string

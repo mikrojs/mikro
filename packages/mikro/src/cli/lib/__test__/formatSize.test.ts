@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {formatSize} from '../formatSize.js'
+import {formatSize} from '../formatSize.ts'
 
 describe('formatSize', () => {
   it('counts in binary units, matching flash and heap figures', () => {

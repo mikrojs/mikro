@@ -4,7 +4,7 @@ import {join} from 'node:path'
 
 import {afterEach, describe, expect, it} from 'vitest'
 
-import {compileBytecode, MikroRuntime} from '../../addon/index.js'
+import {compileBytecode, MikroRuntime} from '../../addon/index.ts'
 
 const TEST_DIR = join(tmpdir(), 'mikrojs-native-test')
 

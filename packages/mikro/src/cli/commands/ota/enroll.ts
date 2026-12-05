@@ -1,24 +1,24 @@
 import type {InferValue} from '@optique/core/parser'
 import {firstValueFrom} from 'rxjs'
 
-import {agentError, agentResult, isAgentMode} from '../../lib/agent.js'
-import {rememberDeviceForPort} from '../../lib/deviceCache.js'
+import {agentError, agentResult, isAgentMode} from '../../lib/agent.ts'
+import {rememberDeviceForPort} from '../../lib/deviceCache.ts'
 import {
   deviceGeneratedName,
   encodeDeviceName,
   NAME_KV,
   validateDeviceName,
-} from '../../lib/deviceName.js'
-import {enrollDevice, REGISTRY_KV, rotateUpdateKey, UPDATE_KEY_KV} from '../../lib/enroll.js'
-import {describeError} from '../../lib/errorMessage.js'
-import {readProjectApp} from '../../lib/projectApp.js'
+} from '../../lib/deviceName.ts'
+import {enrollDevice, REGISTRY_KV, rotateUpdateKey, UPDATE_KEY_KV} from '../../lib/enroll.ts'
+import {describeError} from '../../lib/errorMessage.ts'
+import {readProjectApp} from '../../lib/projectApp.ts'
 import {
   requireRegistryToken,
   requireRegistryUrl,
   resolveRegistryConnection,
-} from '../../lib/registryConfig.js'
-import {openSession} from '../../lib/serial/openSession.js'
-import type {args} from './enroll.args.js'
+} from '../../lib/registryConfig.ts'
+import {openSession} from '../../lib/serial/openSession.ts'
+import type {args} from './enroll.args.ts'
 
 type Args = InferValue<typeof args>
 

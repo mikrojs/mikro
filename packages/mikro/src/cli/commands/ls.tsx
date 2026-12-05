@@ -2,13 +2,13 @@ import type {InferValue} from '@optique/core/parser'
 import {Box, Text} from 'ink'
 import {SerialPort} from 'serialport'
 
-import {useDevices} from '../hooks/useDevices.js'
-import {agentResult, isAgentMode} from '../lib/agent.js'
-import {getCachedChip, getCachedDeviceId, getCachedName} from '../lib/deviceCache.js'
-import {deviceIdFromSerial} from '../lib/deviceId.js'
-import {formatDeviceList} from '../lib/deviceLabel.js'
-import {deviceDisplayName, deviceGeneratedName} from '../lib/deviceName.js'
-import type {args} from './ls.args.js'
+import {useDevices} from '../hooks/useDevices.ts'
+import {agentResult, isAgentMode} from '../lib/agent.ts'
+import {getCachedChip, getCachedDeviceId, getCachedName} from '../lib/deviceCache.ts'
+import {deviceIdFromSerial} from '../lib/deviceId.ts'
+import {formatDeviceList} from '../lib/deviceLabel.ts'
+import {deviceDisplayName, deviceGeneratedName} from '../lib/deviceName.ts'
+import type {args} from './ls.args.ts'
 
 export async function run(config: InferValue<typeof args>) {
   const ports = (await SerialPort.list()).filter((p) => p.serialNumber)

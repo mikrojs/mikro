@@ -5,8 +5,8 @@ import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {
   createSupervisedSession,
   type SupervisedSessionOptions,
-} from '../serial/supervisedSession.js'
-import {connectRepl, type ReadyEvent, type ReplEvent, type ReplSession} from '../session.js'
+} from '../serial/supervisedSession.ts'
+import {connectRepl, type ReadyEvent, type ReplEvent, type ReplSession} from '../session.ts'
 
 // `SerialPort.list` is the only thing the reconnect loop relies on to find
 // where the device went, so it's the seam we control. The instance just
@@ -34,10 +34,10 @@ vi.mock('serialport', () => {
 
 // The transport is irrelevant here; pass the serial straight through so the
 // fake session can read which path it ended up on.
-vi.mock('../transport.js', () => ({createSerialTransport: (serial: unknown) => serial}))
+vi.mock('../transport.ts', () => ({createSerialTransport: (serial: unknown) => serial}))
 
 // connectRepl is replaced per-test so we can hand back controllable sessions.
-vi.mock('../session.js', () => ({connectRepl: vi.fn()}))
+vi.mock('../session.ts', () => ({connectRepl: vi.fn()}))
 
 const BAUD = 115200
 const PATH_A = '/dev/tty.usbmodem1101'

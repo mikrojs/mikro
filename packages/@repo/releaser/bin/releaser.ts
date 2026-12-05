@@ -6,16 +6,16 @@ import {defineProgram} from '@optique/core/program'
 import {run} from '@optique/run'
 
 import pkg from '../package.json' with {type: 'json'}
-import * as bumpCommand from '../src/commands/bump.js'
-import * as changelogCommand from '../src/commands/changelog.js'
-import * as commentPrCommand from '../src/commands/commentPr.js'
-import * as githubReleaseCommand from '../src/commands/githubRelease.js'
-import * as guardReleasePrCommand from '../src/commands/guardReleasePr.js'
-import * as planCommand from '../src/commands/plan.js'
-import * as publishCommand from '../src/commands/publish.js'
-import * as releasePrBodyCommand from '../src/commands/releasePrBody.js'
-import * as tagCommand from '../src/commands/tag.js'
-import * as unlabelPreviewCommand from '../src/commands/unlabelPreview.js'
+import * as bumpCommand from '../src/commands/bump.ts'
+import * as changelogCommand from '../src/commands/changelog.ts'
+import * as commentPrCommand from '../src/commands/commentPr.ts'
+import * as githubReleaseCommand from '../src/commands/githubRelease.ts'
+import * as guardReleasePrCommand from '../src/commands/guardReleasePr.ts'
+import * as planCommand from '../src/commands/plan.ts'
+import * as publishCommand from '../src/commands/publish.ts'
+import * as releasePrBodyCommand from '../src/commands/releasePrBody.ts'
+import * as tagCommand from '../src/commands/tag.ts'
+import * as unlabelPreviewCommand from '../src/commands/unlabelPreview.ts'
 
 const argsParser = or(
   object({command: planCommand.args}),

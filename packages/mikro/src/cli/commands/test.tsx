@@ -2,14 +2,14 @@ import * as pathlib from 'node:path'
 
 import type {InferValue} from '@optique/core/parser'
 
-import {agentEmit, agentResult, isAgentMode} from '../lib/agent.js'
-import {loadEnvFiles, validateNvsKeys} from '../lib/deploy.js'
-import {formatDeployEvent} from '../lib/deployProgress.js'
-import {parseMinifier, parseMinifyLevel} from '../lib/parseMinifier.js'
-import {parseSize} from '../lib/parseSize.js'
-import {getDevBuildDir, resolveProjectRoot} from '../lib/projectRoot.js'
-import {openSession} from '../lib/serial/openSession.js'
-import type {TestEvent} from '../lib/session.js'
+import {agentEmit, agentResult, isAgentMode} from '../lib/agent.ts'
+import {loadEnvFiles, validateNvsKeys} from '../lib/deploy.ts'
+import {formatDeployEvent} from '../lib/deployProgress.ts'
+import {parseMinifier, parseMinifyLevel} from '../lib/parseMinifier.ts'
+import {parseSize} from '../lib/parseSize.ts'
+import {getDevBuildDir, resolveProjectRoot} from '../lib/projectRoot.ts'
+import {openSession} from '../lib/serial/openSession.ts'
+import type {TestEvent} from '../lib/session.ts'
 import {
   type BootSnapshotResult,
   discoverTestFiles,
@@ -23,8 +23,8 @@ import {
   runTestManifestIsolated,
   type TestFileResult,
   type TestRunOptions,
-} from '../lib/testRunner.js'
-import type {args} from './test.args.js'
+} from '../lib/testRunner.ts'
+import type {args} from './test.args.ts'
 
 // ── Colors ──────────────────────────────────────────────────────────
 

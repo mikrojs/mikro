@@ -1,13 +1,13 @@
 import {assertType, describe, expectTypeOf, it} from 'vitest'
 
-import type {Result} from '../../result/types.js'
-import {array, boolean, number, object, optional, string, tuple} from '../../schema/schema.js'
-import type {SchemaError} from '../../schema/types.js'
-import type {KVError, KVValue} from '../types.js'
+import type {Result} from '../../result/types.ts'
+import {array, boolean, number, object, optional, string, tuple} from '../../schema/schema.ts'
+import type {SchemaError} from '../../schema/types.ts'
+import type {KVError, KVValue} from '../types.ts'
 
 // Use declare to avoid runtime import of native modules
-declare const rtcStorage: import('../types.js').RtcStorage
-declare const nvsStorage: import('../types.js').NvsStorage
+declare const rtcStorage: import('../types.ts').RtcStorage
+declare const nvsStorage: import('../types.ts').NvsStorage
 
 describe('createValue type inference', () => {
   it('optional schema: get() returns T | undefined', () => {

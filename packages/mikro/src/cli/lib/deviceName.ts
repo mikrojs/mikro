@@ -1,6 +1,6 @@
-import {getCachedDeviceId, getCachedName, getCachedNameByDeviceId} from './deviceCache.js'
-import {deviceIdFromSerial} from './deviceId.js'
-import {suggestDeviceName} from './suggestName.js'
+import {getCachedDeviceId, getCachedName, getCachedNameByDeviceId} from './deviceCache.ts'
+import {deviceIdFromSerial} from './deviceId.ts'
+import {suggestDeviceName} from './suggestName.ts'
 
 /**
  * A device's name. The device owns it: `mikro name set` writes the mik.sys

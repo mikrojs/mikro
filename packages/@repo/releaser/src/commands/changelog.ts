@@ -8,10 +8,10 @@ import type {InferValue} from '@optique/core/parser'
 import {flag, option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
 
-import {formatChangelog} from '../util/changelogFormat.js'
-import {findReleaseBase, getCommitsSince} from '../util/commits.js'
-import {MONOREPO_ROOT} from '../util/repo.js'
-import {getPublishablePackages} from '../util/workspace.js'
+import {formatChangelog} from '../util/changelogFormat.ts'
+import {findReleaseBase, getCommitsSince} from '../util/commits.ts'
+import {MONOREPO_ROOT} from '../util/repo.ts'
+import {getPublishablePackages} from '../util/workspace.ts'
 
 export const args = command(
   'changelog',

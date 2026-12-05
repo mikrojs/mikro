@@ -1,10 +1,10 @@
 import type {InferValue} from '@optique/core/parser'
 
-import type {args} from './fw.args.js'
-import * as buildSub from './fw/build.js'
-import * as checkSub from './fw/check.js'
-import * as listSub from './fw/list.js'
-import * as packSub from './fw/pack.js'
+import type {args} from './fw.args.ts'
+import * as buildSub from './fw/build.ts'
+import * as checkSub from './fw/check.ts'
+import * as listSub from './fw/list.ts'
+import * as packSub from './fw/pack.ts'
 
 export async function run(config: InferValue<typeof args>): Promise<void> {
   const {sub} = config

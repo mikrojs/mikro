@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vitest'
 
-import {secretInputStep} from '../secretInput.js'
+import {secretInputStep} from '../secretInput.ts'
 
 /** The value after each chunk in turn, or the final value once one ends it. */
 function type(...chunks: string[]): {buf: string} | {done: string} {

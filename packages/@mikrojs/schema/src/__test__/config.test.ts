@@ -9,7 +9,7 @@ import {
   structuralEquals,
   UNITS,
   validateConfig,
-} from '../config.js'
+} from '../config.ts'
 import {
   array,
   boolean,
@@ -21,7 +21,7 @@ import {
   taggedUnion,
   tuple,
   union,
-} from '../core.js'
+} from '../core.ts'
 
 const config = object({
   mqttUrl: string(),

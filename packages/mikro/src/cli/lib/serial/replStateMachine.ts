@@ -16,14 +16,14 @@ import {
   tap,
 } from 'rxjs/operators'
 
-import {rememberDeviceForPort} from '../deviceCache.js'
-import {encodeDeviceName, NAME_KV, validateDeviceName} from '../deviceName.js'
-import {describeError} from '../errorMessage.js'
-import {FirmwareIncompatibleError} from '../firmwareCompat.js'
-import {isExitKey, isKey, replKeysHelp} from '../keys.js'
-import {getMikroDir} from '../projectRoot.js'
-import {isIncomplete} from '../protocol.js'
-import type {ReplEvent, ReplSession} from '../session.js'
+import {rememberDeviceForPort} from '../deviceCache.ts'
+import {encodeDeviceName, NAME_KV, validateDeviceName} from '../deviceName.ts'
+import {describeError} from '../errorMessage.ts'
+import {FirmwareIncompatibleError} from '../firmwareCompat.ts'
+import {isExitKey, isKey, replKeysHelp} from '../keys.ts'
+import {getMikroDir} from '../projectRoot.ts'
+import {isIncomplete} from '../protocol.ts'
+import type {ReplEvent, ReplSession} from '../session.ts'
 
 // ── Types ──────────────────────────────────────────────────
 

@@ -1,5 +1,5 @@
-import type {Observable} from '../observable/types.js'
-import type {Result} from '../result/types.js'
+import type {Observable} from '../observable/types.ts'
+import type {Result} from '../result/types.ts'
 
 /** Advertising interval range in milliseconds. */
 export interface AdvertiseInterval {

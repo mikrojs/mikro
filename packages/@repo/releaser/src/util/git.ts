@@ -1,4 +1,4 @@
-import {git} from './repo.js'
+import {git} from './repo.ts'
 
 export interface GitInfo {
   commitHash: string

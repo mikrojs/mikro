@@ -1,14 +1,14 @@
 /* eslint-disable no-console */
 import * as pathlib from 'node:path'
 
-import {agentEmit, agentError, agentResult, isAgentMode} from '../../lib/agent.js'
-import {loadEnvFiles} from '../../lib/deploy.js'
-import {openSim} from '../../lib/openSim.js'
-import {parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.js'
-import {parseSize} from '../../lib/parseSize.js'
-import {getDevBuildDir, resolveProjectRoot} from '../../lib/projectRoot.js'
-import type {TestEvent} from '../../lib/session.js'
-import {SimAlreadyRunningError} from '../../lib/simPid.js'
+import {agentEmit, agentError, agentResult, isAgentMode} from '../../lib/agent.ts'
+import {loadEnvFiles} from '../../lib/deploy.ts'
+import {openSim} from '../../lib/openSim.ts'
+import {parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.ts'
+import {parseSize} from '../../lib/parseSize.ts'
+import {getDevBuildDir, resolveProjectRoot} from '../../lib/projectRoot.ts'
+import type {TestEvent} from '../../lib/session.ts'
+import {SimAlreadyRunningError} from '../../lib/simPid.ts'
 import {
   discoverTestFiles,
   formatBytes,
@@ -19,7 +19,7 @@ import {
   runTestManifest,
   type TestFileResult,
   type TestRunOptions,
-} from '../../lib/testRunner.js'
+} from '../../lib/testRunner.ts'
 
 const green = (s: string) => `\x1b[32m${s}\x1b[0m`
 const red = (s: string) => `\x1b[31m${s}\x1b[0m`

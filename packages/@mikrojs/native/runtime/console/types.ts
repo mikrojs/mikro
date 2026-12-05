@@ -1,5 +1,5 @@
-import type {FormatFn, FormatString} from '../format/types.js'
-import type {InspectFn} from '../inspect/types.js'
+import type {FormatFn, FormatString} from '../format/types.ts'
+import type {InspectFn} from '../inspect/types.ts'
 
 type ThemeToken =
   | 'annotation'

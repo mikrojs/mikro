@@ -1,4 +1,4 @@
-import {UserError} from './errorMessage.js'
+import {UserError} from './errorMessage.ts'
 
 /**
  * Parse a size value with optional K/M/G suffix into bytes.

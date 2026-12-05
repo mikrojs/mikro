@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {parseDotenv} from '../dotenv.js'
+import {parseDotenv} from '../dotenv.ts'
 
 describe('parseDotenv', () => {
   it('parses simple KEY=VALUE pairs', () => {

@@ -10,7 +10,7 @@ import {fileURLToPath} from 'node:url'
 
 import {Observable} from 'rxjs'
 
-import type {Transport} from './transport.js'
+import type {Transport} from './transport.ts'
 
 export interface SimTransportOptions {
   fsRoot: string

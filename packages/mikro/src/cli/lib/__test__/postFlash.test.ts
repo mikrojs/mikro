@@ -1,14 +1,14 @@
 import {of} from 'rxjs'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 
-import type {ReadyEvent} from '../session.js'
+import type {ReadyEvent} from '../session.ts'
 
 const kvSet = vi.fn()
 const remember = vi.fn()
 const close = vi.fn()
 let ready: ReadyEvent
 
-vi.mock('../serial/openSession.js', () => ({
+vi.mock('../serial/openSession.ts', () => ({
   openSession: () =>
     Promise.resolve({
       session: {awaitReady$: () => of(ready), kv: {set: kvSet}},
@@ -16,14 +16,14 @@ vi.mock('../serial/openSession.js', () => ({
     }),
 }))
 
-vi.mock('../deviceCache.js', () => ({
+vi.mock('../deviceCache.ts', () => ({
   rememberDeviceForPort: (...args: unknown[]) => remember(...args),
   getCachedDeviceId: () => undefined,
   getCachedName: () => undefined,
   getCachedNameByDeviceId: () => undefined,
 }))
 
-const {runPostFlash} = await import('../postFlash.js')
+const {runPostFlash} = await import('../postFlash.ts')
 
 function readyEvent(over: Partial<ReadyEvent> = {}): ReadyEvent {
   return {type: 'ready', chip: 'esp32c6', id: 'abc123', version: '1.0.0', ...over}

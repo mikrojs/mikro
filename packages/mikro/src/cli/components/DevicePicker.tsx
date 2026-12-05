@@ -3,13 +3,13 @@ import {Box, Text} from 'ink'
 import SelectInput from 'ink-select-input'
 import {type ReactNode, useCallback, useEffect, useState} from 'react'
 
-import {type PortInfo, useDevices} from '../hooks/useDevices.js'
-import {formatDeviceList} from '../lib/deviceLabel.js'
-import {matchPortToken} from '../lib/deviceName.js'
-import {useExitKeys} from '../lib/exitKeys.js'
-import {RenderAndExit} from '../lib/RenderAndExit.js'
-import {Spinner} from '../lib/Spinner.js'
-import {TROUBLESHOOTING_HINT_DELAY_MS, TroubleshootingHint} from '../lib/troubleshooting.js'
+import {type PortInfo, useDevices} from '../hooks/useDevices.ts'
+import {formatDeviceList} from '../lib/deviceLabel.ts'
+import {matchPortToken} from '../lib/deviceName.ts'
+import {useExitKeys} from '../lib/exitKeys.tsx'
+import {RenderAndExit} from '../lib/RenderAndExit.tsx'
+import {Spinner} from '../lib/Spinner.tsx'
+import {TROUBLESHOOTING_HINT_DELAY_MS, TroubleshootingHint} from '../lib/troubleshooting.tsx'
 
 type Item<V> = {
   key?: string

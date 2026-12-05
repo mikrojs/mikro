@@ -1,4 +1,4 @@
-import type {BuiltinDefinition} from './types.js'
+import type {BuiltinDefinition} from './types.ts'
 
 // In-memory stub for native:mikro/ota_client. On device this module is the C
 // check-in client and update policy (src/mik_ota_client.cpp,

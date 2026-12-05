@@ -1,10 +1,10 @@
 import type {InferValue} from '@optique/core/parser'
 
-import {DevicePicker} from '../components/DevicePicker.js'
-import {FirmwareGate} from '../lib/serial/FirmwareGate.js'
-import {InkReplMode} from '../lib/serial/InkReplMode.js'
-import {runAgentRepl} from '../lib/serial/runAgentRepl.js'
-import type {args} from './console.args.js'
+import {DevicePicker} from '../components/DevicePicker.tsx'
+import {FirmwareGate} from '../lib/serial/FirmwareGate.tsx'
+import {InkReplMode} from '../lib/serial/InkReplMode.tsx'
+import {runAgentRepl} from '../lib/serial/runAgentRepl.ts'
+import type {args} from './console.args.ts'
 
 type Props = {
   args: InferValue<typeof args>

@@ -3,12 +3,12 @@ import * as pathlib from 'node:path'
 import {access, readdir, readFile, stat} from 'fs/promises'
 import {SerialPort} from 'serialport'
 
-import {formatDeviceList} from './deviceLabel.js'
-import {matchPortToken} from './deviceName.js'
-import {parseDotenv} from './dotenv.js'
-import {UserError} from './errorMessage.js'
-import {TOKEN_ENV} from './registryConfig.js'
-import {TROUBLESHOOTING_URL} from './troubleshooting.js'
+import {formatDeviceList} from './deviceLabel.ts'
+import {matchPortToken} from './deviceName.ts'
+import {parseDotenv} from './dotenv.ts'
+import {UserError} from './errorMessage.ts'
+import {TOKEN_ENV} from './registryConfig.ts'
+import {TROUBLESHOOTING_URL} from './troubleshooting.tsx'
 
 export const BAUD_RATE = 115200
 

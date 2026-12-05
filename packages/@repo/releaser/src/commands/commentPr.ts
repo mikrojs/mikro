@@ -5,7 +5,7 @@ import type {InferValue} from '@optique/core/parser'
 import {option} from '@optique/core/primitives'
 import {integer, string} from '@optique/core/valueparser'
 
-import {octokit, repoSlug} from '../util/octokit.js'
+import {octokit, repoSlug} from '../util/octokit.ts'
 
 const MARKER = '<!-- releaser:preview -->'
 
