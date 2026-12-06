@@ -5,6 +5,8 @@
 // dist-fw/, and the CLI flashes them when a project has no board of its own.
 // They ship with mikro, so apps never list them. Devices and registries know
 // them by the short name.
+// .github/workflows/firmware.yml lists the chips and images for its run form:
+// update it when they change.
 import {defineBoards} from 'mikro'
 
 const LEAN_IMAGES = [{ble: false}, {ble: false, wifi: false}] as const

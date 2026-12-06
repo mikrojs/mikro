@@ -4,10 +4,17 @@ on:
   pull_request:
     types: [labeled, synchronize]
   workflow_dispatch:
+    # The chips and images of packages/mikro/boards.config.ts: keep in step.
     inputs:
       target:
-        description: 'Only the boards for this chip, like esp32c6 (all builds every board)'
-        type: string
+        description: 'Only the boards for this chip'
+        type: choice
+        options: [all, esp32, esp32c3, esp32c5, esp32c6, esp32s3]
+        default: 'all'
+      image:
+        description: 'Only this image of each board'
+        type: choice
+        options: [all, full, no-ble, no-ble+no-wifi, no-wifi]
         default: 'all'
 
 concurrency:
@@ -46,11 +53,14 @@ jobs:
         env:
           MIKROJS_WORKSPACE: '1'
           TARGET: ${{ inputs.target }}
+          IMAGE: ${{ inputs.image }}
         run: |
-          images=$(node bin/mikrojs.js fw list --json | jq -c --arg chip "${TARGET:-all}" \
-            '[.result.boards[] | select($chip == "all" or .chip == $chip) | {board: .name, image: .images[]}]')
+          images=$(node bin/mikrojs.js fw list --json |
+            jq -c --arg chip "${TARGET:-all}" --arg image "${IMAGE:-all}" \
+            '[.result.boards[] | select($chip == "all" or .chip == $chip)
+              | {board: .name, image: .images[]} | select($image == "all" or .image == $image)]')
           if [ "$images" = '[]' ]; then
-            echo "::error::No board in packages/mikro/boards.config.ts is for the chip \"$TARGET\"."
+            echo "::error::No board in packages/mikro/boards.config.ts is for the chip \"${TARGET:-all}\" with the image \"${IMAGE:-all}\"."
             exit 1
           fi
           echo "images=$images" >> "$GITHUB_OUTPUT"

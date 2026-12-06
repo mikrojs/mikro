@@ -340,7 +340,8 @@
     "ink-testing-library": "^4.0.0",
     "terser": "^5.51.4",
     "tsx": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "yaml": "^2.9.1"
   },
   "peerDependencies": {
     "@swc/core": "^1.0.0",
