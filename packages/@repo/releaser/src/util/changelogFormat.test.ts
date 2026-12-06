@@ -100,6 +100,16 @@ describe('formatChangelog', () => {
     expect(out).not.toContain('<Ctrl+C>')
   })
 
+  test('puts changeset notes under the commit that added them', () => {
+    vi.stubEnv('GITHUB_REPOSITORY', '')
+    const out = formatChangelog(
+      [commit({type: 'feat', subject: 'big change', breaking: true}), commit({hash: 'b'})],
+      new Map([['0123456789abcdef0123456789abcdef01234567', ['Migrate:\n\n```ts\n<x>\n```']]]),
+    )
+    expect(out).toContain('- big change (0123456)\n\n  Migrate:\n\n  ```ts\n  <x>\n  ```\n')
+    expect(out).toContain('- do a thing (0123456)\n')
+  })
+
   test('escapes angle brackets in scopes too', () => {
     const out = formatChangelog([commit({type: 'feat', scope: '<cli>', subject: 'thing'})])
     expect(out).toContain('**\\<cli\\>:**')
