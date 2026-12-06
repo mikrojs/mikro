@@ -30,6 +30,8 @@ The result has four fields:
 
 - `files` maps each deploy path to `{source, rewrites}`: the real file to read,
   and the ranges in it to replace. A file the trace generates has `{contents}`.
+  A file that a module reads with `mikro/fs` has `asset: true`: it deploys as
+  it is.
 - `externals` maps each specifier that `isExternal` accepted to `static` or
   `dynamic`. A specifier is `dynamic` when no file imports it statically.
 - `duplicatePackages` lists every package name that deploys in more than one
@@ -58,6 +60,16 @@ A package at `node_modules/<name>/` also gets a generated `package.json`. Its
 REPL can `import('<name>')`. A `<name>@<version>` directory gets none, and
 cannot be imported by name. A package's own `package.json`
 deploys only when something imports it, and then as `_package.json`.
+
+#### Files read with `mikro/fs`
+
+A call to `readFile` or `readStream` from `mikro/fs` deploys the file it reads
+when the path is a relative string, which the device resolves from the app's
+root, or `import.meta.dirname` followed by a string, which is relative to the
+module. A `const` of either form works too. A file read next to a package's
+module deploys in the package's directory. A missing file, or one outside the
+app or the package, is a problem. `findFileReads(id, code)` returns the reads
+of one module, for builds that bundle.
 
 The tracer is ESM only: no CommonJS, no `main` field, no Node builtins. It began
 as a cut-down [@vercel/nft](https://github.com/vercel/nft); the resolver and the

@@ -11,6 +11,7 @@ import {noThrow} from './rules/no-throw.ts'
 import {noTryCatch} from './rules/no-try-catch.ts'
 import {noUnhandledResult} from './rules/no-unhandled-result.ts'
 import {noUnsafeBuiltins} from './rules/no-unsafe-builtins.ts'
+import {noUntracedFileRead} from './rules/no-untraced-file-read.ts'
 import {preferTsExtension} from './rules/prefer-ts-extension.ts'
 
 const plugin = {
@@ -32,6 +33,7 @@ const plugin = {
     'no-sparse-arrays': noSparseArrays,
     'no-device-imports-in-config': noDeviceImportsInConfig,
     'no-package-json-import': noPackageJsonImport,
+    'no-untraced-file-read': noUntracedFileRead,
     // Opt-in: not in `recommended`.
     'prefer-ts-extension': preferTsExtension,
   },
@@ -62,6 +64,7 @@ Object.assign(plugin.configs, {
         '@mikrojs/no-sparse-arrays': 'warn',
         '@mikrojs/no-device-imports-in-config': 'error',
         '@mikrojs/no-package-json-import': 'error',
+        '@mikrojs/no-untraced-file-read': 'warn',
       },
     },
   ],

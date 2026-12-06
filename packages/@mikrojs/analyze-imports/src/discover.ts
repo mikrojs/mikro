@@ -1,6 +1,6 @@
-import {dirname, join, relative, resolve} from 'node:path'
+import {dirname, join, relative, resolve, sep} from 'node:path'
 
-import analyze, {type ImportRef} from './analyze.ts'
+import analyze, {type FileRead, type ImportRef} from './analyze.ts'
 import {type FileSystem, realpath} from './fs.ts'
 import resolveDependency, {NotFoundError, readPackageJson, type ResolveContext} from './resolve.ts'
 
@@ -24,12 +24,20 @@ export interface TracedImport extends ImportRef {
   target: ImportTarget
 }
 
+export interface TracedRead extends FileRead {
+  /** Real path of the file read. Reads of a missing file are in `problems`. */
+  target: string
+}
+
 export interface TracedModule {
   /** Real path. */
   path: string
   /** `dir` of the nearest package above the file, if any. */
   package?: string
   imports: TracedImport[]
+  reads: TracedRead[]
+  /** Read as a file by a module: it deploys as it is. */
+  asset?: true
 }
 
 // A specifier that names a package, not a path or a `#` import of the importer's own.
@@ -59,6 +67,9 @@ export interface DiscoverOptions {
 
 export async function discover(entries: string[], options: DiscoverOptions): Promise<Graph> {
   const {fs, isExternal, assetExtensions} = options
+  // JSON and assets are not parsed.
+  const unparsed = (path: string) =>
+    path.endsWith('.json') || assetExtensions.some((ext) => path.endsWith(ext))
   const ctx: ResolveContext = {
     fs,
     conditions: options.conditions,
@@ -124,10 +135,11 @@ export async function discover(entries: string[], options: DiscoverOptions): Pro
       path,
       ...(pkg.dir === undefined ? {} : {package: pkg.dir}),
       imports: [],
+      reads: [],
     }
     graph.modules.set(path, module)
 
-    if (path.endsWith('.json') || assetExtensions.some((ext) => path.endsWith(ext))) continue
+    if (unparsed(path)) continue
     if (pkg.hasPjson && pkg.type !== 'module') {
       graph.problems.push(`Non-ESM dependency detected: ${pkg.name ?? path}`)
       continue
@@ -135,8 +147,22 @@ export async function discover(entries: string[], options: DiscoverOptions): Pro
 
     const source = await fs.readFile(path)
     if (source === undefined) throw new Error('File ' + path + ' does not exist.')
-    const {imports, parseError} = await analyze(path, source)
+    const {imports, reads, parseError} = await analyze(path, source)
     if (parseError !== undefined) graph.problems.push(parseError)
+
+    for (const read of reads) {
+      const file = resolve(read.from === 'module' ? dirname(path) : options.root, read.path)
+      const kind = await fs.stat(file)
+      if (kind !== 'file') {
+        const shown = (p: string) => relative(options.root, p).split(sep).join('/')
+        graph.problems.push(
+          `Cannot deploy "${shown(file)}", read in "${shown(path)}": ` +
+            (kind === undefined ? 'there is no such file' : 'it is not a file'),
+        )
+        continue
+      }
+      module.reads.push({...read, target: await realpath(fs, file)})
+    }
 
     for (const ref of imports) {
       // Asked from both places the specifier may resolve from, see below.
@@ -182,6 +208,31 @@ export async function discover(entries: string[], options: DiscoverOptions): Pro
         reachedAt: inReachedTree
           ? join(dirname(reachedAt), relative(dirname(path), resolved))
           : resolved,
+      })
+    }
+  }
+
+  // Files read deploy as they are: after the walk, so a file that is also
+  // imported is known. JSON and assets deploy as they are when imported too; a
+  // module deploys built, so it cannot also be read.
+  for (const module of [...graph.modules.values()]) {
+    for (const {target} of module.reads) {
+      const imported = graph.modules.get(target)
+      if (imported !== undefined && unparsed(target)) imported.asset = true
+      if (imported !== undefined && !imported.asset) {
+        graph.problems.push(
+          `Cannot deploy "${relative(options.root, target).split(sep).join('/')}": ` +
+            'it is imported as a module and read as a file',
+        )
+      }
+      if (imported !== undefined) continue
+      const pkg = await packageOf(target)
+      graph.modules.set(target, {
+        path: target,
+        ...(pkg.dir === undefined ? {} : {package: pkg.dir}),
+        imports: [],
+        reads: [],
+        asset: true,
       })
     }
   }

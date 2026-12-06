@@ -154,6 +154,7 @@ Build-time options that control how your code is compiled and bundled. These are
 | `build.minifier`    | `'esbuild' \| 'terser' \| 'swc'`                   | `'esbuild'`                            | Which minifier to use                   |
 | `build.minifyLevel` | `'default' \| 'max'`                               | `'default'`                            | Minification aggressiveness             |
 | `build.logLevel`    | `'none' \| 'error' \| 'warn' \| 'info' \| 'debug'` | `'info'` in production, else `'debug'` | Build-time log level threshold          |
+| `build.include`     | `string[]`                                         | none                                   | More files to deploy, as glob patterns  |
 
 ### `build.bundle` {#buildbundle}
 
@@ -189,6 +190,18 @@ console.log(`[mem] heap: ${m.heapUsed}`)
 ::: warning High log verbosity can cause out-of-memory errors
 Setting a higher log level (such as `debug`) keeps more console calls in the bundle. Each call site adds string formatting, template literal evaluation, and argument allocation at runtime. On memory-constrained devices this extra work can push the QuickJS heap past its limit and cause `InternalError: out of memory`. If you need verbose logging on a tight device, add it incrementally and monitor heap usage with `/mem` in the REPL.
 :::
+
+### `build.include` {#buildinclude}
+
+Glob patterns, relative to the project root, for files to deploy at their project paths. The build already deploys each file the app reads by a path it can tell (see [App files](/api/fs#app-files)). List the files that the app reads by a path made at runtime:
+
+```ts
+export default defineConfig({
+  build: {include: ['app/static/**']},
+})
+```
+
+The files deploy as they are. The build fails when a pattern matches no files or a file outside the project, or when it matches a file that is part of the built app, such as a module.
 
 ## Target options {#target}
 

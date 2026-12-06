@@ -17,6 +17,7 @@ ESLint plugin with rules for Mikro.js projects. Enforces patterns that reduce me
 | `no-unsafe-builtins`     | Require `safe()` for builtins that throw on bad input                    |
 | `no-unhandled-result`    | Require checking `.ok` on Result values                                  |
 | `no-temporal`            | Disallow `Temporal` APIs (not available in QuickJS)                      |
+| `no-untraced-file-read`  | Flag file reads the build cannot deploy                                  |
 
 ## Usage
 

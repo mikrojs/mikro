@@ -7,10 +7,12 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import {tmpdir} from 'node:os'
 import * as pathlib from 'node:path'
+import {pathToFileURL} from 'node:url'
 
 import {lastValueFrom, toArray} from 'rxjs'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
@@ -138,6 +140,281 @@ describe('build', () => {
     await runBuild('./app/debug/test.ts', dotDir)
 
     expect(listFiles(dotDir)).to.deep.equal(listFiles(bareDir))
+  })
+
+  describe('files the app reads', () => {
+    beforeEach(() => {
+      mkdirSync(pathlib.join(tempDir, 'app', 'static'))
+      writeFileSync(pathlib.join(tempDir, 'app', 'static', 'logo.pbm'), 'P1')
+      writeFileSync(pathlib.join(tempDir, 'app', 'static', 'index.html'), '<p>hi</p>')
+      writeFileSync(pathlib.join(tempDir, 'app', 'static', 'data.json'), '{}')
+      mkdirSync(pathlib.join(tempDir, 'app', 'lib'))
+      writeFileSync(
+        pathlib.join(tempDir, 'app', 'lib', 'display.ts'),
+        "import {readFile} from 'mikro/fs'\n" +
+          "export const logo = readFile(import.meta.dirname + '/../static/logo.pbm')\n",
+      )
+      writeFileSync(
+        pathlib.join(tempDir, 'app', 'main.ts'),
+        "import {readStream} from 'mikro/fs'\nimport './lib/display.ts'\n" +
+          "readStream('app/static/data.json')\n",
+      )
+    })
+
+    it.each([false, true])(
+      'deploys them at their project paths, not as bytecode (bundle: %s)',
+      async (bundle) => {
+        const buildDir = pathlib.join(tempDir, `out-${bundle}`)
+        await lastValueFrom(build('app/main.ts', buildDir, {minify: true, bytecode: true, bundle}))
+        const files = listFiles(buildDir)
+        expect(files).to.include('app/static/logo.pbm')
+        expect(files).to.include('app/static/data.json')
+        expect(files).not.to.include('app/static/index.html')
+      },
+    )
+
+    it('fails the build when a read file is missing', async () => {
+      writeFileSync(
+        pathlib.join(tempDir, 'app', 'main.ts'),
+        "import {readFile} from 'mikro/fs'\nreadFile('app/static/missing.txt')\n",
+      )
+      await expect(runBuild('app/main.ts', pathlib.join(tempDir, 'out'))).rejects.toThrow(
+        'Cannot deploy "app/static/missing.txt", read in "app/main.ts": there is no such file',
+      )
+    })
+
+    it('deploys the files build.include matches', async () => {
+      writeFileSync(
+        pathlib.join(tempDir, 'mikro.config.ts'),
+        "export default {build: {include: ['app/static/*.html', 'app/static/logo.pbm']}}\n",
+      )
+      const buildDir = pathlib.join(tempDir, 'out')
+      await runBuild('app/main.ts', buildDir)
+      expect(listFiles(buildDir).filter((f) => f.includes('static'))).to.deep.equal([
+        'app/static/data.json',
+        'app/static/index.html',
+        'app/static/logo.pbm',
+      ])
+    })
+
+    it('deploys them for tests', async () => {
+      writeFileSync(
+        pathlib.join(tempDir, 'mikro.config.ts'),
+        "export default {build: {include: ['app/static/index.html']}}\n",
+      )
+      writeFileSync(
+        pathlib.join(tempDir, 'app', 'debug', 'test.ts'),
+        "import '../lib/display.ts'\n",
+      )
+      const buildDir = pathlib.join(tempDir, 'out-tests')
+      await lastValueFrom(
+        buildTests(['app/debug/test.ts'], buildDir, {minify: false, bytecode: false}),
+      )
+      expect(listFiles(buildDir).filter((f) => f.includes('static'))).to.deep.equal([
+        'app/static/index.html',
+        'app/static/logo.pbm',
+      ])
+    })
+
+    it.each([
+      [false, ['app/static/*.png'], 'build.include: "app/static/*.png" matches no files'],
+      [false, ['package.json'], 'build.include: "package.json" is part of the built app'],
+      [false, ['app/lib/**'], 'build.include: "app/lib/display.ts" is part of the built app'],
+      [true, ['app/lib/**'], 'build.include: "app/lib/display.ts" is part of the built app'],
+    ])('refuses build.include (bundle: %s) %j', async (bundle, include, message) => {
+      writeFileSync(
+        pathlib.join(tempDir, 'mikro.config.ts'),
+        `export default {build: {include: ${JSON.stringify(include)}}}\n`,
+      )
+      await expect(
+        lastValueFrom(
+          build('app/main.ts', pathlib.join(tempDir, 'out'), {
+            minify: false,
+            bytecode: false,
+            bundle,
+          }),
+        ),
+      ).rejects.toThrow(message)
+    })
+
+    // A script the app serves: minifying it would drop the call.
+    it.each([false, true])('deploys a read JS file as it is (bundle: %s)', async (bundle) => {
+      const script = "function hello(name) { console.debug(name); return name }\nhello('x')\n"
+      writeFileSync(pathlib.join(tempDir, 'app', 'static', 'app.js'), script)
+      writeFileSync(pathlib.join(tempDir, 'app', 'static', 'types.ts'), 'export type A = 1\n')
+      writeFileSync(
+        pathlib.join(tempDir, 'app', 'main.ts'),
+        "import {readFile} from 'mikro/fs'\n" +
+          "readFile('app/static/app.js')\nreadFile('app/static/types.ts')\n",
+      )
+      const buildDir = pathlib.join(tempDir, `out-${bundle}`)
+      await lastValueFrom(
+        build('app/main.ts', buildDir, {minify: true, bytecode: false, bundle, env: 'production'}),
+      )
+      expect(readFileSync(pathlib.join(buildDir, 'app', 'static', 'app.js'), 'utf-8')).to.equal(
+        script,
+      )
+      expect(listFiles(buildDir)).to.include('app/static/types.ts')
+    })
+
+    it.each([false, true])(
+      'deploys a file read by a module at the root (bundle: %s)',
+      async (bundle) => {
+        writeFileSync(pathlib.join(tempDir, 'logo.pbm'), 'P1')
+        writeFileSync(
+          pathlib.join(tempDir, 'main.ts'),
+          "import {readFile} from 'mikro/fs'\nreadFile(import.meta.dirname + '/logo.pbm')\n",
+        )
+        const buildDir = pathlib.join(tempDir, `out-${bundle}`)
+        await lastValueFrom(build('main.ts', buildDir, {minify: false, bytecode: false, bundle}))
+        expect(listFiles(buildDir)).to.include('logo.pbm')
+      },
+    )
+
+    it.each([false, true])(
+      'deploys a JSON file that is imported and read as it is (bundle: %s)',
+      async (bundle) => {
+        writeFileSync(
+          pathlib.join(tempDir, 'app', 'main.ts'),
+          "import {readFile} from 'mikro/fs'\nimport data from './static/data.json'\n" +
+            "console.log(data, readFile(import.meta.dirname + '/static/data.json'))\n",
+        )
+        const buildDir = pathlib.join(tempDir, `out-${bundle}`)
+        await lastValueFrom(build('app/main.ts', buildDir, {minify: false, bytecode: true, bundle}))
+        expect(listFiles(buildDir)).to.include('app/static/data.json')
+      },
+    )
+
+    it.each([false, true])('refuses a module that is also read (bundle: %s)', async (bundle) => {
+      writeFileSync(
+        pathlib.join(tempDir, 'app', 'main.ts'),
+        "import {readFile} from 'mikro/fs'\nimport {logo} from './lib/display.ts'\n" +
+          "console.log(logo, readFile('app/lib/display.ts'))\n",
+      )
+      await expect(
+        lastValueFrom(
+          build('app/main.ts', pathlib.join(tempDir, 'out'), {
+            minify: false,
+            bytecode: false,
+            bundle,
+          }),
+        ),
+      ).rejects.toThrow(
+        'Cannot deploy "app/lib/display.ts": it is imported as a module and read as a file',
+      )
+    })
+
+    // Two copies of one package would read each other's file.
+    it('refuses two copies of a package that read files at the same path (bundle)', async () => {
+      const dirs = ['1.0.0', '2.0.0'].map((version) => {
+        const dir = realpathSync(mkdtempSync(pathlib.join(tmpdir(), 'build-pkg-')))
+        writeFileSync(
+          pathlib.join(dir, 'package.json'),
+          JSON.stringify({name: 'fx-lib', version, type: 'module', exports: './index.js'}),
+        )
+        writeFileSync(
+          pathlib.join(dir, 'index.js'),
+          "import {readFile} from 'mikro/fs'\n" +
+            "export const data = readFile(import.meta.dirname + '/data.bin')\n",
+        )
+        writeFileSync(pathlib.join(dir, 'data.bin'), version)
+        return dir
+      })
+      try {
+        mkdirSync(pathlib.join(tempDir, 'node_modules'))
+        symlinkSync(dirs[0]!, pathlib.join(tempDir, 'node_modules', 'fx-a'))
+        symlinkSync(dirs[1]!, pathlib.join(tempDir, 'node_modules', 'fx-b'))
+        writeFileSync(
+          pathlib.join(tempDir, 'app', 'main.ts'),
+          "import {data as a} from 'fx-a'\nimport {data as b} from 'fx-b'\nconsole.log(a, b)\n",
+        )
+        await expect(
+          lastValueFrom(
+            build('app/main.ts', pathlib.join(tempDir, 'out'), {
+              minify: false,
+              bytecode: false,
+              bundle: true,
+            }),
+          ),
+        ).rejects.toThrow('both deploy to "node_modules/fx-lib/data.bin"')
+      } finally {
+        for (const dir of dirs) rmSync(dir, {recursive: true, force: true})
+      }
+    })
+
+    // In a pnpm workspace a package's real path is outside the app.
+    it.each([false, true])(
+      "deploys a file read next to a package's module (bundle: %s)",
+      async (bundle) => {
+        const pkgDir = realpathSync(mkdtempSync(pathlib.join(tmpdir(), 'build-pkg-')))
+        try {
+          writeFileSync(
+            pathlib.join(pkgDir, 'package.json'),
+            JSON.stringify({name: 'fx-lib', type: 'module', exports: './index.js'}),
+          )
+          writeFileSync(
+            pathlib.join(pkgDir, 'index.js'),
+            "import {readFile} from 'mikro/fs'\n" +
+              "export const data = readFile(import.meta.dirname + '/data.bin')\n",
+          )
+          writeFileSync(pathlib.join(pkgDir, 'data.bin'), 'D')
+          mkdirSync(pathlib.join(tempDir, 'node_modules'))
+          symlinkSync(pkgDir, pathlib.join(tempDir, 'node_modules', 'fx-lib'))
+          writeFileSync(
+            pathlib.join(tempDir, 'app', 'main.ts'),
+            "import {data} from 'fx-lib'\nconsole.log(data)\n",
+          )
+          const buildDir = pathlib.join(tempDir, `out-${bundle}`)
+          await lastValueFrom(
+            build('app/main.ts', buildDir, {minify: false, bytecode: false, bundle}),
+          )
+          expect(listFiles(buildDir)).to.include('node_modules/fx-lib/data.bin')
+        } finally {
+          rmSync(pkgDir, {recursive: true, force: true})
+        }
+      },
+    )
+  })
+
+  // The built modules run on the host here: Node's import.meta.dirname is the
+  // deployed folder, as the device's is.
+  it.each([false, true])(
+    'keeps a module folder as import.meta.dirname (bundle: %s)',
+    async (bundle) => {
+      mkdirSync(pathlib.join(tempDir, 'app', 'lib'))
+      writeFileSync(
+        pathlib.join(tempDir, 'app', 'lib', 'display.ts'),
+        "export const font = import.meta.dirname + '/../static/logo.pbm'\n",
+      )
+      writeFileSync(
+        pathlib.join(tempDir, 'app', 'main.ts'),
+        "export {font} from './lib/display.ts'\n",
+      )
+      const buildDir = pathlib.join(tempDir, `out-${bundle}`)
+      await lastValueFrom(build('app/main.ts', buildDir, {minify: false, bytecode: false, bundle}))
+      const {font} = await import(pathToFileURL(pathlib.join(buildDir, 'app', 'main.js')).href)
+      // Resolved as text, as the device does: a bundle has no app/lib/ to walk through.
+      expect(pathlib.resolve(font)).to.equal(pathlib.join(buildDir, 'app', 'static', 'logo.pbm'))
+    },
+  )
+
+  it('points import.meta.dirname at the module folder in a bundle', async () => {
+    mkdirSync(pathlib.join(tempDir, 'app', 'lib'))
+    writeFileSync(
+      pathlib.join(tempDir, 'app', 'lib', 'paths.ts'),
+      'export const lib = import.meta.dirname\n',
+    )
+    writeFileSync(
+      pathlib.join(tempDir, 'app', 'main.ts'),
+      "import {lib} from './lib/paths.ts'\nconsole.log(lib, import.meta.dirname)\n",
+    )
+    const buildDir = pathlib.join(tempDir, 'out')
+    await lastValueFrom(
+      build('app/main.ts', buildDir, {minify: false, bytecode: false, bundle: true}),
+    )
+    const code = readFileSync(pathlib.join(buildDir, 'app', 'main.js'), 'utf-8')
+    expect(code).to.include('import.meta.dirname + "/lib"')
+    expect(code).to.match(/console\.log\(lib, import\.meta\.dirname\)/)
   })
 
   describe('duplicate packages', () => {

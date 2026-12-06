@@ -125,7 +125,7 @@ Standard functions such as `decodeURIComponent()` throw on bad input. Call them 
 
 ## Serving static files
 
-There's no built-in static file server; compose one from [`fs`](/api/fs) and the request path. Files in a [`static/` folder](/api/fs#static-files) deploy with the app:
+There's no built-in static file server; compose one from [`fs`](/api/fs) and the request path. The build cannot tell which files this server reads, so list them in [`build.include`](/config#buildinclude), for example `build: {include: ['app/static/**']}` for files in `app/static/`:
 
 ```ts twoslash
 // @noErrors

@@ -625,6 +625,68 @@ describe('an app', () => {
       'Non-ESM dependency detected: cjs',
     ])
   })
+
+  const isFs = (specifier: string) => specifier === 'mikro/fs'
+
+  it('deploys the files it reads with mikro/fs as they are', async () => {
+    const fs = app({
+      'main.ts':
+        "import {readFile} from 'mikro/fs'\nimport './lib/led.ts'\nreadFile('static/index.html')\n",
+      'lib/led.ts':
+        "import {readStream} from 'mikro/fs'\nreadStream(import.meta.dirname + '/font.bin')\n",
+      'static/index.html': '<p>hi</p>',
+      'lib/font.bin': 'font',
+    })
+    const {paths, problems, files} = await trace(fs, '/ws/app', 'main.ts', isFs)
+
+    expect(problems).toEqual([])
+    expect(paths).toEqual(['lib/font.bin', 'lib/led.js', 'main.js', 'static/index.html'])
+    expect(files.get('static/index.html')).toEqual({
+      source: '/ws/app/static/index.html',
+      rewrites: [],
+      asset: true,
+    })
+    expect(files.get('main.js')).not.toHaveProperty('asset')
+  })
+
+  it('deploys a file that a package reads next to its module in its own directory', async () => {
+    const fs = pnpmInstall(
+      'app',
+      {
+        'font@1.0.0': {
+          files: {
+            'index.js':
+              "import {readFile} from 'mikro/fs'\nexport const font = readFile(`${import.meta.dirname}/data/5x7.bin`)\n",
+            'data/5x7.bin': 'glyphs',
+          },
+        },
+      },
+      {font: '1.0.0'},
+      "import 'font/index.js'\n",
+    )
+    const {paths, problems} = await trace(fs.fs(), fs.app, 'input.js', isFs)
+
+    expect(problems).toEqual([])
+    expect(paths).toContain('node_modules/font/data/5x7.bin')
+  })
+
+  it('refuses a read of a missing file, a folder or a file outside the app', async () => {
+    const fs = memoryFs({
+      '/ws/app/package.json': pkg('app'),
+      '/ws/app/input.js':
+        "import {readFile} from 'mikro/fs'\n" +
+        "readFile('missing.txt')\nreadFile('static')\nreadFile('../secret.txt')\n",
+      '/ws/app/static/a.txt': 'a',
+      '/ws/secret.txt': 'secret',
+    })
+    const {problems} = await trace(fs, '/ws/app', 'input.js', isFs)
+
+    expect(problems).toEqual([
+      'Cannot deploy "missing.txt", read in "input.js": there is no such file',
+      'Cannot deploy "static", read in "input.js": it is not a file',
+      'Cannot deploy "../secret.txt", read in "input.js": it is outside the app directory',
+    ])
+  })
 })
 
 describe('a deployed package', () => {

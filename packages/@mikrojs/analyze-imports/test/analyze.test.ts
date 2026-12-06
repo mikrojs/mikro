@@ -49,3 +49,56 @@ it('returns the parse error', async () => {
   expect(imports).toEqual([])
   expect(parseError).toMatch(/^Failed to parse \/app\/input\.js as module:/)
 })
+
+it('reports the files read with mikro/fs by a path it can work out', async () => {
+  const code = [
+    "import {readFile, readStream as stream} from 'mikro/fs'",
+    "import * as fs from 'mikro/fs'",
+    "const logo = import.meta.dirname + '/logo.pbm'",
+    "const dir = 'app/data'",
+    "readFile('app/static/index.html')",
+    'readFile(logo)',
+    'stream(`${import.meta.dirname}/font.bin`)',
+    "fs.readFile(dir + '/table.bin')",
+    "readFile('/settings.json')",
+    'readFile(`${import.meta.dirname}/static/${name}`)',
+    'readFile(path)',
+    "readFile('app/static/index.html')",
+    "writeFile('app/out.txt', '')",
+  ].join('\n')
+
+  const {reads} = await analyze('/app/input.ts', code)
+
+  expect(reads).toEqual([
+    {path: 'app/static/index.html', from: 'root'},
+    {path: 'logo.pbm', from: 'module'},
+    {path: 'font.bin', from: 'module'},
+    {path: 'app/data/table.bin', from: 'root'},
+  ])
+})
+
+it('reports no reads for a readFile that is not from mikro/fs', async () => {
+  const code = "import {readFile} from 'node:fs'\nreadFile('a.txt')\n"
+  const {reads} = await analyze('/app/input.ts', code)
+  expect(reads).toEqual([])
+})
+
+it('does not take a binding that shadows a const for the const', async () => {
+  const code = [
+    "import {readFile} from 'mikro/fs'",
+    "const name = 'logo'",
+    "const p = 'app/a'",
+    "function show(name) { return readFile('app/static/' + name + '.pbm') }",
+    "function data() { let p = '/data'; return readFile(p + '/x.txt') }",
+    "for (const name of ['a']) readFile('app/' + name)",
+    "function inner() { const name = 'icon'; return readFile('app/static/' + name + '.pbm') }",
+    "readFile('app/static/' + name + '.pbm')",
+  ].join('\n')
+
+  const {reads} = await analyze('/app/input.ts', code)
+
+  expect(reads).toEqual([
+    {path: 'app/static/icon.pbm', from: 'root'},
+    {path: 'app/static/logo.pbm', from: 'root'},
+  ])
+})
