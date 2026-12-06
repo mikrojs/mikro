@@ -35,10 +35,12 @@ const char* MIK_GpioOwner(int gpio) {
     return mik__gpio_tracked(gpio) ? s_owner[gpio] : nullptr;
 }
 
-/* Owners are class names ("by Pwm"), except the console ("by the console"). */
+/* Owners are class names ("by Pwm"), except the pins the firmware holds from
+ * boot: "by the console", "by the flash", "by the PSRAM". */
 static std::string mik__gpio_in_use_message(int gpio, const char* owner) {
     std::string message = "GPIO " + std::to_string(gpio) + " is already in use by ";
-    if (strcmp(owner, "console") == 0) message += "the ";
+    if (strcmp(owner, "psram") == 0) return message + "the PSRAM";
+    if (strcmp(owner, "console") == 0 || strcmp(owner, "flash") == 0) message += "the ";
     return message + owner;
 }
 

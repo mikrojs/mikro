@@ -32,7 +32,7 @@ led.end()
 function Pwm(gpio: number, options: PwmOptions): Result<Pwm, PwmError>
 ```
 
-Claims the GPIO pin, creates a PWM output on it and returns a [`Result`](/api/result) with the handle. The pin must be able to drive a signal, or you get `InvalidGpio`. If another handle, a peripheral or the console holds it, you get `GpioInUse`.
+Claims the GPIO pin, creates a PWM output on it and returns a [`Result`](/api/result) with the handle. The pin must be able to drive a signal, or you get `InvalidGpio`. If another handle, a peripheral, the console, the flash or the PSRAM holds it, you get `GpioInUse`.
 
 **Parameters:**
 
@@ -105,14 +105,14 @@ interface PwmOptions {
 
 ### PwmError
 
-| Variant        | Fields             | Description                                                                 |
-| -------------- | ------------------ | --------------------------------------------------------------------------- |
-| `GpioInUse`    | `owner`, `message` | Another handle, peripheral or the console holds the pin                     |
-| `InvalidGpio`  | `message`          | The chip has no such GPIO, or the GPIO cannot drive a signal                |
-| `InvalidParam` | `message`          | A frequency, duty cycle or fade duration is out of range                    |
-| `NoChannel`    | `message`          | All LEDC channels are in use                                                |
-| `NoTimer`      | `message`          | All LEDC timers are in use by other frequencies                             |
-| `ConfigFailed` | `message`          | ESP-IDF rejected the LEDC configuration; `message` names the call and error |
-| `DutyFailed`   | `message`          | Failed to set duty cycle                                                    |
-| `FreqFailed`   | `message`          | Failed to set frequency                                                     |
-| `FadeFailed`   | `message`          | Hardware fade failed                                                        |
+| Variant        | Fields             | Description                                                                     |
+| -------------- | ------------------ | ------------------------------------------------------------------------------- |
+| `GpioInUse`    | `owner`, `message` | Another handle, a peripheral, the console, the flash or the PSRAM holds the pin |
+| `InvalidGpio`  | `message`          | The chip has no such GPIO, or the GPIO cannot drive a signal                    |
+| `InvalidParam` | `message`          | A frequency, duty cycle or fade duration is out of range                        |
+| `NoChannel`    | `message`          | All LEDC channels are in use                                                    |
+| `NoTimer`      | `message`          | All LEDC timers are in use by other frequencies                                 |
+| `ConfigFailed` | `message`          | ESP-IDF rejected the LEDC configuration; `message` names the call and error     |
+| `DutyFailed`   | `message`          | Failed to set duty cycle                                                        |
+| `FreqFailed`   | `message`          | Failed to set frequency                                                         |
+| `FadeFailed`   | `message`          | Hardware fade failed                                                            |

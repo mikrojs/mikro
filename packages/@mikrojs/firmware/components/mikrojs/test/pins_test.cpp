@@ -1,9 +1,12 @@
 #include <string>
 
 #include "driver/gpio.h"
+#include "esp_flash.h"
+#include "esp_private/spi_flash_os.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mikrojs.h"
+#include "mikrojs_esp32.h"
 #include "private.h"
 #include "quickjs.h"
 #include "unity.h"
@@ -116,6 +119,30 @@ TEST_CASE("a second claim on a GPIO returns GpioInUse", "[gpio]") {
     )");
     TEST_ASSERT_EQUAL_STRING("[true,false,\"GpioInUse\",\"DigitalOut\"]", out().c_str());
     TEST_ASSERT_EQUAL_STRING("DigitalOut", MIK_GpioOwner(TEST_GPIO));
+    teardown();
+}
+
+TEST_CASE("the flash pins are held and return GpioInUse", "[gpio]") {
+    setup();
+    mik__claim_memory_gpios();
+    int clk = esp_mspi_get_io(ESP_MSPI_IO_CLK);
+    /* Asserted before the app runs: a missing claim would let it stop the flash. */
+    TEST_ASSERT_EQUAL_STRING("flash", MIK_GpioOwner(clk));
+#if !CONFIG_SPIRAM
+    /* Dual-mode flash leaves WP free when no PSRAM drives it. */
+    if (esp_flash_default_chip->read_mode < SPI_FLASH_QOUT) {
+        TEST_ASSERT_NULL(MIK_GpioOwner(esp_mspi_get_io(ESP_MSPI_IO_WP)));
+    }
+#endif
+    JSValue global = JS_GetGlobalObject(ctx);
+    JS_SetPropertyStr(ctx, global, "FLASH_GPIO", JS_NewInt32(ctx, clk));
+    JS_FreeValue(ctx, global);
+    run(R"(
+        import {DigitalOut} from 'mikro/gpio'
+        const r = DigitalOut(FLASH_GPIO)
+        globalThis.out = JSON.stringify([r.ok, r.error.name, r.error.owner])
+    )");
+    TEST_ASSERT_EQUAL_STRING("[false,\"GpioInUse\",\"flash\"]", out().c_str());
     teardown();
 }
 

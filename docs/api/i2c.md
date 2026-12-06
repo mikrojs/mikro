@@ -36,7 +36,7 @@ bus.end()
 function I2c(bus: number, options: I2cOptions): Result<I2c, I2cError>
 ```
 
-Claims the `sda` and `scl` pins, starts the bus and returns a [`Result`](/api/result) with the handle. Both pins must be able to drive a signal, or you get `InvalidGpio`. If another handle, a peripheral or the console holds one of them, you get `GpioInUse`.
+Claims the `sda` and `scl` pins, starts the bus and returns a [`Result`](/api/result) with the handle. Both pins must be able to drive a signal, or you get `InvalidGpio`. If another handle, a peripheral, the console, the flash or the PSRAM holds one of them, you get `GpioInUse`.
 
 **Parameters:**
 
@@ -94,13 +94,13 @@ interface I2cOptions {
 
 ### I2cError
 
-| Variant           | Fields             | Description                                                     |
-| ----------------- | ------------------ | --------------------------------------------------------------- |
-| `GpioInUse`       | `owner`, `message` | A pin is held by another handle, peripheral or the console      |
-| `InvalidGpio`     | `message`          | The chip has no such GPIO, or the GPIO cannot drive a signal    |
-| `InvalidParam`    | `message`          | The bus, an option, an address or a read length is out of range |
-| `BusInitFailed`   | `message`          | Failed to initialize the bus                                    |
-| `AddDeviceFailed` | `message`          | Failed to add device to bus                                     |
-| `WriteFailed`     | `message`          | Write operation failed                                          |
-| `WriteTooLarge`   | —                  | Write data exceeds buffer size                                  |
-| `ReadFailed`      | `message`          | Read operation failed                                           |
+| Variant           | Fields             | Description                                                                        |
+| ----------------- | ------------------ | ---------------------------------------------------------------------------------- |
+| `GpioInUse`       | `owner`, `message` | A pin is held by another handle, a peripheral, the console, the flash or the PSRAM |
+| `InvalidGpio`     | `message`          | The chip has no such GPIO, or the GPIO cannot drive a signal                       |
+| `InvalidParam`    | `message`          | The bus, an option, an address or a read length is out of range                    |
+| `BusInitFailed`   | `message`          | Failed to initialize the bus                                                       |
+| `AddDeviceFailed` | `message`          | Failed to add device to bus                                                        |
+| `WriteFailed`     | `message`          | Write operation failed                                                             |
+| `WriteTooLarge`   | —                  | Write data exceeds buffer size                                                     |
+| `ReadFailed`      | `message`          | Read operation failed                                                              |

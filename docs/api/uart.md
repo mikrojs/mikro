@@ -54,7 +54,7 @@ function Uart(
 ): Result<Uart & UartRx, UartError>
 ```
 
-Claims the pins, installs the UART driver and returns a [`Result`](/api/result) with the handle. The driver is hardcoded to 8N1 (8 data bits, no parity, 1 stop bit) with a 2048-byte receive buffer. `tx` must be able to drive a signal, or you get `InvalidGpio`. If another handle, a peripheral or the console holds a pin, you get `GpioInUse`.
+Claims the pins, installs the UART driver and returns a [`Result`](/api/result) with the handle. The driver is hardcoded to 8N1 (8 data bits, no parity, 1 stop bit) with a 2048-byte receive buffer. `tx` must be able to drive a signal, or you get `InvalidGpio`. If another handle, a peripheral, the console, the flash or the PSRAM holds a pin, you get `GpioInUse`.
 
 Provide at least one of `tx` or `rx`. The available methods depend on which pins are provided:
 
@@ -148,15 +148,15 @@ interface UartRx {
 
 ### UartError
 
-| Variant               | Fields             | Description                                                    |
-| --------------------- | ------------------ | -------------------------------------------------------------- |
-| `GpioInUse`           | `owner`, `message` | A pin is held by another handle, peripheral or the console     |
-| `InvalidGpio`         | `message`          | The chip has no such GPIO, or `tx` cannot drive a signal       |
-| `InvalidParam`        | `message`          | The port or baud rate is out of range                          |
-| `DriverInstallFailed` | `message`          | The port is already in use, or the UART driver did not install |
-| `SetPinFailed`        | `message`          | GPIO pin configuration failed                                  |
-| `WriteFailed`         | `message`          | Write operation failed                                         |
-| `ReadFailed`          | `message`          | Read operation failed                                          |
-| `AlreadyReading`      | --                 | Another `read()` iterator is still active                      |
-| `NoRxPin`             | --                 | `read()` called but no RX pin configured                       |
-| `NoTxPin`             | --                 | `write()` called but no TX pin configured                      |
+| Variant               | Fields             | Description                                                                        |
+| --------------------- | ------------------ | ---------------------------------------------------------------------------------- |
+| `GpioInUse`           | `owner`, `message` | A pin is held by another handle, a peripheral, the console, the flash or the PSRAM |
+| `InvalidGpio`         | `message`          | The chip has no such GPIO, or `tx` cannot drive a signal                           |
+| `InvalidParam`        | `message`          | The port or baud rate is out of range                                              |
+| `DriverInstallFailed` | `message`          | The port is already in use, or the UART driver did not install                     |
+| `SetPinFailed`        | `message`          | GPIO pin configuration failed                                                      |
+| `WriteFailed`         | `message`          | Write operation failed                                                             |
+| `ReadFailed`          | `message`          | Read operation failed                                                              |
+| `AlreadyReading`      | --                 | Another `read()` iterator is still active                                          |
+| `NoRxPin`             | --                 | `read()` called but no RX pin configured                                           |
+| `NoTxPin`             | --                 | `write()` called but no TX pin configured                                          |

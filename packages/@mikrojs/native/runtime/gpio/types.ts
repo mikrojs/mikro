@@ -33,7 +33,7 @@ export interface AnalogInOptions {
   attenuation?: Attenuation
 }
 
-/** The GPIO pin is held by another handle, peripheral or the console. */
+/** The GPIO pin is held by another handle, a peripheral, the console, the flash or the PSRAM. */
 export type GpioInUse = {name: 'GpioInUse'; owner: string; message: string}
 
 export type GpioError =

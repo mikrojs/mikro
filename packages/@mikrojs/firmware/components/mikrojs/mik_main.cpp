@@ -9,11 +9,17 @@
 #include <cinttypes>
 
 #include "esp_chip_info.h"
+#include "esp_flash.h"
 #include "esp_heap_caps.h"
 #include "esp_littlefs.h"
 #include "esp_log.h"
 #include "esp_partition.h"
 #include "esp_pm.h"
+#include "esp_private/esp_gpio_reserve.h"
+#include "esp_private/spi_flash_os.h"
+#if CONFIG_SPIRAM
+#include "esp_psram.h"
+#endif
 #include "esp_system.h"
 #if CONFIG_ESP_TASK_WDT_EN
 #include "esp_task_wdt.h"
@@ -29,6 +35,7 @@
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
 #include "nvs_flash.h"
+#include "soc/soc_caps.h"
 
 static const char* TAG = "mikrojs";
 
@@ -258,6 +265,51 @@ static esp_err_t mount_littlefs(const char* base_path, const char* partition_lab
     return ret;
 }
 
+/* Holds the pins the SPI flash and PSRAM use: ESP-IDF's reserved pins, less the
+ * flash WP and HD pins when neither quad flash nor PSRAM drives them. */
+void mik__claim_memory_gpios(void) {
+    uint64_t flash = 0;
+    for (int io = ESP_MSPI_IO_CLK; io <= ESP_MSPI_IO_WP; io++) {
+        bool quad_only = io == ESP_MSPI_IO_HD || io == ESP_MSPI_IO_WP;
+        if (quad_only && esp_flash_default_chip->read_mode < SPI_FLASH_QOUT) continue;
+        uint8_t gpio = esp_mspi_get_io(static_cast<esp_mspi_io_t>(io));
+        if (gpio < 64) flash |= BIT64(gpio);
+    }
+#if SOC_SPI_MEM_SUPPORT_FLASH_OPI_MODE
+    /* ESP-IDF reserves the octal pins only for octal flash. */
+    uint64_t octal = 0;
+    for (int io = ESP_MSPI_IO_DQS; io <= ESP_MSPI_IO_D7; io++) {
+        uint8_t gpio = esp_mspi_get_io(static_cast<esp_mspi_io_t>(io));
+        if (gpio < 64) octal |= BIT64(gpio);
+    }
+    flash |= octal;
+#endif
+#if CONFIG_SPIRAM
+    /* ESP-IDF reserves the PSRAM pins even when it finds no PSRAM. */
+    bool psram = esp_psram_is_initialized();
+#else
+    bool psram = false;
+#endif
+    /* Any other reserved pin is taken for PSRAM: the console claimed its pins
+     * first, and nothing else configures pins before this runs. */
+    for (int gpio = 0; gpio < SOC_GPIO_PIN_COUNT; gpio++) {
+        if (!esp_gpio_is_reserved(BIT64(gpio))) continue;
+        if (flash & BIT64(gpio)) {
+            MIK_ClaimGpio(gpio, "flash");
+        } else if (psram) {
+            MIK_ClaimGpio(gpio, "psram");
+        }
+    }
+#if CONFIG_SPIRAM_MODE_OCT && SOC_SPI_MEM_SUPPORT_FLASH_OPI_MODE
+    /* Octal PSRAM drives the octal pins, which quad flash leaves unreserved. */
+    if (psram) {
+        for (int gpio = 0; gpio < 64; gpio++) {
+            if (octal & BIT64(gpio)) MIK_ClaimGpio(gpio, "psram");
+        }
+    }
+#endif
+}
+
 /* ── Main entry point ───────────────────────────────────────────── */
 
 void MIK_Main(void) {
@@ -265,6 +317,9 @@ void MIK_Main(void) {
      * the active console.  On chips with USB Serial/JTAG this checks
      * for USB SOF packets; if absent it falls back to UART. */
     mik__console_init();
+    /* After the console: its drivers reserve the console pins too, which
+     * then keep the "console" owner. */
+    mik__claim_memory_gpios();
 
 #if CONFIG_MIKROJS_AUTO_LIGHT_SLEEP
     /* Keeps the DFS range from PM_DFS_INIT_AUTO and adds light sleep. */

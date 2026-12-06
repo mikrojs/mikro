@@ -36,7 +36,7 @@ pixels.end() // release hardware
 function NeoPixel(gpio: number, options: NeoPixelOptions): Result<NeoPixel, NeoPixelError>
 ```
 
-Claims the GPIO pin connected to the data line and returns a [`Result`](/api/result) with the handle. The pin must be able to drive a signal, or you get `InvalidGpio`. If another handle, a peripheral or the console holds it, you get `GpioInUse`.
+Claims the GPIO pin connected to the data line and returns a [`Result`](/api/result) with the handle. The pin must be able to drive a signal, or you get `InvalidGpio`. If another handle, a peripheral, the console, the flash or the PSRAM holds it, you get `GpioInUse`.
 
 **Parameters:**
 
@@ -102,7 +102,7 @@ interface NeoPixelOptions {
 
 | Variant           | Fields             | Description                                                                     |
 | ----------------- | ------------------ | ------------------------------------------------------------------------------- |
-| `GpioInUse`       | `owner`, `message` | Another handle, peripheral or the console holds the pin                         |
+| `GpioInUse`       | `owner`, `message` | Another handle, a peripheral, the console, the flash or the PSRAM holds the pin |
 | `InvalidGpio`     | `message`          | The chip has no such GPIO, or the GPIO cannot drive a signal                    |
 | `InvalidParam`    | `message`          | `count` is out of range                                                         |
 | `ConfigFailed`    | `message`          | ESP-IDF rejected the RMT configuration; `message` names the call and error code |
