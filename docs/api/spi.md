@@ -35,7 +35,7 @@ spi.end()
 function Spi(host: number, options: SpiOptions): Result<Spi, SpiError>
 ```
 
-Claims the pins, starts the bus and returns a [`Result`](/api/result) with the handle. `clk`, `mosi` and `cs` must be able to drive a signal, or you get `InvalidGpio`. If another handle, a peripheral or the console holds one of the pins, you get `GpioInUse`.
+Claims the pins, starts the bus and returns a [`Result`](/api/result) with the handle. `clk`, `mosi` and `cs` must be able to drive a signal, or you get `InvalidGpio`. If another handle, a peripheral, the console, the flash or the PSRAM holds one of the pins, you get `GpioInUse`.
 
 **Parameters:**
 
@@ -87,12 +87,12 @@ interface SpiOptions {
 
 ### SpiError
 
-| Variant           | Fields             | Description                                                  |
-| ----------------- | ------------------ | ------------------------------------------------------------ |
-| `GpioInUse`       | `owner`, `message` | A pin is held by another handle, peripheral or the console   |
-| `InvalidGpio`     | `message`          | The chip has no such GPIO, or the GPIO cannot drive a signal |
-| `InvalidParam`    | `message`          | The host or frequency is out of range                        |
-| `BusInitFailed`   | `message`          | Failed to initialize the bus                                 |
-| `AddDeviceFailed` | `message`          | Failed to add device to bus                                  |
-| `TransferFailed`  | `message`          | Full-duplex transfer failed                                  |
-| `WriteFailed`     | `message`          | Write operation failed                                       |
+| Variant           | Fields             | Description                                                                        |
+| ----------------- | ------------------ | ---------------------------------------------------------------------------------- |
+| `GpioInUse`       | `owner`, `message` | A pin is held by another handle, a peripheral, the console, the flash or the PSRAM |
+| `InvalidGpio`     | `message`          | The chip has no such GPIO, or the GPIO cannot drive a signal                       |
+| `InvalidParam`    | `message`          | The host or frequency is out of range                                              |
+| `BusInitFailed`   | `message`          | Failed to initialize the bus                                                       |
+| `AddDeviceFailed` | `message`          | Failed to add device to bus                                                        |
+| `TransferFailed`  | `message`          | Full-duplex transfer failed                                                        |
+| `WriteFailed`     | `message`          | Write operation failed                                                             |

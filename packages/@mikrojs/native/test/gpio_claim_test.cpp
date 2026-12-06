@@ -124,3 +124,29 @@ TEST_CASE("GpioInUse messages name the console and keep long owner names whole")
     MIK_ReleaseGpio(13, long_owner);
     MIK_FreeRuntime(rt);
 }
+
+TEST_CASE("GpioInUse names the flash and PSRAM for the pins the firmware holds") {
+    auto* rt = MIK_NewRuntime();
+    auto* ctx = MIK_GetJSContext(rt);
+    REQUIRE(MIK_ClaimGpio(14, "flash"));
+    REQUIRE(MIK_ClaimGpio(15, "psram"));
+
+    JSValue global = JS_GetGlobalObject(ctx);
+    const int flash_gpio[] = {14};
+    JS_SetPropertyStr(ctx, global, "__flash", MIK_ClaimGpios(ctx, flash_gpio, 1, "DigitalOut"));
+    const int psram_gpio[] = {15};
+    JS_SetPropertyStr(ctx, global, "__psram", MIK_ClaimGpios(ctx, psram_gpio, 1, "DigitalOut"));
+    JS_FreeValue(ctx, global);
+
+    CHECK(eval_string(ctx, "JSON.stringify([__flash.ok, __flash.error.name])") ==
+          "[false,\"GpioInUse\"]");
+    CHECK(eval_string(ctx, "__flash.error.owner") == "flash");
+    CHECK(eval_string(ctx, "__flash.error.message") == "GPIO 14 is already in use by the flash");
+    CHECK(eval_string(ctx, "__psram.error.owner") == "psram");
+    CHECK(eval_string(ctx, "__psram.error.message") == "GPIO 15 is already in use by the PSRAM");
+    CHECK(std::string(MIK_GpioOwner(15)) == "psram");
+
+    MIK_ReleaseGpio(14, "flash");
+    MIK_ReleaseGpio(15, "psram");
+    MIK_FreeRuntime(rt);
+}

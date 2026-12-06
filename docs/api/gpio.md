@@ -13,6 +13,8 @@ Control GPIO pins for digital and analog I/O.
 
 You use a GPIO pin through a handle, and you pick the pin by its GPIO number: the number in the chip's datasheet and pinout diagram, never a board label such as `D7`. `DigitalOut`, `DigitalIn` and `AnalogIn` claim the pin, configure it and return a [`Result`](/api/result) with the handle. A GPIO pin has one owner at a time: if another handle, a peripheral such as `Pwm` or `Spi`, or the console already holds it, you get a `GpioInUse` error that names the owner. Call `end()` to release the pin. The handle keeps the pin until you call `end()`, even when your code no longer refers to the handle.
 
+The firmware also holds the pins the SPI flash and the PSRAM use, because changing one of them crashes the firmware. Those pins return `GpioInUse` with `owner: 'flash'` or `owner: 'psram'`. For example, on an ESP32-C5 with PSRAM, `DigitalOut(15)` gets `owner: 'psram'`.
+
 ## Usage
 
 ```ts twoslash
@@ -184,7 +186,7 @@ type Attenuation = '0db' | '2.5db' | '6db' | '11db'
 
 | Variant                  | Fields                             | Description                                                                            |
 | ------------------------ | ---------------------------------- | -------------------------------------------------------------------------------------- |
-| `GpioInUse`              | `owner: string`, `message: string` | Another handle, peripheral or the console holds the pin                                |
+| `GpioInUse`              | `owner: string`, `message: string` | Another handle, a peripheral, the console, the flash or the PSRAM holds the pin        |
 | `InvalidGpio`            | `message: string`                  | The pin cannot be used this way, such as an input-only pin as an output or with a pull |
 | `ConfigFailed`           | `message: string`                  | ESP-IDF rejected the configuration; `message` names the call and the error code        |
 | `ReadFailed`             | `message: string`                  | An analog read failed                                                                  |

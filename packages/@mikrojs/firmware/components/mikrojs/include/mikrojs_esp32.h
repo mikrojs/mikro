@@ -41,6 +41,10 @@ bool mik__check_recovery(int timeout_ms);
  * and sets up the active console accordingly. Must be called early in app_main(). */
 void mik__console_init(void);
 
+/* Claims the SPI flash and PSRAM pins with owners "flash" and "psram"
+ * (mik_main.cpp). MIK_Main calls it after mik__console_init(). */
+void mik__claim_memory_gpios(void);
+
 /* Read from the active console.  Returns bytes read, 0 if no data, or -1. */
 int mik__console_read(void* buf, size_t len);
 

@@ -489,7 +489,9 @@ void MIK_ProtocolExit(void);
  * releases nothing. Numbers outside 0..63, such as -1 for an unused bus role,
  * are not tracked: the claim succeeds and release does nothing. Release only
  * frees a GPIO held under the same owner string, so a stale release cannot
- * free another module's claim (two instances of one class share an owner). */
+ * free another module's claim (two instances of one class share an owner).
+ * The ESP32 firmware holds its console pins ("console") and the pins its SPI
+ * flash and PSRAM use ("flash", "psram") from boot. */
 bool MIK_ClaimGpio(int gpio, const char* owner);
 void MIK_ReleaseGpio(int gpio, const char* owner);
 /* The current owner of `gpio`, or NULL when it is free. */

@@ -49,7 +49,7 @@ function I2s(port: number, options: I2sStdRxOptions): Result<I2s & I2sRx, I2sErr
 function I2s(port: number, options: I2sPdmRxOptions): Result<I2s & I2sRx, I2sError>
 ```
 
-Claims the pins, allocates the I2S channels, starts the DMA and returns a [`Result`](/api/result) with the handle. The clock pins and `dout` must be able to drive a signal, or you get `InvalidGpio`. If another handle, a peripheral or the console holds a pin, you get `GpioInUse`. A port, sample rate or DMA size out of range returns `InvalidParam`.
+Claims the pins, allocates the I2S channels, starts the DMA and returns a [`Result`](/api/result) with the handle. The clock pins and `dout` must be able to drive a signal, or you get `InvalidGpio`. If another handle, a peripheral, the console, the flash or the PSRAM holds a pin, you get `GpioInUse`. A port, sample rate or DMA size out of range returns `InvalidParam`.
 
 Direction is inferred from the pins you provide. The available methods depend on direction:
 
@@ -191,14 +191,14 @@ interface I2sRx {
 
 ### I2sError
 
-| Variant             | Fields             | Description                                                       |
-| ------------------- | ------------------ | ----------------------------------------------------------------- |
-| `GpioInUse`         | `owner`, `message` | A pin is held by another handle, peripheral or the console        |
-| `InvalidGpio`       | `message`          | The chip has no such GPIO, or the GPIO cannot drive a signal      |
-| `ChannelInitFailed` | `message`          | Channel allocation or mode init failed                            |
-| `InvalidParam`      | `message`          | An option or `frames` is out of range, or a sample width mismatch |
-| `WriteFailed`       | `message`          | Transmit failed                                                   |
-| `ReadFailed`        | `message`          | Receive failed                                                    |
-| `QueueFull`         | --                 | TX queue is full (producing faster than realtime)                 |
-| `NoRxPin`           | --                 | `capture()` called but no `din` configured                        |
-| `NoTxPin`           | --                 | `write()` called but no `dout` configured                         |
+| Variant             | Fields             | Description                                                                        |
+| ------------------- | ------------------ | ---------------------------------------------------------------------------------- |
+| `GpioInUse`         | `owner`, `message` | A pin is held by another handle, a peripheral, the console, the flash or the PSRAM |
+| `InvalidGpio`       | `message`          | The chip has no such GPIO, or the GPIO cannot drive a signal                       |
+| `ChannelInitFailed` | `message`          | Channel allocation or mode init failed                                             |
+| `InvalidParam`      | `message`          | An option or `frames` is out of range, or a sample width mismatch                  |
+| `WriteFailed`       | `message`          | Transmit failed                                                                    |
+| `ReadFailed`        | `message`          | Receive failed                                                                     |
+| `QueueFull`         | --                 | TX queue is full (producing faster than realtime)                                  |
+| `NoRxPin`           | --                 | `capture()` called but no `din` configured                                         |
+| `NoTxPin`           | --                 | `write()` called but no `dout` configured                                          |
