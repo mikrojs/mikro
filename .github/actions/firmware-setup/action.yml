@@ -1,0 +1,43 @@
+name: Set up a firmware build
+description: Fetch the submodules, set up pnpm and restore the build's ccache
+# NOTE: Caller must run in `container: espressif/idf:v6.1` and run
+# `actions/checkout` first, as for the firmware-build action.
+inputs:
+  board:
+    description: What the ccache is for, like esp32c6-generic.
+    required: true
+  image:
+    description: The board's image, which has a ccache of its own.
+    required: false
+    default: full
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        git submodule update --init packages/@mikrojs/quickjs/deps/quickjs packages/@mikrojs/native/deps/nanocbor
+
+    - uses: pnpm/setup@fbda4c85fc2e1e08721cd8763afea8f48d60f024 # v3
+      with:
+        runtime: node@24
+        require-lockfile: true
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/.cache/ccache
+        key: ccache-firmware-${{ inputs.board }}-${{ inputs.image }}-${{ github.sha }}
+        restore-keys: |
+          ccache-firmware-${{ inputs.board }}-${{ inputs.image }}-
+          ccache-firmware-${{ inputs.board }}-
+
+    - shell: bash
+      run: |
+        which ccache || apt-get update && apt-get install -y ccache
+        ccache --zero-stats
+        ccache --set-config=max_size=500M
+        ccache --set-config=cache_dir=$HOME/.cache/ccache
+        # ESP-IDF compiles with -specs=<build>/specs/picolibc.specs, copied at
+        # configure time. ccache hashes a specs file by mtime unless told to
+        # hash content, so a fresh build dir missed every object.
+        ccache --set-config=compiler_check=content

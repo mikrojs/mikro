@@ -86,3 +86,37 @@ jobs:
           pack-format: tarball
           # Named like `mikro fw pack` names archives
           artifact-name: mikro-fw-${{ matrix.board }}${{ matrix.image != 'full' && format('+{0}', matrix.image) || '' }}
+
+  # The Matter images above commission over BLE; this builds the variant that
+  # commissions over IP, which keeps mikro/ble and no image has.
+  matter:
+    if: >-
+      (github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'firmware')) &&
+      (!inputs.target || inputs.target == 'all' || inputs.target == 'esp32c6')
+    name: build (esp32c6, matter over IP)
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v6.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: false
+
+      - uses: ./.github/actions/firmware-setup
+        with:
+          board: esp32c6-matter
+
+      - shell: bash
+        working-directory: esp32
+        env:
+          IDF_CCACHE_ENABLE: '1'
+          MIKROJS_WORKSPACE: '1'
+        run: |
+          . $IDF_PATH/export.sh
+          start=$(date +%s)
+          node ../packages/mikro/bin/mikrojs.js idf -B build-c6-matter \
+            -DIDF_TARGET=esp32c6 -DSDKCONFIG="$PWD/build-c6-matter/sdkconfig" \
+            -DMIKROJS_EXTRA_SDKCONFIG="$PWD/sdkconfig.matter-c6" build
+          ccache --show-stats
+          # Keep only what this build used, as the firmware-build action does.
+          ccache --evict-older-than "$(( $(date +%s) - start + 1 ))s"
