@@ -38,7 +38,7 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'firmware')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       images: ${{ steps.read.outputs.images }}
     steps:
@@ -72,7 +72,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.setup.outputs.images) }}
     name: build (${{ matrix.board }}, ${{ matrix.image }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: espressif/idf:v6.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -95,7 +95,7 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'firmware')) &&
       (!inputs.target || inputs.target == 'all' || inputs.target == 'esp32c6')
     name: build (esp32c6, matter over IP)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: espressif/idf:v6.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
