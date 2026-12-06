@@ -275,6 +275,43 @@ describe('chooseImage', () => {
       source: 'features',
     })
   })
+
+  it('picks among the images that are built when the full one is not', () => {
+    const unbuilt = {
+      name: 'ring',
+      chip: 'esp32c6',
+      dir: '/ring',
+      fullBuilt: false as const,
+      images: [
+        {name: 'no-ble', features: ['wifi', 'i2s'], dir: '/ring/no-ble'},
+        {name: 'no-ble+no-wifi', features: ['i2s'], dir: '/ring/none'},
+      ],
+    }
+    expect(chooseImage(unbuilt, ['wifi', 'i2s'], undefined)).toEqual({
+      dir: '/ring/no-ble',
+      chosenImage: {name: 'no-ble', source: 'features'},
+    })
+    expect(chooseImage(unbuilt, parseFeatures('min'), ['wifi']).chosenImage).toEqual({
+      name: 'no-ble+no-wifi',
+      source: 'features',
+    })
+    expect(chooseImage(unbuilt, undefined, ['wifi']).chosenImage).toEqual({
+      name: 'no-ble',
+      source: 'device',
+    })
+    // These need the full image
+    const build = "The full image of ring isn't built. Run `mikro fw build` in its package"
+    const images = '\nIts images: no-ble (wifi, i2s), no-ble+no-wifi (i2s)'
+    const pick = `${build}, or pick one of its built images with --features.${images}`
+    expect(() => chooseImage(unbuilt, undefined, undefined)).toThrow(pick)
+    expect(() => chooseImage(unbuilt, undefined, ['ble'])).toThrow(pick)
+    expect(() => chooseImage(unbuilt, ['full'], undefined)).toThrow(
+      `${build}: --features full picks from the full image.${images}`,
+    )
+    expect(() => chooseImage(unbuilt, parseFeatures('no-ble'), undefined)).toThrow(
+      `${build}: --features no-ble picks from the full image.${images}`,
+    )
+  })
 })
 
 describe('resolveFlashPlan', () => {
@@ -565,6 +602,15 @@ describe('resolveFlashPlan', () => {
     )
     expect(back.chosenImage).toEqual({name: 'full', source: 'features'})
     expect(app(back)).toBe(pathlib.join(ring, 'dist-fw', 'full', 'app.bin'))
+
+    // With only the no-ble image built (`mikro fw build --image no-ble`)
+    rmSync(pathlib.join(ring, 'dist-fw', 'full'), {recursive: true})
+    const alone = plan_(
+      await resolveFlashPlan({port: '/dev/null', board: 'ring', features: ['wifi']}),
+    )
+    expect(alone.chosenImage).toEqual({name: 'no-ble', source: 'features'})
+    expect(app(alone)).toBe(pathlib.join(lean, 'app.bin'))
+    expect(alone.warnings).toEqual([])
 
     // A URL names one archive, so there is nothing to pick
     await expect(

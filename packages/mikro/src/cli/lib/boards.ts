@@ -35,8 +35,10 @@ export interface BoardInfo {
   buildDir?: string
   /** The features of the full image, from its firmware.json. */
   features?: string[]
-  /** The board's other images (`no-ble`), besides the full one in `dir`. */
+  /** The board's other images (`no-ble`), besides the full one. */
   images?: ImageInfo[]
+  /** False when only the other images are built, so `dir` holds no image. */
+  fullBuilt?: false
   /** For a board that runs a generic image: that generic board's name. Its
    *  images are the board's, flashed with the board's name written in. */
   firmware?: string
@@ -71,6 +73,7 @@ function fromImage(image: BoardImage, bundled?: boolean): BoardInfo {
     dir: image.dir,
     ...(image.features ? {features: image.features} : {}),
     ...(image.images?.length ? {images: image.images} : {}),
+    ...(image.fullBuilt === false ? {fullBuilt: false as const} : {}),
     ...(bundled ? {bundled} : {}),
     ...(buildDir !== undefined && existsSync(buildDir) ? {buildDir} : {}),
   }
@@ -92,6 +95,7 @@ export function onGenericImage(
     ...(image.dir !== undefined ? {dir: image.dir} : {}),
     ...(image.features ? {features: image.features} : {}),
     ...(image.images?.length ? {images: image.images} : {}),
+    ...(image.fullBuilt === false ? {fullBuilt: false as const} : {}),
   }
 }
 

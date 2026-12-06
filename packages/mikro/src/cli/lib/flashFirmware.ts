@@ -474,6 +474,7 @@ export function chooseImage(
   wanted: string[] | undefined,
   deviceFeatures: string[] | undefined,
 ): {dir: string; chosenImage?: ImageChoice} {
+  if (board.fullBuilt === false) return builtImage(board, wanted, deviceFeatures)
   if (wanted !== undefined) {
     const image = imageWithFeatures(board.name, boardImages(board), wanted)
     return {dir: image.dir, chosenImage: {name: image.name, source: 'features'}}
@@ -484,6 +485,30 @@ export function chooseImage(
   return running === undefined || running.name === FULL_IMAGE
     ? {dir: board.dir}
     : {dir: running.dir, chosenImage: {name: running.name, source: 'device'}}
+}
+
+/** For a board whose full image isn't built: the leanest of its other images
+ *  with every feature asked for, else every feature the device reports.
+ *  Asking for the full image, or for one without a feature, needs it built. */
+function builtImage(
+  board: BoardInfo,
+  wanted: string[] | undefined,
+  deviceFeatures: string[] | undefined,
+): {dir: string; chosenImage: ImageChoice} {
+  const images = board.images ?? []
+  const asked = wanted ?? deviceFeatures
+  const needsFull = asked?.filter((f) => f === FULL_IMAGE || f.startsWith('no-')) ?? []
+  const image =
+    asked === undefined || needsFull.length > 0 ? undefined : leanestImage(images, asked)
+  if (image === undefined) {
+    const build = `The full image of ${board.name} isn't built. Run \`mikro fw build\` in its package`
+    throw new UserError(
+      (wanted !== undefined && needsFull.length > 0
+        ? `${build}: --features ${needsFull.join(',')} picks from the full image.`
+        : `${build}, or pick one of its built images with --features.`) + listImages(images),
+    )
+  }
+  return {dir: image.dir, chosenImage: {name: image.name, source: wanted ? 'features' : 'device'}}
 }
 
 /**
