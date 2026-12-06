@@ -1,1 +1,0 @@
-New `mikro/matter` module, in a new Matter image for the ESP32-C5, ESP32-C6 and ESP32-S3 (`pn mikro flash --features matter`). See the [docs](https://mikrojs.dev/api/matter) and the [matter-light example](https://github.com/mikrojs/mikro/tree/main/examples/matter-light).
