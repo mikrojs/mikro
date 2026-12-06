@@ -79,10 +79,12 @@ declare interface ImportMetaEnv {
 }
 
 declare interface ImportMeta {
-  /** The module's URL, e.g. `file:///app/main.js`. */
+  /** The module's URL. */
   readonly url: string
   /** True for the entry module. */
   readonly main: boolean
+  /** The module's folder, as a path `mikro/fs` accepts. Below it, files sit
+   *  where they are in the project. */
   readonly dirname: string
   readonly basename: string
   readonly path: string

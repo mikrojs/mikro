@@ -4,6 +4,7 @@ import * as pathlib from 'node:path'
 
 import figures from 'figures'
 
+import {DEVICE_APP_DIR} from '../../lib/deviceDirs.ts'
 import {getMikroDir} from '../../lib/projectRoot.ts'
 import {checkPid, SimAlreadyRunningError} from '../../lib/simPid.ts'
 
@@ -22,11 +23,8 @@ export function run(): void {
     throw err
   }
 
-  const appDir = pathlib.join(mikroDir, 'sim-fs', 'app')
+  const appDir = pathlib.join(mikroDir, 'sim-fs', DEVICE_APP_DIR)
   if (existsSync(appDir)) rmSync(appDir, {recursive: true, force: true})
-
-  const checksums = pathlib.join(mikroDir, 'sim-fs', '.checksums')
-  if (existsSync(checksums)) rmSync(checksums, {force: true})
 
   console.error(`${green(figures.tick)} Removed deployed app`)
 }

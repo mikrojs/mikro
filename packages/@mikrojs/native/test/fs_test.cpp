@@ -15,8 +15,8 @@
 #include "temp_dir.h"
 
 /* Host-side tests for the fs native module (src/fs.cpp) through the public
- * `mikro/fs` JS API: round-trips, write options, the File handle, the /app
- * read-only zone, path traversal clamping, the single-shot read cap, and
+ * `mikro/fs` JS API: round-trips, write options, the File handle, the /build
+ * read-only zone, relative paths, path traversal clamping, the single-shot read cap, and
  * the quota. Each case runs against a fresh mkdtemp root via MIK_SetFSRoot. */
 
 namespace {
@@ -344,18 +344,19 @@ TEST_CASE_FIXTURE(FsFixture, "handle misuse and OS permission errors map to FSEr
     CHECK(read_global_string(ctx, "__appended") == "seed+more");
 }
 
-TEST_CASE_FIXTURE(FsFixture, "the /app zone is read-only" * doctest::test_suite("fs")) {
+TEST_CASE_FIXTURE(FsFixture, "the app dir is read-only" * doctest::test_suite("fs")) {
+    MIK_SetAppDir(rt, "/build");
     run(ctx, (std::string(PRELUDE) +
-              "globalThis.__wr = tag(fs.writeFile('/app/x.txt', 'y'))\n"
-              "globalThis.__rm = tag(fs.unlink('/app/x.txt'))\n"
-              "globalThis.__mv = tag(fs.rename('/app/x.txt', '/y.txt'))\n"
-              "globalThis.__mvInto = tag(fs.rename('/y.txt', '/app/x.txt'))\n"
-              "globalThis.__mk = tag(fs.mkdir('/app/sub'))\n"
-              "globalThis.__openW = tag(open('/app/x.txt', 'w'))\n"
+              "globalThis.__wr = tag(fs.writeFile('/build/x.txt', 'y'))\n"
+              "globalThis.__rm = tag(fs.unlink('/build/x.txt'))\n"
+              "globalThis.__mv = tag(fs.rename('/build/x.txt', '/y.txt'))\n"
+              "globalThis.__mvInto = tag(fs.rename('/y.txt', '/build/x.txt'))\n"
+              "globalThis.__mk = tag(fs.mkdir('/build/sub'))\n"
+              "globalThis.__openW = tag(open('/build/x.txt', 'w'))\n"
               /* reads resolve normally: missing file, not access denied */
-              "globalThis.__openR = tag(open('/app/x.txt'))\n"
+              "globalThis.__openR = tag(open('/build/x.txt'))\n"
               /* traversal cannot sneak past the prefix check */
-              "globalThis.__sneak = tag(fs.writeFile('/data/../app/x.txt', 'y'))\n")
+              "globalThis.__sneak = tag(fs.writeFile('/data/../build/x.txt', 'y'))\n")
                  .c_str());
     CHECK(read_global_string(ctx, "__wr") == "AccessDenied");
     CHECK(read_global_string(ctx, "__rm") == "AccessDenied");
@@ -365,6 +366,79 @@ TEST_CASE_FIXTURE(FsFixture, "the /app zone is read-only" * doctest::test_suite(
     CHECK(read_global_string(ctx, "__openW") == "AccessDenied");
     CHECK(read_global_string(ctx, "__openR") == "NotFound");
     CHECK(read_global_string(ctx, "__sneak") == "AccessDenied");
+}
+
+TEST_CASE_FIXTURE(FsFixture, "the private dir is read-only" * doctest::test_suite("fs")) {
+    run(ctx, (std::string(PRELUDE) +
+              "globalThis.__dir = tag(fs.mkdir('/.mikro'))\n"
+              "globalThis.__new = tag(fs.mkdir('/.mikro/new'))\n"
+              "globalThis.__ota = tag(fs.writeFile('/.mikro/ota-pending.tgz', 'y'))\n")
+                 .c_str());
+    CHECK(read_global_string(ctx, "__dir") == "AccessDenied");
+    CHECK(read_global_string(ctx, "__new") == "AccessDenied");
+    CHECK(read_global_string(ctx, "__ota") == "AccessDenied");
+}
+
+TEST_CASE_FIXTURE(FsFixture, "without an app dir only the private dir is read-only" *
+                                 doctest::test_suite("fs")) {
+    run(ctx, (std::string(PRELUDE) +
+              "fs.mkdir('/build')\n"
+              "globalThis.__wr = tag(fs.writeFile('/build/x.txt', 'y'))\n"
+              "globalThis.__private = tag(fs.writeFile('/.mikro/x.txt', 'y'))\n")
+                 .c_str());
+    CHECK(read_global_string(ctx, "__wr") == "ok");
+    CHECK(read_global_string(ctx, "__private") == "AccessDenied");
+}
+
+TEST_CASE_FIXTURE(FsFixture, "the guard compares whole path components" *
+                                 doctest::test_suite("fs")) {
+    MIK_SetAppDir(rt, "/build");
+    run(ctx, (std::string(PRELUDE) +
+              "globalThis.__app = tag(fs.mkdir('/app'))\n"
+              "globalThis.__builder = tag(fs.writeFile('/builder', 'x'))\n"
+              "globalThis.__dotted = tag(fs.writeFile('/build.txt', 'x'))\n"
+              "globalThis.__near = tag(fs.writeFile('/.builder', 'x'))\n"
+              "globalThis.__sibling = tag(fs.writeFile('/.mikro.tgz', 'x'))\n"
+              "fs.mkdir('/data')\n"
+              "globalThis.__nested = tag(fs.writeFile('/data/build', 'x'))\n")
+                 .c_str());
+    CHECK(read_global_string(ctx, "__app") == "ok");
+    CHECK(read_global_string(ctx, "__builder") == "ok");
+    CHECK(read_global_string(ctx, "__dotted") == "ok");
+    CHECK(read_global_string(ctx, "__near") == "ok");
+    CHECK(read_global_string(ctx, "__sibling") == "ok");
+    CHECK(read_global_string(ctx, "__nested") == "ok");
+}
+
+TEST_CASE_FIXTURE(FsFixture, "relative paths resolve from the app dir" *
+                                 doctest::test_suite("fs")) {
+    MIK_SetAppDir(rt, "/build");
+    mkdir((root + "/build").c_str(), 0755);
+    mkdir((root + "/build/assets").c_str(), 0755);
+    FILE* f = fopen((root + "/build/assets/note.txt").c_str(), "w");
+    REQUIRE(f != nullptr);
+    fputs("in the build", f);
+    fclose(f);
+    run(ctx, (std::string(PRELUDE) +
+              "globalThis.__dot = fs.readFile('./assets/note.txt', 'utf-8').value\n"
+              "globalThis.__bare = fs.readFile('assets/note.txt', 'utf-8').value\n"
+              "globalThis.__exists = String(fs.exists('assets/note.txt'))\n"
+              /* the app dir is read-only, relative or not */
+              "globalThis.__wr = tag(fs.writeFile('./x.txt', 'y'))\n"
+              "globalThis.__wrPath = fs.writeFile('./x.txt', 'y').error.path\n"
+              "globalThis.__missingPath = fs.readFile('missing.txt').error.path\n"
+              /* .. leaves the app dir, as it leaves the cwd */
+              "globalThis.__up = tag(fs.writeFile('../data.txt', 'y'))\n"
+              "globalThis.__upRead = fs.readFile('/data.txt', 'utf-8').value\n")
+                 .c_str());
+    CHECK(read_global_string(ctx, "__dot") == "in the build");
+    CHECK(read_global_string(ctx, "__bare") == "in the build");
+    CHECK(read_global_string(ctx, "__exists") == "true");
+    CHECK(read_global_string(ctx, "__wr") == "AccessDenied");
+    CHECK(read_global_string(ctx, "__wrPath") == "/build/x.txt");
+    CHECK(read_global_string(ctx, "__missingPath") == "/build/missing.txt");
+    CHECK(read_global_string(ctx, "__up") == "ok");
+    CHECK(read_global_string(ctx, "__upRead") == "y");
 }
 
 TEST_CASE_FIXTURE(FsFixture, "path traversal clamps to the fs root" * doctest::test_suite("fs")) {

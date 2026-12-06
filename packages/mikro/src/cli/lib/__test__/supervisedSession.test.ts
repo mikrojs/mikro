@@ -65,6 +65,7 @@ function makeFakeSession(transport: unknown): FakeSession {
     exit() {},
     deploy: () => new Subject(),
     eraseApp: async () => {},
+    eraseAll: async () => {},
     fsGet: async () => Buffer.alloc(0),
     logsReset: async () => {},
     restart() {},

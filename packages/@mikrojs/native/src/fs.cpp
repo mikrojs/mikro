@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "mikrojs/app_store.h"
 #include "mikrojs/errors.h"
 #include "mikrojs/platform.h"
 #include "mikrojs/private.h"
@@ -33,7 +34,7 @@ typedef struct {
  *   "/a/b/../c"   → "/a/c"
  *   "/a/../../x"  → "/x"       (clamped at root)
  *   "/./a/./b"    → "/a/b"
- *   "/../app"     → "/app"     (then blocked by /app check below)
+ *   "/../build"   → "/build"   (then blocked by the app dir check below)
  */
 static void mik__normalize_path(char* path) {
     /* Stack of component start offsets within `path` */
@@ -91,15 +92,19 @@ static void mik__normalize_path(char* path) {
     *dst = '\0';
 }
 
+/* The normalized virtual path for a user path. A relative path is relative to
+ * the app dir, as if it were the cwd; without one, to the root. */
+static void mik__fs_virtual_path(JSContext* ctx, const char* path, char* out, size_t out_size) {
+    MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
+    const char* cwd = path[0] != '/' && mik_rt && mik_rt->app_dir ? mik_rt->app_dir : "";
+    snprintf(out, out_size, "%s%s%s", cwd, path[0] == '/' ? "" : "/", path);
+    mik__normalize_path(out);
+}
+
 int mik__resolve_fs_root(JSContext* ctx, const char* path, char* out, size_t out_size) {
     /* Normalize the path to prevent traversal attacks (../) */
     char normalized[PATH_MAX];
-    if (path[0] == '/') {
-        snprintf(normalized, sizeof(normalized), "%s", path);
-    } else {
-        snprintf(normalized, sizeof(normalized), "/%s", path);
-    }
-    mik__normalize_path(normalized);
+    mik__fs_virtual_path(ctx, path, normalized, sizeof(normalized));
 
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
     /* Use fs_root if set, otherwise fall back to fs_base_path */
@@ -116,16 +121,20 @@ int mik__resolve_fs_root(JSContext* ctx, const char* path, char* out, size_t out
     return 0;
 }
 
-/* Returns true if the normalized virtual path is under /app (read-only zone) */
-static bool mik__is_readonly_path(const char* path) {
-    char normalized[PATH_MAX];
-    if (path[0] == '/') {
-        snprintf(normalized, sizeof(normalized), "%s", path);
-    } else {
-        snprintf(normalized, sizeof(normalized), "/%s", path);
-    }
-    mik__normalize_path(normalized);
-    return strncmp(normalized, "/app", 4) == 0 && (normalized[4] == '/' || normalized[4] == '\0');
+/* True if `path` is `dir` or something in it. Whole components count, so
+ * "/builder" is not in "/build". */
+static bool mik__path_in(const char* path, const char* dir) {
+    size_t n = strlen(dir);
+    return strncmp(path, dir, n) == 0 && (path[n] == '/' || path[n] == '\0');
+}
+
+/* Returns true if the normalized path is the app dir or the private dir, or
+ * something in one of them. */
+static bool mik__is_readonly_path(JSContext* ctx, const char* normalized) {
+    MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
+    const char* app_dir = mik_rt ? mik_rt->app_dir : nullptr;
+    return (app_dir && mik__path_in(normalized, app_dir)) ||
+           mik__path_in(normalized, MIK_PRIVATE_DIR);
 }
 
 /* Create directories recursively (like mkdir -p) */
@@ -496,9 +505,12 @@ static int mik__fs_resolve(JSContext* ctx, JSValueConst arg, bool write, char* r
         *err_out = JS_EXCEPTION;
         return -1;
     }
-    snprintf(virt, virt_size, "%s", cpath);
     int rc = mik__resolve_fs_root(ctx, cpath, resolved, resolved_size);
-    bool readonly = write && mik__is_readonly_path(cpath);
+    char normalized[PATH_MAX];
+    mik__fs_virtual_path(ctx, cpath, normalized, sizeof(normalized));
+    const bool readonly = write && mik__is_readonly_path(ctx, normalized);
+    /* Errors name the absolute path: a relative one resolved from the app dir. */
+    snprintf(virt, virt_size, "%s", cpath[0] != '/' || readonly ? normalized : cpath);
     JS_FreeCString(ctx, cpath);
     if (rc < 0 || readonly) {
         *err_out = mik__fs_err_result(ctx, EACCES, virt);

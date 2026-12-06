@@ -10,6 +10,7 @@ import {lastValueFrom} from 'rxjs'
 import {build} from '../../lib/build.ts'
 import {connectSim} from '../../lib/connectSim.ts'
 import {collectFiles, loadEnvFiles} from '../../lib/deploy.ts'
+import {DEVICE_APP_DIR} from '../../lib/deviceDirs.ts'
 import {describeError, UserError} from '../../lib/errorMessage.ts'
 import {parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.ts'
 import {parseSize} from '../../lib/parseSize.ts'
@@ -114,11 +115,11 @@ async function runImpl(config: RunConfig): Promise<void> {
 
   // Wipe any previously-deployed app from sim-fs before connecting. The first
   // simProcess spawned by connectSim calls bootRuntime() on startup, which
-  // evaluates whatever was previously staged in sim-fs/app. If the last run
+  // evaluates whatever was previously deployed to sim-fs. If the last run
   // left a broken app there, that boot crashes and we never get to deploy the
   // fresh build. Since profile is a one-shot transient operation, blowing
   // away the prior state is always the right thing.
-  const appDir = pathlib.join(sim.fsRoot, 'app')
+  const appDir = pathlib.join(sim.fsRoot, DEVICE_APP_DIR)
   if (existsSync(appDir)) rmSync(appDir, {force: true, recursive: true})
 
   const profileMemLimit = config.memLimit

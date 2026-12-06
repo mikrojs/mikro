@@ -47,7 +47,20 @@ TEST_CASE("MIK_LoadConfig reads entry_point from package.json at root" * doctest
     rmdir(dir.c_str());
 }
 
-TEST_CASE("MIK_LoadConfig finds package.json in subdirectory" * doctest::test_suite("config")) {
+TEST_CASE("MIK_LoadConfig strips leading ./ from main field" * doctest::test_suite("config")) {
+    auto dir = make_temp_dir();
+    write_file(dir + "/package.json", R"({"main": "./index.js"})");
+
+    MIKConfig config;
+    MIK_LoadConfig(dir.c_str(), &config);
+
+    CHECK_EQ(std::string("/index.js"), std::string(config.entry_point));
+
+    remove_file(dir + "/package.json");
+    rmdir(dir.c_str());
+}
+
+TEST_CASE("MIK_LoadConfig ignores package.json in a subdirectory" * doctest::test_suite("config")) {
     auto dir = make_temp_dir();
     auto app = make_subdir(dir, "app");
     write_file(app + "/package.json", R"({"main": "./main.js"})");
@@ -55,40 +68,23 @@ TEST_CASE("MIK_LoadConfig finds package.json in subdirectory" * doctest::test_su
     MIKConfig config;
     MIK_LoadConfig(dir.c_str(), &config);
 
-    CHECK_EQ(std::string("/app/main.js"), std::string(config.entry_point));
+    CHECK_EQ(std::string(""), std::string(config.entry_point));
 
     remove_file(app + "/package.json");
     rmdir(app.c_str());
     rmdir(dir.c_str());
 }
 
-TEST_CASE("MIK_LoadConfig strips leading ./ from main field" * doctest::test_suite("config")) {
-    auto dir = make_temp_dir();
-    auto src = make_subdir(dir, "src");
-    write_file(src + "/package.json", R"({"main": "./index.js"})");
-
-    MIKConfig config;
-    MIK_LoadConfig(dir.c_str(), &config);
-
-    CHECK_EQ(std::string("/src/index.js"), std::string(config.entry_point));
-
-    remove_file(src + "/package.json");
-    rmdir(src.c_str());
-    rmdir(dir.c_str());
-}
-
 TEST_CASE("MIK_LoadConfig handles main field without leading ./" * doctest::test_suite("config")) {
     auto dir = make_temp_dir();
-    auto app = make_subdir(dir, "app");
-    write_file(app + "/package.json", R"({"main": "main.ts"})");
+    write_file(dir + "/package.json", R"({"main": "app/main.ts"})");
 
     MIKConfig config;
     MIK_LoadConfig(dir.c_str(), &config);
 
     CHECK_EQ(std::string("/app/main.ts"), std::string(config.entry_point));
 
-    remove_file(app + "/package.json");
-    rmdir(app.c_str());
+    remove_file(dir + "/package.json");
     rmdir(dir.c_str());
 }
 
@@ -116,11 +112,10 @@ TEST_CASE("MIK_LoadConfig leaves entry_point empty when package.json has no main
     rmdir(dir.c_str());
 }
 
-TEST_CASE("MIK_LoadTests reads tests array and applies main's path prefix" *
+TEST_CASE("MIK_LoadTests reads tests array rooted at the app dir" *
           doctest::test_suite("config")) {
     auto dir = make_temp_dir();
-    auto app = make_subdir(dir, "app");
-    write_file(app + "/package.json",
+    write_file(dir + "/package.json",
                R"({"main":"./main.js","tests":["./test/a.test.js","test/b.test.js"]})");
 
     char** paths = nullptr;
@@ -129,12 +124,11 @@ TEST_CASE("MIK_LoadTests reads tests array and applies main's path prefix" *
 
     CHECK_EQ(0, rc);
     CHECK_EQ((size_t)2, count);
-    CHECK_EQ(std::string("/app/test/a.test.js"), std::string(paths[0]));
-    CHECK_EQ(std::string("/app/test/b.test.js"), std::string(paths[1]));
+    CHECK_EQ(std::string("/test/a.test.js"), std::string(paths[0]));
+    CHECK_EQ(std::string("/test/b.test.js"), std::string(paths[1]));
 
     MIK_FreeTests(paths, count);
-    remove_file(app + "/package.json");
-    rmdir(app.c_str());
+    remove_file(dir + "/package.json");
     rmdir(dir.c_str());
 }
 
@@ -231,11 +225,10 @@ TEST_CASE("MIK_LoadConfig reads onPanic deepSleep mode" * doctest::test_suite("c
 TEST_CASE("MIK_LoadConfig parses logFile keys from the CLI's flattened JSON" *
           doctest::test_suite("config")) {
     auto dir = make_temp_dir();
-    auto app = make_subdir(dir, "app");
-    write_file(app + "/package.json", R"({"main": "./main.js"})");
+    write_file(dir + "/package.json", R"({"main": "./main.js"})");
     /* Byte-for-byte what serializeRuntimeConfig emits for
      * `logFile: {flush: 'line'}` (maxSize omitted -> firmware default). */
-    write_file(app + "/mikro.config.json",
+    write_file(dir + "/mikro.config.json",
                R"({"wifi.country":"NO","logFile.dir":"/appfs/logs","logFile.flush":"line"})");
 
     MIKConfig config;
@@ -245,8 +238,7 @@ TEST_CASE("MIK_LoadConfig parses logFile keys from the CLI's flattened JSON" *
     CHECK_EQ(MIK_LOG_FLUSH_LINE, config.log_flush);
     CHECK_EQ(64u * 1024u, config.log_max_size);
 
-    remove_file(app + "/package.json");
-    remove_file(app + "/mikro.config.json");
-    rmdir(app.c_str());
+    remove_file(dir + "/package.json");
+    remove_file(dir + "/mikro.config.json");
     rmdir(dir.c_str());
 }

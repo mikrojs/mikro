@@ -55,7 +55,10 @@ human page to browsers at the same url if you like; API clients ask for JSON.
 
 ### 1. The build artifact
 
-`mikro ota pack` produces a gzipped tar. Its root holds `mikro.app.json` plus the `app/` tree.
+`mikro ota pack` produces a gzipped tar of the build as the device stores it. Its root holds
+`mikro.app.json`, `package.json` (whose `main` names the entry), and the app's files at their
+project paths, such as `app/main.bjs`. Firmware 0.24 and newer refuses an archive with no
+`package.json` at its root.
 The manifest is `{app, version, firmwareVersion, bytecodeVersion}`, with optional source fields
 `{repository, directory, commit, dirty}` and, when the app declares a config schema, a
 `configSchema` (described under [the publish endpoint](#_2-the-publish-and-release-endpoints))

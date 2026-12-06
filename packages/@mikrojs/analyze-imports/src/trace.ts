@@ -7,9 +7,6 @@ import {type Layout, layout, type Rewrite} from './layout.ts'
 export interface TraceImportsOptions {
   /** The app directory. Defaults to the working directory. */
   root?: string
-  /** The directory, relative to `root`, that becomes the root of the device's
-   *  file system. A file outside it deploys inside it. Defaults to `root`. */
-  deployDir?: string
   /** Defaults to the disk. */
   fs?: FileSystem
   /** Export conditions to accept besides `import` and `default`. */
@@ -43,7 +40,7 @@ export async function traceImports(
     isExternal: options.isExternal ?? (() => false),
     assetExtensions: options.assetExtensions ?? [],
   })
-  return layout(graph, root, options.deployDir)
+  return layout(graph, root)
 }
 
 /** `code` with every rewrite applied. */

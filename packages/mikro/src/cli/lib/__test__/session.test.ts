@@ -18,10 +18,8 @@ import {
   CMD_CONFIG_SET,
   CMD_DEPLOY_ABORT,
   CMD_DEPLOY_BUILD,
-  CMD_DEPLOY_CHECKSUM,
   CMD_DEPLOY_CHECKSUM_LIST,
   CMD_DEPLOY_DONE,
-  CMD_DEPLOY_KEEP,
   CMD_DEPLOY_KEEP_MANY,
   CMD_DEPLOY_PUT,
   CMD_DEPLOY_PUT_CHUNK,
@@ -34,12 +32,12 @@ import {
   CMD_RUNTIME_PAUSE,
   CMD_RUNTIME_RESUME,
   HEADER_SIZE,
-  MSG_CHECKSUM_RESULT,
   MSG_CONFIG_ENTRIES,
   MSG_ERR,
   MSG_LOG,
   MSG_OK,
   MSG_READY,
+  PROTOCOL_REV,
 } from '../protocol.ts'
 import {
   connectRepl as connectReplImpl,
@@ -115,6 +113,16 @@ function parseWrittenType(data: Uint8Array): number {
 function parseWrittenPayload(data: Uint8Array): string {
   const len = data[1]! | (data[2]! << 8) | (data[3]! << 16) | (data[4]! << 24)
   return Buffer.from(data.subarray(HEADER_SIZE, HEADER_SIZE + len)).toString('utf-8')
+}
+
+/** The device's CHECKSUM_LIST reply for `files`: u16le count | manifest lines. */
+function checksumList(files: DeployFile[], fileCount = files.length): Buffer {
+  const count = Buffer.alloc(2)
+  count.writeUInt16LE(fileCount)
+  const lines = files.map(
+    (f) => `${createHash('sha256').update(f.data).digest('hex')}  ${f.path}\n`,
+  )
+  return Buffer.concat([count, Buffer.from(lines.join(''))])
 }
 
 describe('session', () => {
@@ -403,7 +411,9 @@ describe('session', () => {
     function sendReady(sendFrame: (type: number, payload?: string | Buffer) => void) {
       sendFrame(
         MSG_READY,
-        Buffer.from(encodeCbor({chip: 'test', id: '00:00:00:00:00:00', v: CLI_VERSION})),
+        Buffer.from(
+          encodeCbor({chip: 'test', id: '00:00:00:00:00:00', v: CLI_VERSION, proto: PROTOCOL_REV}),
+        ),
       )
     }
 
@@ -417,7 +427,7 @@ describe('session', () => {
       // Auto-respond to each command with MSG_OK.
       // Deploy with one file + restart:false sends:
       //   PAUSE, PUT-begin /app/main.js, PUT_CHUNK,
-      //   PUT-begin /app/.checksums, PUT_CHUNK,
+      //   PUT-begin /.checksums, PUT_CHUNK,
       //   DONE, RESUME
       let okCount = 0
       const autoRespond = setInterval(() => {
@@ -455,13 +465,14 @@ describe('session', () => {
 
       sendReady(sendFrame)
 
-      // Respond per frame type: PAUSE/ABORT/RESUME → OK, CHECKSUM → match=1.
+      // Respond per frame type: PAUSE/ABORT/RESUME → OK, CHECKSUM_LIST → unchanged.
+      const files = [{path: '/app/main.js', data: Buffer.from('hi')}]
       let lastSeen = 0
       const autoRespond = setInterval(() => {
         while (lastSeen < written.length) {
           const type = parseWrittenType(written[lastSeen]!)
-          if (type === CMD_DEPLOY_CHECKSUM) {
-            sendFrame(MSG_CHECKSUM_RESULT, Buffer.from([1]))
+          if (type === CMD_DEPLOY_CHECKSUM_LIST) {
+            sendFrame(MSG_OK, checksumList(files))
           } else if (type === CMD_RESTART) {
             // fire-and-forget on device; nothing to send back
           } else {
@@ -471,12 +482,7 @@ describe('session', () => {
         }
       }, 5)
 
-      const last = await lastValueFrom(
-        session.deploy({
-          files: [{path: '/app/main.js', data: Buffer.from('hi')}],
-          restart: true,
-        }),
-      )
+      const last = await lastValueFrom(session.deploy({files, restart: true}))
 
       clearInterval(autoRespond)
       expect(last.type).to.equal('complete')
@@ -487,78 +493,12 @@ describe('session', () => {
       const types = written.map(parseWrittenType)
       expect(types).to.deep.equal([
         CMD_RUNTIME_PAUSE,
-        CMD_DEPLOY_CHECKSUM,
+        CMD_DEPLOY_CHECKSUM_LIST,
         CMD_DEPLOY_ABORT,
         CMD_RUNTIME_RESUME,
       ])
 
       session.close()
-    })
-
-    /** Deploy one unchanged file against a device that answers every checksum
-     *  query with `checksumReply`; returns the command types the CLI sent. */
-    async function deployUnchangedFile(checksumReply: Buffer) {
-      const {transport, written, sendFrame} = createMockTransport()
-      const session = connectRepl(transport)
-      session.messages$.subscribe(() => {})
-
-      sendReady(sendFrame)
-
-      let lastSeen = 0
-      const autoRespond = setInterval(() => {
-        while (lastSeen < written.length) {
-          const type = parseWrittenType(written[lastSeen]!)
-          if (type === CMD_DEPLOY_CHECKSUM) sendFrame(MSG_CHECKSUM_RESULT, checksumReply)
-          else sendFrame(MSG_OK)
-          lastSeen++
-        }
-      }, 5)
-
-      const last = await lastValueFrom(
-        session.deploy({
-          files: [{path: '/app/a.js', data: Buffer.from('a')}],
-          restart: false,
-        }),
-      )
-
-      clearInterval(autoRespond)
-      session.close()
-      return {last, types: written.map(parseWrittenType)}
-    }
-
-    it('deploys when the device holds a file the build no longer has', async () => {
-      // Device manifest lists a.js and b.js; the build only has a.js, unchanged.
-      // match=1, file count=2 (u16le).
-      const {last, types} = await deployUnchangedFile(Buffer.from([1, 2, 0]))
-
-      expect(last).to.deep.equal({type: 'complete', deployed: true, stats: {put: 0, kept: 1}})
-      // KEEP a.js, PUT the new manifest (begin + chunk), DONE drops b.js.
-      expect(types).to.deep.equal([
-        CMD_RUNTIME_PAUSE,
-        CMD_DEPLOY_CHECKSUM,
-        CMD_DEPLOY_KEEP,
-        CMD_DEPLOY_PUT,
-        CMD_DEPLOY_PUT_CHUNK,
-        CMD_DEPLOY_DONE,
-        CMD_RUNTIME_RESUME,
-      ])
-    })
-
-    it('aborts as unchanged when the device file count equals the build', async () => {
-      const {last, types} = await deployUnchangedFile(Buffer.from([1, 1, 0]))
-
-      expect(last).to.deep.equal({type: 'complete', deployed: false, stats: {put: 0, kept: 1}})
-      expect(types).to.include(CMD_DEPLOY_ABORT)
-      expect(types).to.not.include(CMD_DEPLOY_DONE)
-    })
-
-    it('aborts as unchanged on firmware that reports no file count', async () => {
-      // Older firmware answers with the match byte only.
-      const {last, types} = await deployUnchangedFile(Buffer.from([1]))
-
-      expect(last).to.deep.equal({type: 'complete', deployed: false, stats: {put: 0, kept: 1}})
-      expect(types).to.include(CMD_DEPLOY_ABORT)
-      expect(types).to.not.include(CMD_DEPLOY_DONE)
     })
 
     it('deploy resumes the device when the pause is never acked', async () => {
@@ -654,6 +594,7 @@ describe('session', () => {
     /** Deploy one file against a device that answers `failOn` with a
      *  storage-full error; returns the rejection and the command types sent. */
     async function deployToFullDevice(failOn: number, message: string, force: boolean) {
+      const files = [{path: '/app/a.js', data: Buffer.from('a')}]
       const {transport, written, sendFrame} = createMockTransport()
       const session = connectRepl(transport)
       session.messages$.subscribe(() => {})
@@ -664,21 +605,15 @@ describe('session', () => {
       const autoRespond = setInterval(() => {
         while (lastSeen < written.length) {
           const type = parseWrittenType(written[lastSeen]!)
-          // match=1, file count=2: one more file than the build, so KEEP runs.
-          if (type === CMD_DEPLOY_CHECKSUM) sendFrame(MSG_CHECKSUM_RESULT, Buffer.from([1, 2, 0]))
+          // One more file than the build, so KEEP_MANY runs.
+          if (type === CMD_DEPLOY_CHECKSUM_LIST) sendFrame(MSG_OK, checksumList(files, 2))
           else if (type === failOn) sendFrame(MSG_ERR, message)
           else sendFrame(MSG_OK)
           lastSeen++
         }
       }, 5)
 
-      const err: unknown = await lastValueFrom(
-        session.deploy({
-          files: [{path: '/app/a.js', data: Buffer.from('a')}],
-          force,
-          restart: false,
-        }),
-      ).then(
+      const err: unknown = await lastValueFrom(session.deploy({files, force, restart: false})).then(
         () => undefined,
         (e: unknown) => e,
       )
@@ -687,33 +622,6 @@ describe('session', () => {
       session.close()
       return {err, types: written.map(parseWrittenType)}
     }
-
-    it('explains a full app storage when KEEP cannot stage a file', async () => {
-      const {err, types} = await deployToFullDevice(
-        CMD_DEPLOY_KEEP,
-        'create directory failed: No space left on device',
-        false,
-      )
-
-      expect(err).to.be.instanceOf(UserError)
-      const {message, cause} = err as UserError
-      expect(message).to.include("The device's app storage is full")
-      expect(message).to.include('second copy of the app')
-      expect(message).to.include('`mikro clean`')
-      // The device's own words stay reachable as the cause.
-      expect(cause).to.be.instanceOf(UserError)
-      expect((cause as Error).message).to.equal(
-        "deploy keep '/app/a.js': create directory failed: No space left on device",
-      )
-      // The staged files are dropped before the app is resumed.
-      expect(types).to.deep.equal([
-        CMD_RUNTIME_PAUSE,
-        CMD_DEPLOY_CHECKSUM,
-        CMD_DEPLOY_KEEP,
-        CMD_DEPLOY_ABORT,
-        CMD_RUNTIME_RESUME,
-      ])
-    })
 
     it('explains a full app storage when a PUT chunk cannot be written', async () => {
       const {err, types} = await deployToFullDevice(
@@ -739,18 +647,18 @@ describe('session', () => {
     it('aborts on any other staging error and passes it through unchanged', async () => {
       // Seen on an esp32c6 with a full storage: EIO, not ENOSPC.
       const {err, types} = await deployToFullDevice(
-        CMD_DEPLOY_KEEP,
-        'create directory failed: I/O error',
+        CMD_DEPLOY_KEEP_MANY,
+        '/app/a.js: create directory failed: I/O error',
         false,
       )
 
       expect((err as Error).message).to.equal(
-        "deploy keep '/app/a.js': create directory failed: I/O error",
+        'deploy keep: /app/a.js: create directory failed: I/O error',
       )
       expect(types).to.deep.equal([
         CMD_RUNTIME_PAUSE,
-        CMD_DEPLOY_CHECKSUM,
-        CMD_DEPLOY_KEEP,
+        CMD_DEPLOY_CHECKSUM_LIST,
+        CMD_DEPLOY_KEEP_MANY,
         CMD_DEPLOY_ABORT,
         CMD_RUNTIME_RESUME,
       ])
@@ -797,7 +705,7 @@ describe('session', () => {
         // PUT-begin targets the build staging name; BUILD carries the checksum.
         const putPayload = Buffer.from(written[1]!.subarray(HEADER_SIZE))
         const nameLen = putPayload.readUInt16LE(0)
-        expect(putPayload.subarray(2, 2 + nameLen).toString('utf-8')).to.equal('/.build.tgz')
+        expect(putPayload.subarray(2, 2 + nameLen).toString('utf-8')).to.equal('/.mikro/upload.tgz')
         const buildPayload = Buffer.from(written[3]!.subarray(HEADER_SIZE))
         const chkLen = buildPayload.readUInt16LE(0)
         expect(buildPayload.subarray(2, 2 + chkLen).toString('utf-8')).to.equal('a'.repeat(64))
@@ -966,6 +874,34 @@ describe('session', () => {
       }
     })
 
+    it('deployBuild refuses firmware below protocol revision 2', async () => {
+      const dir = await mkdtemp(pathlib.join(tmpdir(), 'mikro-build-'))
+      const tgzPath = pathlib.join(dir, 'app.tgz')
+      await writeFile(tgzPath, Buffer.from('fake-tgz-bytes'))
+
+      try {
+        const {transport, written, sendFrame} = createMockTransport()
+        const session = connectRepl(transport)
+        session.messages$.subscribe(() => {})
+
+        sendFrame(
+          MSG_READY,
+          Buffer.from(
+            encodeCbor({chip: 'test', id: '00:00:00:00:00:00', v: CLI_VERSION, proto: 1}),
+          ),
+        )
+
+        await expect(
+          lastValueFrom(session.deployBuild(tgzPath, 'd'.repeat(64), {restart: false})),
+        ).rejects.toThrow('Flash newer firmware')
+        expect(written).to.have.length(0)
+
+        session.close()
+      } finally {
+        await rm(dir, {recursive: true, force: true})
+      }
+    })
+
     it('config.list resolves with entries', async () => {
       const {transport, sendFrame} = createMockTransport()
       const session = connectRepl(transport)
@@ -1014,7 +950,7 @@ describe('session', () => {
     })
   })
 
-  describe('deploy on firmware with protocol revision 1', () => {
+  describe('incremental deploy', () => {
     type Respond = (
       type: number,
       payload: Buffer,
@@ -1026,7 +962,7 @@ describe('session', () => {
     async function runDeploy(
       options: Parameters<ReplSession['deploy']>[0],
       respond: Respond,
-      ready: Record<string, unknown> = {proto: 1},
+      ready: Record<string, unknown> = {proto: PROTOCOL_REV},
     ) {
       const {transport, written, sendFrame} = createMockTransport()
       const session = connectRepl(transport)
@@ -1062,16 +998,6 @@ describe('session', () => {
         path: name(i),
         data: Buffer.from(`export const v${i} = ${i}\n`),
       }))
-    }
-
-    /** The device's CHECKSUM_LIST reply for `files`: u16le count | manifest lines. */
-    function checksumList(files: DeployFile[], fileCount = files.length): Buffer {
-      const count = Buffer.alloc(2)
-      count.writeUInt16LE(fileCount)
-      const lines = files.map(
-        (f) => `${createHash('sha256').update(f.data).digest('hex')}  ${f.path}\n`,
-      )
-      return Buffer.concat([count, Buffer.from(lines.join(''))])
     }
 
     /** Names in a KEEP_MANY payload. */
@@ -1178,41 +1104,27 @@ describe('session', () => {
       expect(keeps.flatMap((k) => keepNames(k.payload))).to.deep.equal(files.map((f) => f.path))
     })
 
-    it('asks per file when the device cannot list its checksums', async () => {
+    it('puts every file when the device cannot list its checksums', async () => {
       const files = app(2)
       const {last, types} = await runDeploy({files, restart: false}, (type, _, sendFrame) => {
         if (type === CMD_DEPLOY_CHECKSUM_LIST) sendFrame(MSG_ERR, 'out of memory')
-        else if (type === CMD_DEPLOY_CHECKSUM)
-          sendFrame(MSG_CHECKSUM_RESULT, Buffer.from([1, 2, 0]))
         else sendFrame(MSG_OK)
       })
 
-      expect(last).to.deep.equal({type: 'complete', deployed: false, stats: {put: 0, kept: 2}})
-      expect(types).to.deep.equal([
-        CMD_RUNTIME_PAUSE,
-        CMD_DEPLOY_CHECKSUM_LIST,
-        CMD_DEPLOY_CHECKSUM,
-        CMD_DEPLOY_CHECKSUM,
-        CMD_DEPLOY_ABORT,
-        CMD_RUNTIME_RESUME,
-      ])
+      expect(last).to.deep.equal({type: 'complete', deployed: true, stats: {put: 2, kept: 0}})
+      expect(types).to.not.include(CMD_DEPLOY_KEEP_MANY)
     })
 
-    it('asks per file on firmware that reports no protocol revision', async () => {
-      const files = app(2)
-      const {types} = await runDeploy(
-        {files, restart: false},
-        (type, _, sendFrame) => {
-          if (type === CMD_DEPLOY_CHECKSUM) sendFrame(MSG_CHECKSUM_RESULT, Buffer.from([1, 3, 0]))
-          else sendFrame(MSG_OK)
-        },
-        {},
+    it('refuses a deploy on firmware below protocol revision 2', async () => {
+      const {err, types} = await runDeploy(
+        {files: app(1), restart: false},
+        (_, __, sendFrame) => sendFrame(MSG_OK),
+        {proto: 1},
       )
 
-      expect(types).to.not.include(CMD_DEPLOY_CHECKSUM_LIST)
-      expect(types).to.not.include(CMD_DEPLOY_KEEP_MANY)
-      expect(types.filter((t) => t === CMD_DEPLOY_CHECKSUM)).to.have.length(2)
-      expect(types.filter((t) => t === CMD_DEPLOY_KEEP)).to.have.length(2)
+      expect(err).to.be.instanceOf(UserError)
+      expect((err as UserError).message).to.include('Flash newer firmware')
+      expect(types).to.deep.equal([])
     })
 
     it('explains a full app storage when KEEP_MANY cannot stage a file', async () => {

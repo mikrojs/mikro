@@ -39,23 +39,38 @@ static void mik_dump_obj(JSContext* ctx, FILE* f, JSValue val) {
     }
 }
 
-void mik__print_error_line(const char* fmt, ...) {
+static void mik__vprint_line(bool error, const char* fmt, va_list args) {
     char buf[256];
-    va_list args;
-    va_start(args, fmt);
     int n = vsnprintf(buf, sizeof(buf) - 2, fmt, args);
-    va_end(args);
     if (n < 0) return;
     size_t len = (size_t)n;
     /* vsnprintf wrote at most sizeof(buf) - 3 chars plus a NUL. */
     if (len > sizeof(buf) - 3) len = sizeof(buf) - 3;
     if (mik__repl_is_protocol_mode()) {
-        mik__repl_proto_send_output(MIK_MSG_ERROR, buf, len);
+        mik__repl_proto_send_output(error ? MIK_MSG_ERROR : MIK_MSG_LOG, buf, len);
         return;
     }
     buf[len++] = '\r';
     buf[len++] = '\n';
-    MIK_GetPlatform()->stderr_write(buf, len);
+    if (error) {
+        MIK_GetPlatform()->stderr_write(buf, len);
+    } else {
+        MIK_GetPlatform()->stdout_write(buf, len);
+    }
+}
+
+void mik__print_error_line(const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    mik__vprint_line(true, fmt, args);
+    va_end(args);
+}
+
+void mik__print_line(const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    mik__vprint_line(false, fmt, args);
+    va_end(args);
 }
 
 JSAtom mik__async_iterator_atom(JSContext* ctx) {

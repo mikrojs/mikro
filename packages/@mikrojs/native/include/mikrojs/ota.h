@@ -58,6 +58,11 @@ void MIK_OtaTrialErrorHandler(JSContext* ctx, JSValue error, void* opaque);
  * strings when nothing is recorded. */
 void mik__ota_take_deploy_result(MIKDeployResult* out);
 
+/* Drop every record of an installed or staged build, for a device whose files
+ * are all being removed. The firmware hash stays, and so does the update key,
+ * which is not OTA state. */
+void mik__ota_forget(void);
+
 /* True while the running build is an unconfirmed OTA trial. */
 bool mik__ota_in_trial(void);
 

@@ -108,17 +108,12 @@ export async function writeDevManifest(options: {
   const schema = serializeConfigSchema(config)
   const pkg = readProjectPackage(options.projectRoot)
   if (schema !== undefined) {
-    // Inside the build tree's app/ directory: the deploy commit keeps only
-    // the staged app/ subtree (firmware and sim alike), and the device reads
-    // the manifest at /app/mikro.app.json — where a packed build's installer
-    // also puts it. Created unconditionally, matching writeManifest, so a
-    // build with no app/ directory neither crashes here nor installs without
-    // a manifest. Only the materialized defaults ship: the device never
-    // reads the schema, so the dev manifest stays small.
-    const appDir = pathlib.join(options.buildDir, 'app')
-    await mkdir(appDir, {recursive: true})
+    // At the root of the build tree, where a packed build carries it too: the
+    // device reads it from its app dir. Only the materialized defaults ship:
+    // the device never reads the schema, so the dev manifest stays small.
+    await mkdir(options.buildDir, {recursive: true})
     await writeFile(
-      pathlib.join(appDir, 'mikro.app.json'),
+      pathlib.join(options.buildDir, 'mikro.app.json'),
       JSON.stringify({
         app: pkg.name ?? 'app',
         version: pkg.version,

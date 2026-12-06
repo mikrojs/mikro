@@ -5,6 +5,7 @@ import * as pathlib from 'node:path'
 import {type HostMessage, MikroRuntime} from '@mikrojs/native'
 import {Subject} from 'rxjs'
 
+import {DEVICE_APP_DIR} from '../cli/lib/deviceDirs.ts'
 import {builtinModuleNames, defaultBuiltins} from './builtins/index.ts'
 import type {BuiltinName} from './builtins/types.ts'
 
@@ -109,42 +110,14 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
   const fsRoot = pathlib.resolve(options.fsRoot ?? DEFAULT_FS_ROOT)
   nodeFs.mkdirSync(fsRoot, {recursive: true})
 
-  // Resolve the entry script to a logical path rooted at fsRoot (e.g.
-  // /app/http/foo.test.bjs). Passing a logical path — rather than an
-  // absolute host path — lets bytecode's baked module names (also logical,
-  // e.g. /app/http/foo.test.js) line up with the runtime module resolver, so
-  // cross-file imports inside bytecode modules resolve against fsRoot via
-  // fs_base_path (set below).
-  let logicalScript: string
-  if (pathlib.isAbsolute(script)) {
-    // Subprocess mode: script is already inside fsRoot.
-    const rel = pathlib.relative(fsRoot, script)
-    if (rel.startsWith('..') || pathlib.isAbsolute(rel)) {
-      throw new Error(
-        `Script ${script} is not inside fsRoot ${fsRoot}; cannot compute logical path.`,
-      )
-    }
-    logicalScript = '/' + rel.split(pathlib.sep).join('/')
-  } else {
-    // In-process dev mode: symlink the script's top-level directory into
-    // fsRoot so the runtime can read it via the fs_base_path prefix.
-    const topDir = script.split(pathlib.sep)[0]!
-    if (topDir) {
-      const appDir = pathlib.resolve(topDir)
-      const appLink = pathlib.join(fsRoot, topDir)
-      try {
-        const existing = nodeFs.readlinkSync(appLink)
-        if (existing !== appDir) {
-          nodeFs.unlinkSync(appLink)
-          nodeFs.symlinkSync(appDir, appLink)
-        }
-      } catch {
-        nodeFs.rmSync(appLink, {force: true, recursive: true})
-        nodeFs.symlinkSync(appDir, appLink)
-      }
-    }
-    logicalScript = '/' + script.split(pathlib.sep).join('/')
+  // The entry's module name is its path in the app dir (/app/http/foo.test.js),
+  // the name compiled into its bytecode, so imports between modules agree.
+  const appDir = pathlib.join(fsRoot, DEVICE_APP_DIR)
+  const rel = pathlib.relative(appDir, pathlib.resolve(script))
+  if (rel.startsWith('..') || pathlib.isAbsolute(rel)) {
+    throw new Error(`Script ${script} is not inside the app dir ${appDir}.`)
   }
+  const logicalScript = '/' + rel
 
   // Register virtual modules: default stubs, then user overrides
   const modules: Record<string, string> = {}
@@ -164,13 +137,14 @@ export function createDevRunner(options: DevRunnerOptions): DevRunner {
     }
   }
 
-  // fsBasePath enables logical module resolution: the runtime prepends it to
-  // /-prefixed module names so bytecode's baked names can resolve to sim-fs.
+  // fsBasePath and appDir enable logical module resolution: the runtime
+  // prepends both to /-prefixed module names, as the firmware does.
   const runtime = new MikroRuntime({
     memLimit,
     env,
     fsRoot,
     fsBasePath: fsRoot,
+    appDir: DEVICE_APP_DIR,
     fsLimit,
     fsReadMax,
     modules,

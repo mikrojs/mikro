@@ -1,3 +1,4 @@
+import {DEVICE_APP_DIR} from '../../cli/lib/deviceDirs.ts'
 import type {BuiltinDefinition} from './types.ts'
 
 // In-memory stub for native:mikro/ota_client. On device this module is the C
@@ -73,8 +74,8 @@ function manifestDefaults() {
 }
 
 // The running app's version, which is what decides where a delivered document
-// belongs. The manifest carries the same value the device reads out of
-// /app/package.json.
+// belongs. The manifest carries the same value the device reads out of the
+// deployed package.json.
 function manifestVersion() {
   const parsed = manifest()
   const version = parsed === undefined ? undefined : parsed.version
@@ -82,7 +83,7 @@ function manifestVersion() {
 }
 
 function manifest() {
-  const text = readFile('/app/mikro.app.json', 'utf-8')
+  const text = readFile('${DEVICE_APP_DIR}/mikro.app.json', 'utf-8')
   if (!text.ok) return undefined
   let parsed
   try {

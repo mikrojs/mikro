@@ -98,7 +98,7 @@ back when the trial boots run out.
 revert(): Result<void, OtaInstallError>
 ```
 
-Reinstalls the previous build immediately.
+Reinstalls the previous build immediately, from the copy the firmware keeps of the last good build.
 
 ### ota.bearer()
 

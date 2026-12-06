@@ -125,7 +125,7 @@ Standard functions such as `decodeURIComponent()` throw on bad input. Call them 
 
 ## Serving static files
 
-There's no built-in static file server; compose one from [`fs`](/api/fs) and the request path:
+There's no built-in static file server; compose one from [`fs`](/api/fs) and the request path. Files in a [`static/` folder](/api/fs#static-files) deploy with the app:
 
 ```ts twoslash
 // @noErrors
@@ -138,7 +138,7 @@ const server = createServer((req) => {
   const path = req.url.split('?')[0] ?? '/'
   const rel = path === '/' ? 'index.html' : path.replace(/^\/+/, '')
 
-  const file = readFile(`/app/www/${rel}`)
+  const file = readFile(`${import.meta.dirname}/static/${rel}`)
   if (!file.ok) return {status: 404, body: 'Not found'}
 
   const ext = rel.split('.').pop() ?? ''

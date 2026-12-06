@@ -52,7 +52,7 @@ fi
 
 TEST="$BUILD/test"
 
-# ---- fixtures, packed exactly like `mikro app pack` (tar -C build app) ----
+# ---- fixtures: gzipped tars of a small tree ----
 make_fixture() { # <name> <payload-bytes>
     rm -rf "$BUILD/src_$1" "$BUILD/ref_$1" "$BUILD/out_$1"
     mkdir -p "$BUILD/src_$1/app/nested"

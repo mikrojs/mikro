@@ -226,8 +226,8 @@ describe('fs: FSError variants', () => {
     }
   })
 
-  test('writes under /app surface FSError.AccessDenied', () => {
-    const r = writeFile('/app/should-not-write', 'x')
+  test("writes to the app's own files surface FSError.AccessDenied", () => {
+    const r = writeFile(`${import.meta.dirname}/should-not-write`, 'x')
     assert.err(r)
     assert.equal(r.error.name, 'AccessDenied')
   })

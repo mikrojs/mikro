@@ -41,7 +41,7 @@ mikro clean --recover      # wipe the broken app without redeploying anything
 mikro console --recover    # drop into the REPL on the broken device to inspect state first
 ```
 
-`clean --recover` is the "just wipe it, I'll redeploy later" path. `console --recover` is the "let me poke around before committing to a fix" diagnostic path, useful to inspect `/app`, read env vars, and check the heap without losing the deployed state.
+`clean --recover` is the "just wipe it, I'll redeploy later" path. `console --recover` is the "let me poke around before committing to a fix" diagnostic path, useful to inspect files, read env vars, and check the heap without losing the deployed state.
 
 `mikro dev` intentionally does **not** have a `--recover` flag. Recovery is a one-shot operation; once you've used `deploy --recover` (or `clean --recover`) to recover the device, run `mikro dev` normally.
 

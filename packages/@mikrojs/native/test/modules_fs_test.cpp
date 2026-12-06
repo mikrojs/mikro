@@ -157,6 +157,60 @@ TEST_CASE_FIXTURE(ModFixture, "relative imports and import.meta" *
           "\"path\":\"/app/sub/lib.js\",\"main\":false,\"env\":\"salut\"}");
 }
 
+TEST_CASE_FIXTURE(ModFixture, "module names are relative to the app dir" *
+                                  doctest::test_suite("modules-fs")) {
+    MIK_SetAppDir(rt, "/build");
+    write("/build/src/lib.js",
+          "export const meta = {url: import.meta.url, dirname: import.meta.dirname,\n"
+          "  path: import.meta.path}\n");
+    write("/build/src/static/note.txt", "beside the module");
+    /* The module name stays app-relative; import.meta carries the app dir, so
+     * it joins onto a path the fs module accepts. */
+    CHECK(eval_main(ctx,
+                    "import {meta} from './lib.js'\n"
+                    "import {readFile} from 'mikro/fs'\n"
+                    "globalThis.__meta = JSON.stringify(meta)\n"
+                    "globalThis.__note = readFile(meta.dirname + '/static/note.txt', 'utf-8')"
+                    ".orPanic('read failed')\n",
+                    "/src/main.js") == "ok");
+    CHECK(read_global_string(ctx, "__meta") ==
+          "{\"url\":\"file:///build/src/lib.js\",\"dirname\":\"/build/src\","
+          "\"path\":\"/build/src/lib.js\"}");
+    CHECK(read_global_string(ctx, "__note") == "beside the module");
+}
+
+TEST_CASE_FIXTURE(ModFixture, "an import of a path in the app dir is refused" *
+                                  doctest::test_suite("modules-fs")) {
+    MIK_SetAppDir(rt, "/build");
+    write("/build/src/lib.js", "export const v = 1\n");
+    /* What `${import.meta.dirname}/lib.js` produces: an fs path, not a name. */
+    std::string err = eval_main(ctx, "import '/build/src/lib.js'\n", "/src/main.js");
+    CHECK(err.find("Import modules with a relative specifier") != std::string::npos);
+    /* A project folder that only starts with the same letters still loads. */
+    write("/build/builder/lib.js", "export const v = 2\n");
+    CHECK(eval_main(ctx, "import '/builder/lib.js'\n", "/src/main.js") == "ok");
+}
+
+/* Module names are project paths, so a project's build/ folder gives names under
+ * /build. Relative imports of them still load: the guard above only sees rooted
+ * specifiers. */
+TEST_CASE_FIXTURE(ModFixture, "a project folder named build loads" *
+                                  doctest::test_suite("modules-fs")) {
+    MIK_SetAppDir(rt, "/build");
+    write("/build/build/lib.js", "export const v = 1\n");
+    write("/build/build/peer.js", "export const w = 2\n");
+    CHECK(eval_main(ctx,
+                    "import {v} from '../build/lib.js'\n"
+                    "globalThis.__v = String(v)\n",
+                    "/app/main.js") == "ok");
+    CHECK(read_global_string(ctx, "__v") == "1");
+    CHECK(eval_main(ctx,
+                    "import {w} from './peer.js'\n"
+                    "globalThis.__w = String(w)\n",
+                    "/build/main.js") == "ok");
+    CHECK(read_global_string(ctx, "__w") == "2");
+}
+
 TEST_CASE_FIXTURE(ModFixture, "json and txt imports default-export content" *
                                   doctest::test_suite("modules-fs")) {
     write("/app/cfg.json", "{\"answer\": 42, \"nested\": {\"on\": true}}");

@@ -52,10 +52,13 @@ static tinfl_status rom_tinfl_decompress(tinfl_decompressor* r, const mz_uint8* 
 #endif
 #include MIK_BUILD_SRC  // brings unpack_tgz/sha256_file into this TU
 
-// The install swap, its free-space precheck and the watchdog feed are not
-// under test.
+// The install swap, its staging dir, its free-space precheck and the watchdog
+// feed are not under test.
 MIKAppCommitResult mik__app_commit(const char*, bool) {
     return MIK_APP_COMMIT_OK;
+}
+bool mik__mkdirs(const char*) {
+    return true;
 }
 long mik__file_size(const char*) {
     return -1;

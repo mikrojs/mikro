@@ -36,6 +36,8 @@ export default defineConfig({
             // Samples import .ts files, as the mikro/tsconfig preset allows.
             allowImportingTsExtensions: true,
             rewriteRelativeImportExtensions: true,
+            // The device globals apps get from the mikro/tsconfig preset (import.meta.dirname).
+            types: ['mikro/runtime'],
           },
         },
       }),
