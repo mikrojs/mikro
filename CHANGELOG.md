@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.24.0 (2026-12-06)
+
+### Breaking changes
+
+- **firmware:** keep the deployed build in a read-only /build folder ([#543](https://github.com/mikrojs/mikro/pull/543))
+
+### Features
+
+- **eslint-plugin:** add prefer-ts-extension rule ([#535](https://github.com/mikrojs/mikro/pull/535))
+
+### Bug fixes
+
+- **cli:** keep console.log in production builds by default ([#542](https://github.com/mikrojs/mikro/pull/542))
+- **tsconfig:** allow .ts extensions in app imports ([#523](https://github.com/mikrojs/mikro/pull/523))
+- **cli:** require apps to be esm ([#522](https://github.com/mikrojs/mikro/pull/522))
+- **firmware:** stop timers firing up to a tick late ([#521](https://github.com/mikrojs/mikro/pull/521))
+- **test:** build the watchdog test on dual-core chips ([#520](https://github.com/mikrojs/mikro/pull/520))
+- **firmware:** avoid freezing on log lines when no attached USB reader ([#517](https://github.com/mikrojs/mikro/pull/517))
+
+### Performance
+
+- **firmware:** build mbedTLS as a TLS client only ([#531](https://github.com/mikrojs/mikro/pull/531))
+- **firmware:** run event loop without waiting for next tick ([#519](https://github.com/mikrojs/mikro/pull/519))
+- **console:** drop per-line fsync and char-by-char line building ([#518](https://github.com/mikrojs/mikro/pull/518))
+
+### Other
+
+- **firmware:** pick chip and image when running the firmware workflow ([#545](https://github.com/mikrojs/mikro/pull/545))
+- **releaser:** add release notes from changeset(ish) files ([#544](https://github.com/mikrojs/mikro/pull/544))
+- **deps:** update dependency @swc/core to v1.16.30 ([#540](https://github.com/mikrojs/mikro/pull/540))
+- **deps:** update dependency lefthook to v2.3.1 ([#539](https://github.com/mikrojs/mikro/pull/539))
+- use .ts for relative imports ([#534](https://github.com/mikrojs/mikro/pull/534))
+- **deps:** update dependencies ([#528](https://github.com/mikrojs/mikro/pull/528))
+- **deps:** update dependency terser to v5.51.3 [security] ([#526](https://github.com/mikrojs/mikro/pull/526))
+- run pr title check on pull_request instead of pull_request_target ([#524](https://github.com/mikrojs/mikro/pull/524))
+- **prebuilds:** move darwin build off retired macos-14 runner ([#515](https://github.com/mikrojs/mikro/pull/515))
+
 ## 0.23.0 (2026-11-21)
 
 ### Breaking changes
