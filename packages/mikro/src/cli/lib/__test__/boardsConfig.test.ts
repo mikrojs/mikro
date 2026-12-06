@@ -162,6 +162,26 @@ describe('writeBoardProject', () => {
     )
   })
 
+  it("gives an image with a partition table of its own that table over the board's", async () => {
+    write(pathlib.join(dir, 'p.csv'), 'board table')
+    write(pathlib.join(dir, 'matter.csv'), 'matter table')
+    const image = {
+      name: 'matter',
+      features: {matter: true},
+      settings: ['CONFIG_MIKROJS_MATTER=y'],
+      partitions: pathlib.join(dir, 'matter.csv'),
+      dir: pathlib.join(dir, 'dist-fw', 't-display', 'matter'),
+    }
+
+    const project = await writeBoardProject(
+      dir,
+      board({partitions: pathlib.join(dir, 'p.csv')}),
+      image,
+    )
+
+    expect(readFileSync(pathlib.join(project, 'partitions.csv'), 'utf8')).toBe('matter table')
+  })
+
   it('starts over for a new chip: no sdkconfig, no build folder', async () => {
     const project = await writeBoardProject(dir, board())
     write(pathlib.join(project, 'sdkconfig'), 'CONFIG_IDF_TARGET="esp32"\n')

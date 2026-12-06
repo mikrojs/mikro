@@ -256,6 +256,7 @@ if(BUILD_TESTING)
         test/sys_codec_test.cpp
         test/watchdog_test.cpp
         test/gpio_claim_test.cpp
+        test/matter_convert_test.cpp
         test/test_runner_test.cpp
         test/device_store_test.cpp
         test/ota_install_test.cpp

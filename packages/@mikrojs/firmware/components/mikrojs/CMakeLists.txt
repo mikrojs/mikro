@@ -23,12 +23,18 @@ endif()
 # nanocbor lives inside the native package
 set(MIK_NANOCBOR_DIR "${MIK_SRC_DIR}/../deps/nanocbor")
 
-# BLE sources and the `ble` native module only compile when NimBLE is
-# available. Test builds disable Bluetooth via `CONFIG_BT_ENABLED=n` in
-# their sdkconfig.defaults, so this component has to skip BLE there.
+# The `ble` module needs NimBLE (test builds set CONFIG_BT_ENABLED=n) and is left out
+# where Matter's BLE commissioning (CHIPoBLE) owns the stack and frees it after pairing.
+set(_MIK_BLE OFF)
+if(CONFIG_BT_ENABLED AND NOT (CONFIG_MIKROJS_MATTER AND CONFIG_ENABLE_CHIPOBLE))
+    set(_MIK_BLE ON)
+endif()
 set(_MIK_BLE_SRCS "")
 if(CONFIG_BT_ENABLED)
-    list(APPEND _MIK_BLE_SRCS "${MIK_SRC_DIR}/mik_ble.cpp" "mik_ble_esp32.cpp" "mik_ble_c_shim.c")
+    list(APPEND _MIK_BLE_SRCS "mik_ble_c_shim.c")
+endif()
+if(_MIK_BLE)
+    list(APPEND _MIK_BLE_SRCS "${MIK_SRC_DIR}/mik_ble.cpp" "mik_ble_esp32.cpp")
 endif()
 
 # The WiFi driver and the `wifi` native module only compile under
@@ -40,6 +46,14 @@ endif()
 set(_MIK_WIFI_SRCS "")
 if(CONFIG_MIKROJS_WIFI)
     list(APPEND _MIK_WIFI_SRCS "mik_wifi.cpp")
+endif()
+
+# The `matter` native module links against the esp_matter managed component,
+# which this component's idf_component.yml fetches only under
+# CONFIG_MIKROJS_MATTER. Gated so ordinary builds never reference it.
+set(_MIK_MATTER_SRCS "")
+if(CONFIG_MIKROJS_MATTER)
+    list(APPEND _MIK_MATTER_SRCS "mik_matter.cpp")
 endif()
 
 # mik_build_install.cpp includes <miniz.h> for tinfl (gunzip). On the esp32c6 the
@@ -96,6 +110,7 @@ idf_component_register(
     "mik_main.cpp"
     # ESP32-specific modules and protocols
     ${_MIK_BLE_SRCS}
+    ${_MIK_MATTER_SRCS}
     "mik_device_store.cpp"
     "mik_fs_get.cpp"
     "mik_http.cpp"
@@ -240,10 +255,10 @@ endif()
 string(APPEND _MIK_FW_JSON "\"chip\": \"${IDF_TARGET}\", \"version\": \"${_MIK_VERSION}\", ")
 
 # ── Module lists derived from runtime/modules.json ───────────────────
-# Feature gating for the derived lists: ble-gated modules compile only when
-# NimBLE is available (see _MIK_BLE_SRCS above), wifi-gated ones only under
-# CONFIG_MIKROJS_WIFI (see _MIK_WIFI_SRCS).
-if(CONFIG_BT_ENABLED)
+# Feature gating for the derived lists: ble-gated modules compile only under
+# _MIK_BLE (see above), wifi-gated ones only under CONFIG_MIKROJS_WIFI (see
+# _MIK_WIFI_SRCS).
+if(_MIK_BLE)
     set(_MIK_BLE_FLAG "--ble=on")
 else()
     set(_MIK_BLE_FLAG "--ble=off")
@@ -253,9 +268,15 @@ if(CONFIG_MIKROJS_WIFI)
 else()
     set(_MIK_WIFI_FLAG "--wifi=off")
 endif()
+if(CONFIG_MIKROJS_MATTER)
+    set(_MIK_MATTER_FLAG "--matter=on")
+    idf_component_optional_requires(PRIVATE espressif__esp_matter esp_matter)
+else()
+    set(_MIK_MATTER_FLAG "--matter=off")
+endif()
 
 execute_process(
-    COMMAND node "${MIK_SCRIPTS_DIR}/modules-list.js" ${_MIK_BLE_FLAG} ${_MIK_WIFI_FLAG}
+    COMMAND node "${MIK_SCRIPTS_DIR}/modules-list.js" ${_MIK_BLE_FLAG} ${_MIK_WIFI_FLAG} ${_MIK_MATTER_FLAG}
     OUTPUT_VARIABLE _MIK_LISTS
     OUTPUT_STRIP_TRAILING_WHITESPACE
     RESULT_VARIABLE _MIK_LISTS_RESULT
@@ -283,6 +304,9 @@ file(WRITE "${CMAKE_BINARY_DIR}/firmware.json" "${_MIK_FW_JSON}")
 # host knows which feature-gated builtins this firmware carries.
 string(REPLACE ";" "," _MIK_FEATURES "${_MIK_FEATURES}")
 target_compile_definitions(${COMPONENT_LIB} PRIVATE "MIK_FW_FEATURES=\"${_MIK_FEATURES}\"")
+if(_MIK_BLE)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE "MIK__BLE_MODULE=1")
+endif()
 # Without radios there is no WiFi, lwIP or TLS demand to hold heap back for, so
 # the default memReserved drops from 64 KB to 16 KB (mik_app_config.cpp). The
 # CLI's defaultMemReserved follows the same rule.

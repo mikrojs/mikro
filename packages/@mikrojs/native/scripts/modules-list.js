@@ -2,10 +2,10 @@
 /**
  * Print the builtin module lists derived from runtime/modules.json for CMake.
  *
- * Usage: node modules-list.js [--host] [--ble=on|off] [--wifi=on|off]
+ * Usage: node modules-list.js [--host] [--ble=on|off] [--wifi=on|off] [--matter=on|off]
  *
  * - `--host`: the host/sim build: every module, no compile gating
- * - `--ble`, `--wifi`: device builds only; a module whose `when` names the
+ * - `--ble`, `--wifi`, `--matter`: device builds only; a module whose `when` names the
  *   gate is included iff it is `on`
  *
  * Prints one JSON object on stdout, each value a semicolon-separated CMake list:
@@ -19,8 +19,9 @@
  * - `native`: id of the self-registering native module that is force-included
  *   on device (MIK_REGISTER_MODULE / MIK__REGISTER_PUBLIC_MODULE)
  * - `feature`: the firmware feature the module needs (types, MSG_READY)
- * - `when`: the compile gate (ble = CONFIG_BT_ENABLED, wifi =
- *   CONFIG_MIKROJS_WIFI); the module is left out when the gate is off
+ * - `when`: the compile gate (ble = CONFIG_BT_ENABLED without Matter's BLE
+ *   commissioning, wifi = CONFIG_MIKROJS_WIFI, matter = CONFIG_MIKROJS_MATTER);
+ *   the module is left out when the gate is off
  * - `public: false`: internal, no `mikro/*` export subpath
  *
  * Order matters: it is the order of the generated builtin table. `ble` stays
@@ -33,13 +34,15 @@ const modulesJsonPath = fileURLToPath(new URL('../runtime/modules.json', import.
 const {modules} = JSON.parse(readFileSync(modulesJsonPath, 'utf8'))
 
 const host = process.argv.includes('--host')
-const gates = ['ble', 'wifi']
+const gates = ['ble', 'wifi', 'matter']
 const flags = Object.fromEntries(
   gates.map((g) => [g, process.argv.find((a) => a.startsWith(`--${g}=`))]),
 )
 
 if (!host && gates.some((g) => !flags[g])) {
-  process.stderr.write('modules-list.js: device builds must pass --ble=on|off and --wifi=on|off\n')
+  process.stderr.write(
+    'modules-list.js: device builds must pass --ble=on|off, --wifi=on|off and --matter=on|off\n',
+  )
   process.exit(1)
 }
 

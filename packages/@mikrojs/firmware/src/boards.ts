@@ -487,7 +487,16 @@ export type {Chip} from './index.ts'
 
 /** The features an image can leave out or add, and the ESP-IDF setting that
  *  switches each. */
-const FEATURE_SETTINGS = {ble: 'CONFIG_BT_ENABLED', wifi: 'CONFIG_MIKROJS_WIFI'} as const
+const FEATURE_SETTINGS = {
+  ble: 'CONFIG_BT_ENABLED',
+  matter: 'CONFIG_MIKROJS_MATTER',
+  wifi: 'CONFIG_MIKROJS_WIFI',
+} as const
+
+/** What a Matter image adds to its setting: BLE commissioning, and a partition
+ *  table with room for the stack. */
+const MATTER_SDKCONFIG = join(import.meta.dirname, '..', 'sdkconfig.matter')
+const MATTER_PARTITIONS = join(import.meta.dirname, '..', 'partitions_matter.csv')
 
 /** A feature an image can leave out or add. */
 export type Feature = keyof typeof FEATURE_SETTINGS
@@ -625,6 +634,8 @@ export interface ConfiguredImage {
   features: ImageFeatures
   /** The sdkconfig lines that switch its features. */
   settings: string[]
+  /** A partition table the image needs instead of the board's. */
+  partitions?: string
   dir: string
 }
 
@@ -812,6 +823,12 @@ export function checkBoardsConfig(
             continue
           }
           const imageFeatures = features as ImageFeatures
+          // CHIP's BLE commissioning needs the full image's BLE and WiFi
+          const matter = Object.hasOwn(imageFeatures, 'matter')
+          if (matter && (imageFeatures.matter !== true || entries.length > 1)) {
+            problem('a Matter image is {matter: true}, with no other feature')
+            continue
+          }
           const image = imageName(imageFeatures)
           if (configuredImages.some((other) => other.name === image)) {
             problem(`two images are ${image}`)
@@ -820,9 +837,13 @@ export function checkBoardsConfig(
           configuredImages.push({
             name: image,
             features: imageFeatures,
-            settings: entries.map(
-              ([f, on]) => `${FEATURE_SETTINGS[f as Feature]}=${on === true ? 'y' : 'n'}`,
-            ),
+            settings: [
+              ...entries.map(
+                ([f, on]) => `${FEATURE_SETTINGS[f as Feature]}=${on === true ? 'y' : 'n'}`,
+              ),
+              ...(matter ? [readFileSync(MATTER_SDKCONFIG, 'utf8').trimEnd()] : []),
+            ],
+            partitions: matter ? MATTER_PARTITIONS : undefined,
             dir: '',
           })
         }

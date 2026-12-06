@@ -26,6 +26,13 @@
     {"name": "udp"},
     {"name": "watchdog"},
     {"name": "ble", "native": "ble", "feature": "ble", "when": "ble"},
+    {
+      "name": "matter",
+      "bytecode": false,
+      "native": "matter",
+      "feature": "matter",
+      "when": "matter"
+    },
     {"name": "gpio", "bytecode": false, "native": "gpio"},
     {"name": "i2c", "bytecode": false, "native": "i2c"},
     {"name": "i2s", "bytecode": false, "native": "i2s", "feature": "i2s"},

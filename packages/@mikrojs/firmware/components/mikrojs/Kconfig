@@ -178,3 +178,21 @@ menu "mikrojs Test Configuration"
             Must be connected to an ADC1 channel on the target chip.
 
 endmenu
+
+menu "mikrojs matter"
+
+    config MIKROJS_MATTER
+        bool "Compile the mikro/matter module (esp-matter)"
+        default n
+        help
+            Provides the `mikro/matter` module and links the esp_matter
+            managed component, which this component's idf_component.yml
+            fetches when this option is set. The Matter stack costs roughly
+            560 KB of flash plus static and runtime RAM, and needs a
+            partition table with a larger app slot and NVS.
+
+            Needs MIKROJS_WIFI, CUSTOM_COMMISSIONABLE_DATA_PROVIDER and
+            CUSTOM_DEVICE_INSTANCE_INFO_PROVIDER; the build fails without
+            them.
+
+endmenu

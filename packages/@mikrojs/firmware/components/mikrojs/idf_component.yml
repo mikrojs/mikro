@@ -4,3 +4,10 @@ dependencies:
   idf:
     version: '>=5.5.3'
   joltwallet/littlefs: '>=1.19.1'
+  # Matter SDK for mikro/matter, fetched only for builds with
+  # CONFIG_MIKROJS_MATTER. An exact version: mik_matter.cpp uses CHIP headers
+  # that change between releases.
+  espressif/esp_matter:
+    version: '1.6.1'
+    matches:
+      - if: '$CONFIG{MIKROJS_MATTER} == True'

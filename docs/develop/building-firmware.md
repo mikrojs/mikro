@@ -45,6 +45,17 @@ pn mikro fw build
 
 The generic images ship with `mikro`, which is a board package too, built the same way: `pn mikro fw build --board esp32c6-generic` in `packages/mikro` builds the C6's images, the full one and its leaner ones, into `packages/mikro/dist-fw/`. Add `--image full` to build only the full image, or `--parallel 4` to build them at once. While you work on the firmware, `pn fw esp32c6-generic` at the root of the repository builds just the full image for one chip and flashes it (`mikro fw build --flash --image full --board esp32c6-generic`); without the board name it asks which.
 
+## Variant builds
+
+`MIKROJS_EXTRA_SDKCONFIG` names an sdkconfig defaults file that is applied after all the others, so it overrides them. Use it to build a variant of a firmware project without editing its settings, for example the [Matter](/api/matter) variant for the ESP32-C6 that commissions over IP:
+
+```sh
+cd esp32
+pn mikro idf -B build-c6-matter -DIDF_TARGET=esp32c6 -DSDKCONFIG=$PWD/build-c6-matter/sdkconfig -DMIKROJS_EXTRA_SDKCONFIG=$PWD/sdkconfig.matter-c6 build
+```
+
+Set it with `-D`, in the environment, or with `set()` in the project's `CMakeLists.txt` before `find_package`; they take precedence in that order. Separate several files with `;`. Like other defaults files, it applies only to a new sdkconfig, so give each variant its own build directory and `-DSDKCONFIG`.
+
 ## Running on-device tests
 
 From the `esp32/` directory:

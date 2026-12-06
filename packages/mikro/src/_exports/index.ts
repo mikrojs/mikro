@@ -112,6 +112,15 @@ export interface MikroJSWifiConfig {
   hostname?: string
 }
 
+/** The names a Matter device reports to controllers. Each is at most 32 bytes,
+ * without quotes, backslashes or control characters. */
+export interface MikroJSMatterConfig {
+  /** Default: 'Mikro.js'. */
+  vendorName?: string
+  /** Default: the board name. */
+  productName?: string
+}
+
 export type LogFlush = 'line' | 'error'
 
 export interface MikroJSLogFileOptions {
@@ -167,7 +176,7 @@ export interface MikroJSWatchdogConfig {
 
 /** A firmware feature a builtin module can be gated behind. Mirrors the
  * `feature` gates declared in @mikrojs/native/runtime/modules.json. */
-export type FirmwareFeature = 'wifi' | 'ble' | 'i2s'
+export type FirmwareFeature = 'wifi' | 'ble' | 'i2s' | 'matter'
 
 export interface MikroJSConfig {
   /** The board this project targets (e.g. 'esp32c6-generic'). `mikro flash`
@@ -203,6 +212,8 @@ export interface MikroJSConfig {
    * suffix (e.g. '128k', '1m'). Default: 65536 (64 KiB). */
   fsReadMax?: number | string
   wifi?: MikroJSWifiConfig
+  /** Used by firmware that has `mikro/matter`. */
+  matter?: MikroJSMatterConfig
   /** File logging to the device filesystem. Captures console output and
    * native log calls into a rotated log file for post-mortem debugging.
    * Use `true` for defaults, or an options object to override individual

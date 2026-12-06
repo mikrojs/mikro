@@ -123,6 +123,12 @@
       "development": "./src/_exports/kv/rtc.ts",
       "import": "./dist/_exports/kv/rtc.js"
     },
+    "./matter": {
+      "mikro:matter": {
+        "development": "./src/_exports/matter.ts",
+        "import": "./dist/_exports/matter.js"
+      }
+    },
     "./module": {
       "development": "./src/_exports/module.ts",
       "import": "./dist/_exports/module.js"
@@ -250,6 +256,9 @@
       },
       "./kv/nvs": "./dist/_exports/kv/nvs.js",
       "./kv/rtc": "./dist/_exports/kv/rtc.js",
+      "./matter": {
+        "mikro:matter": "./dist/_exports/matter.js"
+      },
       "./module": "./dist/_exports/module.js",
       "./sleep": "./dist/_exports/sleep.js",
       "./sntp": "./dist/_exports/sntp.js",

@@ -9,6 +9,28 @@
 import type {AnalogIn, DigitalIn, DigitalOut} from '@mikrojs/native/runtime/gpio/types'
 import type {I2c} from '@mikrojs/native/runtime/i2c/types'
 import type {I2s} from '@mikrojs/native/runtime/i2s/types'
+import type {
+  AirQualitySensor,
+  ColorTemperatureLight,
+  ContactSensor,
+  DimmableLight,
+  DimmablePlug,
+  ExtendedColorLight,
+  Fan,
+  FlowSensor,
+  GenericSwitch,
+  HumiditySensor,
+  LightSensor,
+  matter,
+  OccupancySensor,
+  OnOffLight,
+  OnOffPlug,
+  PressureSensor,
+  TemperatureSensor,
+  Thermostat,
+  WaterValve,
+  WindowCovering,
+} from '@mikrojs/native/runtime/matter/types'
 import type {NeoPixel} from '@mikrojs/native/runtime/neopixel/types'
 import type {Pwm} from '@mikrojs/native/runtime/pwm/types'
 import type {DeepWakeupSources, LightWakeupSources} from '@mikrojs/native/runtime/sleep/types'
@@ -91,6 +113,28 @@ export interface SimStubMethods {
     DigitalIn: typeof DigitalIn
     AnalogIn: typeof AnalogIn
   }
+  matter: {
+    matter: typeof matter
+    OnOffLight: typeof OnOffLight
+    DimmableLight: typeof DimmableLight
+    ColorTemperatureLight: typeof ColorTemperatureLight
+    ExtendedColorLight: typeof ExtendedColorLight
+    OnOffPlug: typeof OnOffPlug
+    DimmablePlug: typeof DimmablePlug
+    GenericSwitch: typeof GenericSwitch
+    ContactSensor: typeof ContactSensor
+    OccupancySensor: typeof OccupancySensor
+    TemperatureSensor: typeof TemperatureSensor
+    HumiditySensor: typeof HumiditySensor
+    PressureSensor: typeof PressureSensor
+    LightSensor: typeof LightSensor
+    FlowSensor: typeof FlowSensor
+    AirQualitySensor: typeof AirQualitySensor
+    Fan: typeof Fan
+    WindowCovering: typeof WindowCovering
+    WaterValve: typeof WaterValve
+    Thermostat: typeof Thermostat
+  }
   neopixel: {
     NeoPixel: typeof NeoPixel
   }
@@ -150,6 +194,7 @@ export type SimStubName = keyof SimStubMethods
 export type SimWifi = SimStubMethods['wifi']
 export type SimHttp = SimStubMethods['http']
 export type SimGpio = SimStubMethods['gpio']
+export type SimMatter = SimStubMethods['matter']
 export type SimNeoPixel = SimStubMethods['neopixel']
 export type SimPwm = SimStubMethods['pwm']
 export type SimI2c = SimStubMethods['i2c']

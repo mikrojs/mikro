@@ -351,7 +351,7 @@ void MIK_Main(void) {
      * and a corresponding `mikrojs/wifi`/`mikrojs/ble` JS module — we gate
      * on the flags that compile those modules in: CONFIG_MIKROJS_WIFI (the
      * component's own switch, since IDF forces CONFIG_ESP_WIFI_ENABLED on
-     * for capable silicon) and CONFIG_BT_ENABLED. 802.15.4 is deliberately
+     * for capable silicon) and MIK__BLE_MODULE. 802.15.4 is deliberately
      * omitted until a `mikrojs/zigbee` or `mikrojs/thread` module ships. */
     esp_chip_info_t chip_info;
     esp_chip_info(&chip_info);
@@ -363,9 +363,12 @@ void MIK_Main(void) {
 #endif
 #if CONFIG_BT_ENABLED
     bool has_bt = (chip_info.features & CHIP_FEATURE_BT) != 0;
-    bool has_ble = (chip_info.features & CHIP_FEATURE_BLE) != 0;
 #else
     bool has_bt = false;
+#endif
+#ifdef MIK__BLE_MODULE
+    bool has_ble = (chip_info.features & CHIP_FEATURE_BLE) != 0;
+#else
     bool has_ble = false;
 #endif
 

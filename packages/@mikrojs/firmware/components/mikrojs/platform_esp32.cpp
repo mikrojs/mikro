@@ -462,18 +462,24 @@ static void esp32_get_chip_info(MIKChipInfo* info) {
     /* Callers use the features to decide whether an optional module will
      * work, so a radio only counts when the silicon has it AND the stack
      * behind it was compiled in. */
-    static const char* features[5]; /* the four names below + NULL */
+    static const char* features[6]; /* the five names below + NULL */
     size_t n = 0;
 #ifdef CONFIG_MIKROJS_WIFI
     if (chip_info.features & CHIP_FEATURE_WIFI_BGN) features[n++] = "wifi";
 #endif
-#ifdef CONFIG_BT_ENABLED
+#ifdef MIK__BLE_MODULE
     if (chip_info.features & CHIP_FEATURE_BLE) features[n++] = "ble";
+#endif
+#ifdef CONFIG_BT_ENABLED
     if (chip_info.features & CHIP_FEATURE_BT) features[n++] = "bt";
 #endif
     /* No stack to gate on: mikrojs has no 802.15.4 API, so this stays a
      * plain silicon report. */
     if (chip_info.features & CHIP_FEATURE_IEEE802154) features[n++] = "ieee802154";
+    /* mikro/matter is opt-in firmware: without the stack the module isn't built. */
+#ifdef CONFIG_MIKROJS_MATTER
+    features[n++] = "matter";
+#endif
     features[n] = nullptr;
     info->features = features;
 

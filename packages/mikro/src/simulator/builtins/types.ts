@@ -2,6 +2,7 @@
 export type BuiltinModuleMap = {
   ble: 'native:mikro/ble'
   gpio: 'mikro/gpio'
+  matter: 'mikro/matter'
   pwm: 'mikro/pwm'
   neopixel: 'mikro/neopixel'
   wifi: 'native:mikro/wifi'

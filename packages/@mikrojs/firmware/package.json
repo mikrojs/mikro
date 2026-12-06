@@ -29,6 +29,8 @@
     "sdkconfig.defaults",
     "sdkconfig.defaults.*",
     "partitions.csv",
+    "partitions_matter.csv",
+    "sdkconfig.matter",
     "MikroFirmwareConfig.cmake",
     "project.cmake",
     "resolve.cmake"

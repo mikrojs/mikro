@@ -21,20 +21,22 @@ export default defineConfig({
 
 These options are bundled into the deployed app and read by the firmware at boot.
 
-| Option              | Type                | Default                          | Description                                      |
-| ------------------- | ------------------- | -------------------------------- | ------------------------------------------------ |
-| `onPanic`           | `object`            | `{mode: 'restart', delay: 1000}` | What the device does after an uncaught exception |
-| `watchdog.blocking` | `number \| false`   | `30000`                          | Max ms one event-loop turn may hold the loop     |
-| `watchdog.feed`     | `number`            | off                              | Max ms between `watchdog.feed()` calls           |
-| `watchdog.awake`    | `number`            | off                              | Max ms awake per wake cycle                      |
-| `stackSize`         | `number` (bytes)    | firmware default                 | QuickJS C stack size                             |
-| `memReserved`       | `number` (bytes)    | 64 KB, 16 KB without radios      | Heap reserved for native subsystems              |
-| `wifi.country`      | `WifiCountryCode`   | none                             | WiFi regulatory country code                     |
-| `wifi.hostname`     | `string`            | device name, else `mikrojs-<id>` | DHCP hostname advertised by the STA interface    |
-| `logFile`           | `true \| object`    | off                              | Enable on-device file logging                    |
-| `logFile.dir`       | `string`            | `'/appfs/logs'`                  | Directory the log file lives in                  |
-| `logFile.maxSize`   | `number \| string`  | `'64k'`                          | Rotate when file exceeds this size               |
-| `logFile.flush`     | `'line' \| 'error'` | `'error'`                        | When to flush buffered writes to flash           |
+| Option               | Type                | Default                          | Description                                      |
+| -------------------- | ------------------- | -------------------------------- | ------------------------------------------------ |
+| `onPanic`            | `object`            | `{mode: 'restart', delay: 1000}` | What the device does after an uncaught exception |
+| `watchdog.blocking`  | `number \| false`   | `30000`                          | Max ms one event-loop turn may hold the loop     |
+| `watchdog.feed`      | `number`            | off                              | Max ms between `watchdog.feed()` calls           |
+| `watchdog.awake`     | `number`            | off                              | Max ms awake per wake cycle                      |
+| `stackSize`          | `number` (bytes)    | firmware default                 | QuickJS C stack size                             |
+| `memReserved`        | `number` (bytes)    | 64 KB, 16 KB without radios      | Heap reserved for native subsystems              |
+| `wifi.country`       | `WifiCountryCode`   | none                             | WiFi regulatory country code                     |
+| `wifi.hostname`      | `string`            | device name, else `mikrojs-<id>` | DHCP hostname advertised by the STA interface    |
+| `matter.vendorName`  | `string`            | `'Mikro.js'`                     | Vendor name a Matter device reports              |
+| `matter.productName` | `string`            | board name                       | Product name a Matter device reports             |
+| `logFile`            | `true \| object`    | off                              | Enable on-device file logging                    |
+| `logFile.dir`        | `string`            | `'/appfs/logs'`                  | Directory the log file lives in                  |
+| `logFile.maxSize`    | `number \| string`  | `'64k'`                          | Rotate when file exceeds this size               |
+| `logFile.flush`      | `'line' \| 'error'` | `'error'`                        | When to flush buffered writes to flash           |
 
 ### `onPanic`
 
@@ -73,6 +75,10 @@ export default defineConfig({
 ```
 
 Values below 1000 ms are raised to 1000 at boot with a warning.
+
+### `matter`
+
+The vendor and product name a device with [`mikro/matter`](/api/matter) reports to controllers. Each is at most 32 bytes, without quotes, backslashes or control characters; the build refuses other values. Firmware without Matter ignores them.
 
 ### `stackSize`
 
@@ -245,7 +251,7 @@ Firmware that predates feature reporting is never checked.
 
 ### TypeScript presets {#tsconfig-presets}
 
-The types of `mikro/wifi`, `mikro/ble`, `mikro/i2s` and `mikro/http/server` resolve only when the project's `tsconfig.json` grants their feature. Extend the preset for your chip:
+The types of `mikro/wifi`, `mikro/ble`, `mikro/i2s`, `mikro/matter` and `mikro/http/server` resolve only when the project's `tsconfig.json` grants their feature. Extend the preset for your chip:
 
 ```json
 {
@@ -253,9 +259,9 @@ The types of `mikro/wifi`, `mikro/ble`, `mikro/i2s` and `mikro/http/server` reso
 }
 ```
 
-There is one preset per chip (`esp32-generic`, `esp32c3-generic`, `esp32c5-generic`, `esp32c6-generic`, `esp32s3-generic`). The bare `mikro/tsconfig` grants every feature.
+There is one preset per chip (`esp32-generic`, `esp32c3-generic`, `esp32c5-generic`, `esp32c6-generic`, `esp32s3-generic`). The bare `mikro/tsconfig` grants every feature. The chip presets grant what the chip's images have, so only the ESP32-C5, ESP32-C6 and ESP32-S3 presets include `mikro/matter`.
 
-The presets grant features through `customConditions`. If your own `tsconfig.json` sets `customConditions`, it replaces the preset's list, so add the conditions you need to it: `mikro:wifi`, `mikro:ble`, `mikro:i2s`. Without them, an import of `mikro/wifi` reports "Cannot find module".
+The presets grant features through `customConditions`. If your own `tsconfig.json` sets `customConditions`, it replaces the preset's list, so add the conditions you need to it: `mikro:wifi`, `mikro:ble`, `mikro:i2s`, `mikro:matter`. Without them, an import of `mikro/wifi` reports "Cannot find module".
 
 ## Simulator options {#sim}
 

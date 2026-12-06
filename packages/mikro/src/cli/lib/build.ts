@@ -455,8 +455,25 @@ export function loadConfig(entry: string, env?: MikroEnv): Promise<MikroJSConfig
  * writes to. */
 const DEFAULT_LOG_DIR = '/appfs/logs'
 
+// Matter takes at most 32 bytes per name, and the device's config reader takes
+// no escapes.
+function matterName(key: string, value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    value === '' ||
+    Buffer.byteLength(value) > 32 ||
+    /["\\\p{Cc}]/u.test(value)
+  ) {
+    throw new UserError(
+      `mikro.config.ts: ${key} must be 1 to 32 bytes, ` +
+        'without quotes, backslashes or control characters',
+    )
+  }
+  return value
+}
+
 // Strip host-only sections, normalize K/M-suffixed sizes, and flatten the
-// `wifi: {country, hostname}`, `logFile: {...}` and `watchdog: {...}` groups
+// `wifi`, `matter`, `logFile` and `watchdog` groups
 // into dotted-key form so the device-side JSON parser (mik_app_config.cpp)
 // can read them without a nested-object pass.
 function serializeRuntimeConfig(config: MikroJSConfig): Record<string, unknown> {
@@ -472,6 +489,7 @@ function serializeRuntimeConfig(config: MikroJSConfig): Record<string, unknown> 
     board: _board,
     features: _features,
     wifi,
+    matter,
     logFile,
     fsReadMax,
     onPanic,
@@ -482,6 +500,10 @@ function serializeRuntimeConfig(config: MikroJSConfig): Record<string, unknown> 
   if (fsReadMax !== undefined) out.fsReadMax = parseSize(fsReadMax)
   if (wifi?.country) out['wifi.country'] = wifi.country
   if (wifi?.hostname) out['wifi.hostname'] = wifi.hostname
+  for (const key of ['vendorName', 'productName'] as const) {
+    const name = matter?.[key]
+    if (name !== undefined) out[`matter.${key}`] = matterName(`matter.${key}`, name)
+  }
   if (onPanic !== undefined) {
     out['onPanic.mode'] = onPanic.mode
     if (onPanic.delay !== undefined) out['onPanic.delay'] = onPanic.delay

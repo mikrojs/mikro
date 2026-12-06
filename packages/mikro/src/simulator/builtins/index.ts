@@ -5,6 +5,7 @@ import {httpBuiltin} from './http.ts'
 import {i2cBuiltin} from './i2c.ts'
 import {i2sBuiltin} from './i2s.ts'
 import {kvBuiltin} from './kv.ts'
+import {matterBuiltin} from './matter.ts'
 import {neopixelBuiltin} from './neopixel.ts'
 import {nvsKvBuiltin} from './nvs-kv.ts'
 import {otaClientBuiltin} from './ota-client.ts'
@@ -22,6 +23,7 @@ export type {BuiltinDefinition, BuiltinName} from './types.ts'
 export const builtinModuleNames: Record<BuiltinName, string> = {
   ble: 'native:mikro/ble',
   gpio: 'mikro/gpio',
+  matter: 'mikro/matter',
   pwm: 'mikro/pwm',
   neopixel: 'mikro/neopixel',
   wifi: 'native:mikro/wifi',
@@ -42,6 +44,7 @@ export const builtinModuleNames: Record<BuiltinName, string> = {
 export const defaultBuiltins: Record<BuiltinName, BuiltinDefinition> = {
   ble: bleBuiltin,
   gpio: gpioBuiltin,
+  matter: matterBuiltin,
   pwm: pwmBuiltin,
   neopixel: neopixelBuiltin,
   kv: kvBuiltin,

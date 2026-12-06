@@ -14,7 +14,7 @@ on:
       image:
         description: 'Only this image of each board'
         type: choice
-        options: [all, full, no-ble, no-ble+no-wifi, no-wifi]
+        options: [all, full, matter, no-ble, no-ble+no-wifi, no-wifi]
         default: 'all'
 
 concurrency:

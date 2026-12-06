@@ -410,9 +410,9 @@ function lackingError(
 }
 
 /**
- * The image `--features` asks for: the leanest with them all. Each image is
- * the full one without some features, so none fits only when the firmware
- * lacks one of them, which is an error that names it.
+ * The image `--features` asks for: the leanest with them all. None fits when
+ * the firmware lacks one of them, or when they are in different images (BLE
+ * and Matter); the error says which.
  */
 function imageWithFeatures<I extends {name: string; features?: string[]}>(
   boardName: string,
@@ -423,13 +423,12 @@ function imageWithFeatures<I extends {name: string; features?: string[]}>(
   if (without.length > 0) return imageWithout(boardName, images, wanted, without)
   const leanest = leanestImage(images, wanted)
   if (leanest !== undefined) return leanest
-  const known = images[0]!.features ?? []
-  throw lackingError(
-    boardName,
-    images,
-    wanted.filter((f) => !known.includes(f)),
-    known,
-  )
+  const known = [...new Set(images.flatMap((i) => i.features ?? []))]
+  const lacking = wanted.filter((f) => !known.includes(f))
+  if (lacking.length > 0) throw lackingError(boardName, images, lacking, known)
+  const all =
+    wanted.length === 2 ? `both ${wanted[0]} and ${wanted[1]}` : `all of ${wanted.join(', ')}`
+  throw new UserError(`${boardName} has no image with ${all}.${listImages(images)}`)
 }
 
 /**
