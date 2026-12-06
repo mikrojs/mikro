@@ -172,6 +172,21 @@ Flags access to the `Intl` API. The Intl API is not available in QuickJS-NG. Use
 
 Flags access to the `Temporal` API. The Temporal API is not available in QuickJS-NG. Use `Date` or a lightweight library instead.
 
+### `@mikrojs/no-package-json-import` {#no-package-json-import}
+
+**Severity:** error
+
+Flags an import of the app's own `package.json`, the one in the folder ESLint runs in. The build refuses it too: the device gets a `package.json` the build writes, not yours. Read the name and version from [`app`](/api/sys#app) instead. Config files such as `mikro.config.ts` run in Node, so the rule skips them; disable it for other files that run on your computer.
+
+```typescript
+// Bad
+import pkg from '../package.json' with {type: 'json'}
+
+// Good
+import {app} from 'mikro/sys'
+console.log('%s %s', app.name, app.version)
+```
+
 ### `@mikrojs/no-sparse-arrays` {#no-sparse-arrays}
 
 **Severity:** warn

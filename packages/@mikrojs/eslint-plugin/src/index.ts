@@ -3,6 +3,7 @@ import {noDeviceImportsInConfig} from './rules/no-device-imports-in-config.ts'
 import {noDotCatch} from './rules/no-dot-catch.ts'
 import {noEval} from './rules/no-eval.ts'
 import {noIntl} from './rules/no-intl.ts'
+import {noPackageJsonImport} from './rules/no-package-json-import.ts'
 import {noPromiseReject} from './rules/no-promise-reject.ts'
 import {noSparseArrays} from './rules/no-sparse-arrays.ts'
 import {noTemporal} from './rules/no-temporal.ts'
@@ -30,6 +31,7 @@ const plugin = {
     'no-temporal': noTemporal,
     'no-sparse-arrays': noSparseArrays,
     'no-device-imports-in-config': noDeviceImportsInConfig,
+    'no-package-json-import': noPackageJsonImport,
     // Opt-in: not in `recommended`.
     'prefer-ts-extension': preferTsExtension,
   },
@@ -59,6 +61,7 @@ Object.assign(plugin.configs, {
         '@mikrojs/no-temporal': 'error',
         '@mikrojs/no-sparse-arrays': 'warn',
         '@mikrojs/no-device-imports-in-config': 'error',
+        '@mikrojs/no-package-json-import': 'error',
       },
     },
   ],

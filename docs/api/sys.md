@@ -18,6 +18,7 @@ import {
   panic,
   board,
   firmware,
+  app,
   deviceId,
   resetReason,
   version,
@@ -210,6 +211,22 @@ console.log('Date: %s', firmware.date)
 portable across QuickJS versions, so a build compiled for a different one cannot be loaded.
 Send it with [`version`](#version) on an OTA check-in so the registry only offers builds this
 device can actually run. See the [Over-the-air Updates guide](/ota).
+
+### app
+
+```ts
+const app: {readonly name?: string; readonly version?: string}
+```
+
+The deployed app's name and version, from its `package.json`. Each is `undefined` when nothing is deployed or `package.json` does not have it. A build made with `--snapshot` (`mikro ota pack` or `mikro ota push`) reports its derived version.
+
+```ts twoslash
+import {app} from 'mikro/sys'
+// ---cut---
+console.log('%s %s', app.name, app.version)
+```
+
+Use `app` rather than importing the app's `package.json`, which the build refuses. The device holds a `package.json` the build writes, with only what it needs to run the app.
 
 ### version
 

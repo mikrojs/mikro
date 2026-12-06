@@ -1,3 +1,4 @@
+#include <climits>
 #include <quickjs.h>
 #include <sys/time.h>
 #include <time.h>
@@ -228,6 +229,37 @@ static JSValue mik__sys_board(JSContext* ctx) {
     return obj;
 }
 
+/* The deployed app's name and version, from the package.json the build writes
+ * at the root of the app dir. A field is absent when nothing is deployed. */
+static JSValue mik__sys_app(JSContext* ctx) {
+    JSValue obj = JS_NewObject(ctx);
+    /* Without a base path the name would resolve against the host's root. */
+    MIKRuntime* rt = MIK_GetRuntime(ctx);
+    if (!rt || !rt->fs_base_path) return obj;
+    char path[PATH_MAX];
+    mik__resolve_fs_path(ctx, "/package.json", path, sizeof(path));
+    DynBuf dbuf;
+    mik_dbuf_init(ctx, &dbuf);
+    if (mik__load_file(ctx, &dbuf, path) == 0 && dbuf_putc(&dbuf, '\0') == 0) {
+        JSValue pkg = JS_ParseJSON(ctx, (const char*)dbuf.buf, dbuf.size - 1, "package.json");
+        if (JS_IsException(pkg)) {
+            JS_FreeValue(ctx, JS_GetException(ctx));
+        } else if (JS_IsObject(pkg)) {
+            for (const char* key : {"name", "version"}) {
+                JSValue v = JS_GetPropertyStr(ctx, pkg, key);
+                if (JS_IsString(v)) {
+                    JS_SetPropertyStr(ctx, obj, key, v);
+                } else {
+                    JS_FreeValue(ctx, v);
+                }
+            }
+        }
+        JS_FreeValue(ctx, pkg);
+    }
+    dbuf_free(&dbuf);
+    return obj;
+}
+
 // MIK_BUILD_DATE_UTC is a real UTC ISO-8601 string injected by CMake at
 // configure time (`string(TIMESTAMP ... UTC)`). Preferred over `__DATE__`/
 // `__TIME__` and `esp_app_desc_t::date/time`, which are the build host's
@@ -335,6 +367,7 @@ void mik__sys_api_init(JSContext* ctx, JSValue ns) {
 #endif
     JS_SetPropertyStr(ctx, ns, "board", mik__sys_board(ctx));
     JS_SetPropertyStr(ctx, ns, "firmware", mik__sys_firmware(ctx));
+    JS_SetPropertyStr(ctx, ns, "app", mik__sys_app(ctx));
 
     const MIKPlatform* platform = MIK_GetPlatform();
     JS_SetPropertyStr(ctx, ns, "deviceId", JS_NewString(ctx, platform->get_device_id()));
