@@ -13,7 +13,7 @@ import * as pathlib from 'node:path'
 import {chips} from '@mikrojs/firmware'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {bundledBoards, discoverBoards, staleImage} from '../boards.ts'
+import {bundledBoards, discoverBoards, onGenericImage, staleImage} from '../boards.ts'
 import {loadBoardsConfig} from '../boardsConfig.ts'
 import {bundledBoardsDir} from '../bundledImages.ts'
 import {type BoardDiscovery, discoverBoard} from '../flashFirmware.ts'
@@ -262,6 +262,23 @@ describe('staleImage', () => {
     } finally {
       rmSync(pkg, {recursive: true, force: true})
     }
+  })
+})
+
+describe('onGenericImage', () => {
+  it("keeps whether the generic image's full image is built", () => {
+    const image = {
+      name: 'esp32c6-generic',
+      chip: 'esp32c6',
+      dir: '/mikro/dist-fw/esp32c6-generic/full',
+      images: [{name: 'no-ble', features: ['wifi'], dir: '/mikro/dist-fw/esp32c6-generic/no-ble'}],
+    }
+    expect(onGenericImage(image, '@acme/c6').fullBuilt).toBeUndefined()
+    expect(onGenericImage({...image, fullBuilt: false}, '@acme/c6')).toMatchObject({
+      name: '@acme/c6',
+      firmware: 'esp32c6-generic',
+      fullBuilt: false,
+    })
   })
 })
 

@@ -563,6 +563,55 @@ test("a board's other images are the folders beside full/ with an image of it", 
   ])
 })
 
+test('a board with only its other images built loads from them; fw check reports the full image missing', () => {
+  const dir = boardPackage('lean-only', {
+    files: ['dist-fw'],
+    exports: {'.': {firmware: './dist-fw/full/firmware.json'}},
+  })
+  const board = {name: 'lean-only', chip: 'esp32c6', version: '0.21.0'}
+  writeImage(join(dir, 'dist-fw/no-ble'), {...board, features: ['wifi']})
+  writeImage(join(dir, 'dist-fw/no-ble+no-wifi'), {...board, features: []})
+  const loaded = loadBoards(dir)
+  expect(loaded.problems).toEqual([])
+  expect(loaded.boards).toMatchObject([
+    {
+      ...board,
+      fullBuilt: false,
+      dir: join(dir, 'dist-fw/full'),
+      images: [
+        {name: 'no-ble', features: ['wifi'], dir: join(dir, 'dist-fw/no-ble')},
+        {name: 'no-ble+no-wifi', features: [], dir: join(dir, 'dist-fw/no-ble+no-wifi')},
+      ],
+    },
+  ])
+  expect(loaded.boards[0]!.features).toBeUndefined()
+  // Not publishable without the full image
+  expect(checkBoardPackage(dir).map((p) => p.message)).toEqual([
+    `not built: ${join(dir, 'dist-fw/full/firmware.json')} does not exist`,
+  ])
+})
+
+test('other images of different boards are a problem, not a board', () => {
+  const dir = boardPackage('renamed', {
+    files: ['dist-fw'],
+    exports: {'.': {firmware: './dist-fw/full/firmware.json'}},
+  })
+  // no-ble from before the board was renamed
+  writeImage(join(dir, 'dist-fw/no-ble'), {name: 'old', chip: 'esp32c6', version: '0.21.0'})
+  writeImage(join(dir, 'dist-fw/no-ble+no-wifi'), {name: 'new', chip: 'esp32c6', version: '0.21.0'})
+  expect(loadBoards(dir)).toMatchObject({
+    boards: [],
+    problems: [
+      {
+        message:
+          `not built: ${join(dir, 'dist-fw/full/firmware.json')} does not exist, and the other ` +
+          'images are of different boards (no-ble is old for esp32c6, no-ble+no-wifi is new ' +
+          'for esp32c6); run `mikro fw build`',
+      },
+    ],
+  })
+})
+
 test('an image outside full/ has no other images', () => {
   const dir = boardPackage('flat', {
     files: ['dist-fw'],

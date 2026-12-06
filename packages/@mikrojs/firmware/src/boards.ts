@@ -44,9 +44,12 @@ export interface BoardImage {
   /** The features the image has (`wifi`, `ble`, …); absent in images from
    *  before firmware.json listed them. */
   features?: string[]
-  /** The board's other images, besides this full one: the folders beside
+  /** The board's other images, besides the full one: the folders beside
    *  `dir` (when it is `full/`) whose firmware.json names the same board. */
   images?: ImageInfo[]
+  /** False when only the other images are built: the board's name, chip and
+   *  version come from them, and `dir` holds no image. */
+  fullBuilt?: false
 }
 
 /** One of a board's images besides the full one. */
@@ -281,25 +284,54 @@ export function readGenericBoardJson(
   return json.ok ? genericJson(json.value, file) : json
 }
 
-/** A board's other images: the folders beside its full image's `full/`
- *  folder, named like an image, that hold an image of the same board. */
-function siblingImages(dir: string, name: string, chip: string): ImageInfo[] | undefined {
-  if (basename(dir) !== FULL_IMAGE) return undefined
+type FoundImage = {image: ImageInfo; json: ImageJson}
+
+/** The images in the folders beside a full image's `full/` folder, named like
+ *  an image, sorted by folder. */
+function imageFolders(dir: string): FoundImage[] {
   const boardDir = dirname(dir)
-  const images: ImageInfo[] = []
+  if (basename(dir) !== FULL_IMAGE || !existsSync(boardDir)) return []
+  const found: FoundImage[] = []
   for (const entry of readdirSync(boardDir, {withFileTypes: true})) {
     if (!entry.isDirectory() || entry.name === FULL_IMAGE || !IMAGE_NAME_RE.test(entry.name)) {
       continue
     }
     const read = readFirmwareJson(join(boardDir, entry.name, 'firmware.json'))
-    if (!read.ok || read.value.name !== name || read.value.chip !== chip) continue
-    images.push({
+    if (!read.ok) continue
+    const image = {
       name: entry.name,
       features: read.value.features ?? [],
       dir: join(boardDir, entry.name),
-    })
+    }
+    found.push({image, json: read.value})
   }
-  return images.sort((a, b) => a.name.localeCompare(b.name))
+  return found.sort((a, b) => a.image.name.localeCompare(b.image.name))
+}
+
+/** A board's other images: those beside its full image that are images of
+ *  the same board. */
+function sameBoard(found: FoundImage[], name: string, chip: string): ImageInfo[] {
+  return found.filter(({json}) => json.name === name && json.chip === chip).map((f) => f.image)
+}
+
+/** A board with only its other images built: theirs, or why it can't be when
+ *  they are images of different boards (some built before the config changed). */
+function otherImagesBoard(
+  file: string,
+  found: FoundImage[],
+): {ok: true; value: ImageJson & {images: ImageInfo[]}} | {ok: false; message: string} {
+  const {name, description, chip, version} = found[0]!.json
+  const images = sameBoard(found, name, chip)
+  if (images.length === found.length) {
+    return {ok: true, value: {name, description, chip, version, images}}
+  }
+  const list = found.map(({image, json}) => `${image.name} is ${json.name} for ${json.chip}`)
+  return {
+    ok: false,
+    message:
+      `not built: ${file} does not exist, and the other images are of different boards ` +
+      `(${list.join(', ')}); run \`mikro fw build\``,
+  }
 }
 
 /** The boards a package declares: those with an image of their own in
@@ -317,7 +349,18 @@ export function loadBoards(packageDir: string): {
   const generic: GenericBoard[] = []
   for (const {key, specifier, file} of entries) {
     const json = readJson(file)
-    if (!json.ok) {
+    // Only other images built (`mikro fw build --image`): the board's name
+    // and chip come from them
+    const others = json.ok || existsSync(file) ? [] : imageFolders(dirname(file))
+    if (others.length > 0) {
+      const read = otherImagesBoard(file, others)
+      if (read.ok) {
+        const dir = dirname(file)
+        boards.push({...read.value, fullBuilt: false, specifier, key, packageName, packageDir, dir})
+      } else {
+        problems.push({specifier, message: read.message})
+      }
+    } else if (!json.ok) {
       problems.push({specifier, message: json.message})
     } else if (isGenericJson(json.value)) {
       const read = genericJson(json.value, file)
@@ -327,7 +370,10 @@ export function loadBoards(packageDir: string): {
       const read = imageJson(json.value, file)
       if (read.ok) {
         const dir = dirname(file)
-        const images = siblingImages(dir, read.value.name, read.value.chip)
+        const images =
+          basename(dir) === FULL_IMAGE
+            ? sameBoard(imageFolders(dir), read.value.name, read.value.chip)
+            : undefined
         boards.push({...read.value, images, specifier, key, packageName, packageDir, dir})
       } else {
         problems.push({specifier, message: read.message})
@@ -380,7 +426,12 @@ export function checkBoardPackage(packageDir: string): BoardProblem[] {
   }
 
   for (const board of boards) {
-    for (const dir of [board.dir, ...(board.images ?? []).map((image) => image.dir)]) {
+    if (board.fullBuilt === false) {
+      const read = readJson(join(board.dir, 'firmware.json'))
+      if (!read.ok) problems.push({specifier: board.specifier, message: read.message})
+    }
+    const full = board.fullBuilt === false ? [] : [board.dir]
+    for (const dir of [...full, ...(board.images ?? []).map((image) => image.dir)]) {
       const flasherArgs = join(dir, 'flasher_args.json')
       if (!existsSync(flasherArgs)) {
         problems.push({specifier: board.specifier, message: `${flasherArgs} does not exist`})
