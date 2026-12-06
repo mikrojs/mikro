@@ -50,6 +50,9 @@ typedef struct MIKConfig {
     char entry_point[128];
     char wifi_country[3];   /* Two-letter country code + NUL, e.g. "NO" */
     char wifi_hostname[64]; /* DHCP hostname; empty = use mikrojs-<device-id> default */
+    /* Names a Matter device reports; empty = the firmware's default. */
+    char matter_vendor_name[33];
+    char matter_product_name[33];
     /* File-log config. log_dir empty disables file logging; otherwise the
      * file lives at "<log_dir>/log.txt" (rotated as ".../log.txt.1"). */
     char log_dir[64];

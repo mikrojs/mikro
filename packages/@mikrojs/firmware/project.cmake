@@ -25,26 +25,26 @@ set(_MIK_DEFAULT_APP_DIR "${_MIK_CONFIG_DIR}/default-app")
 # ── Native modules ───────────────────────────────────────────────────
 # MIKROJS_NATIVE_MODULES lists the native modules to compile in, by import
 # specifier. Precedence: -D on the command line (cache) > environment > set()
-# in the project.
+# in the project. The plain read comes first and always runs: CMake reports a
+# -D value as unused when it is only read as $CACHE{}.
+set(_MIK_NATIVE_MODULES "${MIKROJS_NATIVE_MODULES}")
 if(DEFINED CACHE{MIKROJS_NATIVE_MODULES})
     set(_MIK_NATIVE_MODULES "$CACHE{MIKROJS_NATIVE_MODULES}")
 elseif(DEFINED ENV{MIKROJS_NATIVE_MODULES})
     set(_MIK_NATIVE_MODULES "$ENV{MIKROJS_NATIVE_MODULES}")
-else()
-    set(_MIK_NATIVE_MODULES "${MIKROJS_NATIVE_MODULES}")
 endif()
 
-# ── Board name and description ───────────────────────────────────────
+# ── Board name, description and extra sdkconfig ──────────────────────
 # MIKROJS_BOARD_NAME and MIKROJS_BOARD_DESCRIPTION name the board the image is
 # for; unset, the mikrojs component takes the nearest package.json's name and
-# description. Same precedence as above.
-foreach(_var IN ITEMS BOARD_NAME BOARD_DESCRIPTION)
+# description. MIKROJS_EXTRA_SDKCONFIG names sdkconfig defaults files for a
+# variant build. Same precedence as above.
+foreach(_var IN ITEMS BOARD_NAME BOARD_DESCRIPTION EXTRA_SDKCONFIG)
+    set(_MIK_${_var} "${MIKROJS_${_var}}")
     if(DEFINED CACHE{MIKROJS_${_var}})
         set(_MIK_${_var} "$CACHE{MIKROJS_${_var}}")
     elseif(DEFINED ENV{MIKROJS_${_var}})
         set(_MIK_${_var} "$ENV{MIKROJS_${_var}}")
-    else()
-        set(_MIK_${_var} "${MIKROJS_${_var}}")
     endif()
 endforeach()
 
@@ -162,6 +162,11 @@ endif()
 # Native module components.
 if(_BOARD_COMPONENT_DIRS)
     set(EXTRA_COMPONENT_DIRS "${EXTRA_COMPONENT_DIRS};${_BOARD_COMPONENT_DIRS}")
+endif()
+
+# Variant overlay last, so it wins over everything above.
+if(_MIK_EXTRA_SDKCONFIG)
+    list(APPEND _SDKCONFIG_LIST "${_MIK_EXTRA_SDKCONFIG}")
 endif()
 
 set(SDKCONFIG_DEFAULTS "${_SDKCONFIG_LIST}")

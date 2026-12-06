@@ -48,15 +48,10 @@ runs:
             ;;
         esac
 
-    - shell: bash
-      run: |
-        git config --global --add safe.directory "$GITHUB_WORKSPACE"
-        git submodule update --init packages/@mikrojs/quickjs/deps/quickjs packages/@mikrojs/native/deps/nanocbor
-
-    - uses: pnpm/setup@fbda4c85fc2e1e08721cd8763afea8f48d60f024 # v3
+    - uses: ./.github/actions/firmware-setup
       with:
-        runtime: node@24
-        require-lockfile: true
+        board: ${{ inputs.board }}
+        image: ${{ inputs.image }}
 
     # Apply the planned version BEFORE idf.py builds, so sys.version
     # embedded in the firmware matches the version that gets published.
@@ -67,25 +62,6 @@ runs:
       env:
         VERSION: ${{ inputs.version }}
       run: pnpm --silent releaser bump --mode release --set "$VERSION"
-
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-      with:
-        path: ~/.cache/ccache
-        key: ccache-firmware-${{ inputs.board }}-${{ inputs.image }}-${{ github.sha }}
-        restore-keys: |
-          ccache-firmware-${{ inputs.board }}-${{ inputs.image }}-
-          ccache-firmware-${{ inputs.board }}-
-
-    - shell: bash
-      run: |
-        which ccache || apt-get update && apt-get install -y ccache
-        ccache --zero-stats
-        ccache --set-config=max_size=500M
-        ccache --set-config=cache_dir=$HOME/.cache/ccache
-        # ESP-IDF compiles with -specs=<build>/specs/picolibc.specs, copied at
-        # configure time. ccache hashes a specs file by mtime unless told to
-        # hash content, so a fresh build dir missed every object.
-        ccache --set-config=compiler_check=content
 
     # One image of the board, from mikro's boards.config.ts: `mikro fw build
     # --image` builds it into .mikro/build-fw-<board> (+<image> for the other

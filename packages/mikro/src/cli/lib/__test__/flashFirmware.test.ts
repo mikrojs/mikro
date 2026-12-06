@@ -260,6 +260,28 @@ describe('resolveFlashPlan', () => {
     expect(plan.filesystemSize).toBe(0x570000)
   })
 
+  it('writes a blank NVS when the new table resizes it, and says the settings are reset', async () => {
+    const table = Buffer.from(GENERIC_TABLE)
+    table.writeUInt32LE(0x10000, 8)
+    await firmware(table)
+    device('4MB')
+    const plan = await planFor({port: '/dev/tty.fixture'})
+    const nvs = plan.flasherArgs.files[2]!
+    expect(plan.flasherArgs.files.map((f) => f.address)).toEqual([0x0, 0x8000, 0x9000, 0x10000])
+    expect(nvs.diffWith).toBeUndefined()
+    expect(await fs.readFile(nvs.filename)).toEqual(Buffer.alloc(0x10000, 0xff))
+    expect(plan.warnings).toEqual([
+      "This firmware moves the device's settings storage (NVS), so its settings are reset: env, kv data, WiFi and its name.",
+    ])
+  })
+
+  it('leaves NVS alone when the table keeps it', async () => {
+    device('4MB')
+    const plan = await planFor({port: '/dev/tty.fixture'})
+    expect(plan.flasherArgs.files.map((f) => f.address)).toEqual([0x0, 0x8000, 0x10000])
+    expect(plan.warnings).toEqual([])
+  })
+
   it('leaves a --build-dir build as it was built', async () => {
     device('8MB')
     const plan = await planFor({port: '/dev/tty.fixture', buildDir: dir})

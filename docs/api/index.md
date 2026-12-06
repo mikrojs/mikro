@@ -37,6 +37,7 @@ import {request} from 'mikro/http/request'
 | [http/request](/api/http-request) | HTTP client                                      |
 | [http/server](/api/http-server)   | HTTP server (handler + routing in userland)      |
 | [udp](/api/udp)                   | UDP datagram sockets (IPv4 and IPv6)             |
+| [matter](/api/matter)             | Matter accessory endpoints (variant firmware)    |
 | [sleep](/api/sleep)               | Delays, deep sleep, light sleep, wakeup sources  |
 | [watchdog](/api/watchdog)         | Restart a device that froze or stopped working   |
 | [sntp](/api/sntp)                 | Network time synchronization                     |

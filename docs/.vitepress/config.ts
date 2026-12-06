@@ -32,7 +32,13 @@ export default defineConfig({
             // so Twoslash finds the .ts source files instead of missing .js
             // dist files. The mikro:* conditions ungate the feature-gated
             // subpaths (mikro/wifi, mikro/ble, ...) so docs samples resolve.
-            customConditions: ['development', 'mikro:wifi', 'mikro:ble', 'mikro:i2s'],
+            customConditions: [
+              'development',
+              'mikro:wifi',
+              'mikro:ble',
+              'mikro:i2s',
+              'mikro:matter',
+            ],
             // Samples import .ts files, as the mikro/tsconfig preset allows.
             allowImportingTsExtensions: true,
             rewriteRelativeImportExtensions: true,
@@ -136,6 +142,7 @@ export default defineConfig({
           {text: 'http/request', link: '/api/http-request'},
           {text: 'http/server', link: '/api/http-server'},
           {text: 'udp', link: '/api/udp'},
+          {text: 'matter', link: '/api/matter'},
           {text: 'sleep', link: '/api/sleep'},
           {text: 'watchdog', link: '/api/watchdog'},
           {text: 'sntp', link: '/api/sntp'},

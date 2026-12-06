@@ -1,0 +1,7 @@
+# Matter layout: 8 MB flash, enlarged NVS for the CHIP key-value
+# store, single 4 MB app slot (no firmware OTA; Mikro.js deploys JS).
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     0x9000,  0x10000,
+phy_init, data, phy,     0x19000, 0x1000,
+factory,  app,  factory, 0x20000, 0x400000,
+user,     data, littlefs,       , 0x100000,

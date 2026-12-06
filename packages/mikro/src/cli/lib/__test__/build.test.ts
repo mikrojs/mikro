@@ -133,6 +133,36 @@ describe('build', () => {
     expect(runtime['wifi.country']).toBe('NO')
   })
 
+  it('flattens the matter names into the runtime config', async () => {
+    writeFileSync(
+      pathlib.join(tempDir, 'mikro.config.ts'),
+      `export default {matter: {vendorName: 'Acme', productName: 'Desk lamp'}}\n`,
+    )
+    const buildDir = pathlib.join(tempDir, 'out-matter')
+    await runBuild('app/main.ts', buildDir)
+
+    const runtime = JSON.parse(readFileSync(pathlib.join(buildDir, 'mikro.config.json'), 'utf-8'))
+    expect(runtime.matter).toBeUndefined()
+    expect(runtime['matter.vendorName']).toBe('Acme')
+    expect(runtime['matter.productName']).toBe('Desk lamp')
+  })
+
+  it.each([
+    ['empty', ''],
+    ['over 32 bytes', 'ø'.repeat(17)],
+    ['with a quote', '12" lamp'],
+    ['with a backslash', 'a\\b'],
+    ['with a newline', 'a\nb'],
+  ])('refuses a matter name that is %s', async (_, name) => {
+    writeFileSync(
+      pathlib.join(tempDir, 'mikro.config.ts'),
+      `export default {matter: {productName: ${JSON.stringify(name)}}}\n`,
+    )
+    await expect(runBuild('app/main.ts', pathlib.join(tempDir, 'out-bad'))).rejects.toThrow(
+      'matter.productName must be 1 to 32 bytes',
+    )
+  })
+
   it('builds the same tree for ./-prefixed and bare entry paths', async () => {
     const bareDir = pathlib.join(tempDir, 'out-bare')
     const dotDir = pathlib.join(tempDir, 'out-dot')

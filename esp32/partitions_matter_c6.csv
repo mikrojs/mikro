@@ -1,0 +1,8 @@
+# Matter layout for 4 MB chips (esp32c6): enlarged NVS for the
+# CHIP key-value store, single 2.75 MB app slot (the matter image is
+# ~2.65 MB on riscv), littlefs takes the remainder.
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     0x9000,  0x10000,
+phy_init, data, phy,     0x19000, 0x1000,
+factory,  app,  factory, 0x20000, 0x2C0000,
+user,     data, littlefs,       , 0x120000,

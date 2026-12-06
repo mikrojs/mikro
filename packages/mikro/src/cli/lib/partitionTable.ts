@@ -75,6 +75,15 @@ export function growFilesystemToFlash(
   return grown
 }
 
+/** `next`'s NVS partition when it isn't where the device's is: moved or
+ *  resized, so the firmware would read the old layout's bytes as settings. */
+export function nvsChange(current: Uint8Array, next: Uint8Array): Partition | undefined {
+  const from = parsePartitionTable(current).find((p) => p.label === 'nvs')
+  const to = parsePartitionTable(next).find((p) => p.label === 'nvs')
+  if (!from || !to || (to.offset === from.offset && to.size === from.size)) return undefined
+  return to
+}
+
 function userPartition(table: Uint8Array): Partition | undefined {
   return parsePartitionTable(table).find((p) => p.label === 'user')
 }

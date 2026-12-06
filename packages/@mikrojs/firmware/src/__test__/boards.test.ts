@@ -1,6 +1,6 @@
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {dirname, join} from 'node:path'
+import {basename, dirname, join} from 'node:path'
 
 import {afterAll, expect, test} from 'vitest'
 
@@ -528,12 +528,30 @@ test('boards.config.ts refuses images it cannot build', () => {
       {boards: {'.': {chip: 'esp32', images, ...extra}}},
     ).problems.map((p) => p.message.replace('boards.config.ts, board ".": ', ''))
   const features =
-    'each image switches features off or on, like {ble: false}; the features are ble, wifi'
+    'each image switches features off or on, like {ble: false}; the features are ble, matter, wifi'
   expect(messages([{}])).toEqual([features])
   expect(messages([{ble: 'no'}])).toEqual([features])
   expect(messages([{thread: false}])).toEqual([features])
   expect(messages([{ble: false}, {ble: false}])).toEqual(['two images are no-ble'])
   expect(messages({ble: false})).toEqual(['"images" must be a list, like [{ble: false}]'])
+  const matter = 'a Matter image is {matter: true}, with no other feature'
+  expect(messages([{matter: false}])).toEqual([matter])
+  expect(messages([{matter: true, ble: false}])).toEqual([matter])
+})
+
+test('a Matter image brings its settings and partition table from @mikrojs/firmware', () => {
+  const {dir, boards, problems} = configured(
+    'matter',
+    {exports: {'.': {firmware: './dist-fw/full/firmware.json'}}},
+    {boards: {'.': {chip: 'esp32c6', images: [{matter: true}]}}},
+  )
+  expect(problems).toEqual([])
+  const [image] = boards[0]!.images
+  expect(image).toMatchObject({name: 'matter', dir: join(dir, 'dist-fw/matter')})
+  expect(image!.settings[0]).toBe('CONFIG_MIKROJS_MATTER=y')
+  expect(image!.settings[1]).toContain('CONFIG_ENABLE_CHIPOBLE=y')
+  expect(basename(image!.partitions!)).toBe('partitions_matter.csv')
+  expect(existsSync(image!.partitions!)).toBe(true)
 })
 
 test("a board's other images are the folders beside full/ with an image of it", () => {

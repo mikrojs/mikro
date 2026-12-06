@@ -32,6 +32,7 @@ import {ospawn} from './ospawn.ts'
 import {
   filesystemLoss,
   growFilesystemToFlash,
+  nvsChange,
   PARTITION_TABLE_OFFSET,
   PARTITION_TABLE_SIZE,
   userSize,
@@ -410,9 +411,9 @@ function lackingError(
 }
 
 /**
- * The image `--features` asks for: the leanest with them all. Each image is
- * the full one without some features, so none fits only when the firmware
- * lacks one of them, which is an error that names it.
+ * The image `--features` asks for: the leanest with them all. None fits when
+ * the firmware lacks one of them, or when they are in different images (BLE
+ * and Matter); the error says which.
  */
 function imageWithFeatures<I extends {name: string; features?: string[]}>(
   boardName: string,
@@ -423,13 +424,12 @@ function imageWithFeatures<I extends {name: string; features?: string[]}>(
   if (without.length > 0) return imageWithout(boardName, images, wanted, without)
   const leanest = leanestImage(images, wanted)
   if (leanest !== undefined) return leanest
-  const known = images[0]!.features ?? []
-  throw lackingError(
-    boardName,
-    images,
-    wanted.filter((f) => !known.includes(f)),
-    known,
-  )
+  const known = [...new Set(images.flatMap((i) => i.features ?? []))]
+  const lacking = wanted.filter((f) => !known.includes(f))
+  if (lacking.length > 0) throw lackingError(boardName, images, lacking, known)
+  const all =
+    wanted.length === 2 ? `both ${wanted[0]} and ${wanted[1]}` : `all of ${wanted.join(', ')}`
+  throw new UserError(`${boardName} has no image with ${all}.${listImages(images)}`)
 }
 
 /**
@@ -769,7 +769,28 @@ async function writeNamedCopy(
 async function withFilesystemSize(plan: FlashPlan): Promise<FlashPlan> {
   const table = plan.flasherArgs.files.find((f) => f.address === PARTITION_TABLE_OFFSET)
   if (!table) return plan
-  return {...plan, filesystemSize: userSize(await fs.readFile(table.filename))}
+  const next = await fs.readFile(table.filename)
+  return {...(await withNvsErased(plan, next)), filesystemSize: userSize(next)}
+}
+
+/** Write a blank NVS when the new partition table moves or resizes it, so
+ *  every layout change starts with empty settings rather than leftovers. */
+async function withNvsErased(plan: FlashPlan, next: Uint8Array): Promise<FlashPlan> {
+  const nvs = plan.devicePartitionTable && nvsChange(plan.devicePartitionTable, next)
+  if (!nvs) return plan
+  const dir = path.join(paths.cache, 'blank')
+  await fs.mkdir(dir, {recursive: true})
+  const filename = path.join(dir, `${nvs.size.toString(16)}.bin`)
+  await fs.writeFile(filename, new Uint8Array(nvs.size).fill(0xff))
+  const files = [...plan.flasherArgs.files, {address: nvs.offset, filename}]
+  return {
+    ...plan,
+    flasherArgs: {...plan.flasherArgs, files: files.sort((a, b) => a.address - b.address)},
+    warnings: [
+      ...plan.warnings,
+      "This firmware moves the device's settings storage (NVS), so its settings are reset: env, kv data, WiFi and its name.",
+    ],
+  }
 }
 
 /** Bytes in an esptool flash size such as "4MB" or "512KB"; undefined for

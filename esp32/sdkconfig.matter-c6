@@ -1,0 +1,17 @@
+# Matter variant for esp32c6 (4 MB flash, no PSRAM). Applied last via:
+#   MIKROJS_EXTRA_SDKCONFIG=$PWD/sdkconfig.matter-c6 pn mikro idf -B build-c6-matter \
+#     -DIDF_TARGET=esp32c6 -DSDKCONFIG=$PWD/build-c6-matter/sdkconfig build
+# On-network commissioning only: no BLE keeps both flash and the
+# runtime heap cost down, which matters most on a no-PSRAM chip.
+CONFIG_MIKROJS_MATTER=y
+# Generated data model; see sdkconfig.matter.
+CONFIG_ESP_MATTER_ENABLE_GENERATED_DATA_MODEL=y
+# Per-device pairing codes; see sdkconfig.matter.
+CONFIG_CUSTOM_COMMISSIONABLE_DATA_PROVIDER=y
+CONFIG_ENABLE_TEST_SETUP_PARAMS=n
+# Names from the app's config; see sdkconfig.matter.
+CONFIG_CUSTOM_DEVICE_INSTANCE_INFO_PROVIDER=y
+CONFIG_ENABLE_CHIPOBLE=n
+
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_matter_c6.csv"

@@ -1,0 +1,27 @@
+# Matter variant overlay. Applied last via:
+#   MIKROJS_EXTRA_SDKCONFIG=$PWD/sdkconfig.matter pn mikro idf -B build-s3-matter \
+#     -DIDF_TARGET=esp32s3 -DSDKCONFIG=$PWD/build-s3-matter/sdkconfig build
+CONFIG_MIKROJS_MATTER=y
+
+# esp-matter's data model generated from the Matter spec, not the hand-written
+# legacy one (the default). Measured on the c6: 32 KB less flash and 6 KB less
+# static RAM, because legacy links code for clusters no endpoint uses.
+CONFIG_ESP_MATTER_ENABLE_GENERATED_DATA_MODEL=y
+
+# Per-device pairing codes: mik_matter.cpp generates each device's passcode
+# and discriminator and keeps them in NVS. No test passcode, no fallback to it.
+CONFIG_CUSTOM_COMMISSIONABLE_DATA_PROVIDER=y
+CONFIG_ENABLE_TEST_SETUP_PARAMS=n
+# Vendor and product name come from the app's mikro.config.ts.
+CONFIG_CUSTOM_DEVICE_INSTANCE_INFO_PROVIDER=y
+
+# Commission over IP (the device is already on WiFi via Mikro.js); no BLE
+# commissioning, so NimBLE stays available to mikro/ble.
+CONFIG_ENABLE_CHIPOBLE=n
+
+# 8 MB flash with a 4 MB app slot; the Matter stack does not fit in the
+# default 4 MB / 2.5 MB layout.
+CONFIG_ESPTOOLPY_FLASHSIZE="8MB"
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_matter.csv"

@@ -1,6 +1,11 @@
 import {describe, expect, it} from 'vitest'
 
-import {filesystemLoss, growFilesystemToFlash, parsePartitionTable} from '../partitionTable.ts'
+import {
+  filesystemLoss,
+  growFilesystemToFlash,
+  nvsChange,
+  parsePartitionTable,
+} from '../partitionTable.ts'
 
 // gen_esp32part.py output for a partitions.csv with user = 0x100000, cut
 // after the MD5 entry. The rest is erased flash.
@@ -136,5 +141,34 @@ describe('growFilesystemToFlash', () => {
     expect(growFilesystemToFlash(after, 8 * MB)).toBeUndefined()
     expect(growFilesystemToFlash(withoutUser(), 8 * MB)).toBeUndefined()
     expect(growFilesystemToFlash(ERASED, 8 * MB)).toBeUndefined()
+  })
+})
+
+describe('nvsChange', () => {
+  function withNvs(size: number, offset = 0x9000): Uint8Array {
+    const table = Uint8Array.from(STOCK)
+    const view = new DataView(table.buffer)
+    view.setUint32(4, offset, true)
+    view.setUint32(8, size, true)
+    return table
+  }
+
+  it('returns the new NVS when it grows, shrinks or moves', () => {
+    expect(nvsChange(STOCK, withNvs(0x10000))).toEqual({
+      label: 'nvs',
+      offset: 0x9000,
+      size: 0x10000,
+    })
+    expect(nvsChange(withNvs(0x10000), STOCK)).toEqual({label: 'nvs', offset: 0x9000, size: 0x6000})
+    expect(nvsChange(STOCK, withNvs(0x6000, 0xa000))).toEqual({
+      label: 'nvs',
+      offset: 0xa000,
+      size: 0x6000,
+    })
+  })
+
+  it('returns nothing for the same NVS, or a device without a table', () => {
+    expect(nvsChange(STOCK, withUser(0x170000))).toBeUndefined()
+    expect(nvsChange(ERASED, STOCK)).toBeUndefined()
   })
 })

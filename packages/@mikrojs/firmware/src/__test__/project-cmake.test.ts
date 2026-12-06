@@ -620,3 +620,49 @@ test.skipIf(!hasCmake())(
   },
   30_000,
 )
+
+test.skipIf(!hasCmake())(
+  'MIKROJS_EXTRA_SDKCONFIG comes last, from -D, then the environment, then set()',
+  () => {
+    const dir = makeProject('extra-sdkconfig', {
+      lines: ['set(MIKROJS_EXTRA_SDKCONFIG "from-set")'],
+      include: [
+        `include("${projectCmake}")`,
+        'message(STATUS "TEST_SDKCONFIG_DEFAULTS=${SDKCONFIG_DEFAULTS}")',
+      ],
+    })
+    const last = (options: ConfigureOptions) =>
+      configure(dir, options).SDKCONFIG_DEFAULTS?.split(';').at(-1)
+    const env = {MIKROJS_EXTRA_SDKCONFIG: 'from-env'}
+    expect(last({buildDir: join(dir, 'build-set')})).toBe('from-set')
+    expect(last({env, buildDir: join(dir, 'build-env')})).toBe('from-env')
+    expect(
+      last({env, args: ['-DMIKROJS_EXTRA_SDKCONFIG=from-d'], buildDir: join(dir, 'build-d')}),
+    ).toBe('from-d')
+  },
+  30_000,
+)
+
+test.skipIf(!hasCmake())(
+  'CMake does not report a -D value as unused',
+  () => {
+    const dir = makeProject('unused-cli')
+    const {status, stderr} = spawnSync(
+      'cmake',
+      [
+        '-S',
+        dir,
+        '-B',
+        join(dir, 'build'),
+        '-DMIKROJS_NATIVE_MODULES=',
+        '-DMIKROJS_BOARD_NAME=board',
+        '-DMIKROJS_BOARD_DESCRIPTION=A board',
+        '-DMIKROJS_EXTRA_SDKCONFIG=overlay',
+      ],
+      {encoding: 'utf8'},
+    )
+    expect(status).toBe(0)
+    expect(stderr).not.toContain('not used by the project')
+  },
+  30_000,
+)

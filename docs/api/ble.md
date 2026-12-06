@@ -16,6 +16,8 @@ Bluetooth Low Energy peripheral currently supports two modes:
 
 Central role (scanning, connecting to other peripherals) is not currently supported.
 
+[Matter](/api/matter#firmware) firmware with BLE commissioning has no `mikro/ble`: Matter owns the BLE stack there and frees it once the device is paired.
+
 ## Broadcaster example
 
 ```ts twoslash

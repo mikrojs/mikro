@@ -27,6 +27,8 @@ void MIK_DefaultConfig(MIKConfig* config) {
     config->entry_point[0] = '\0';
     config->wifi_country[0] = '\0';
     config->wifi_hostname[0] = '\0';
+    config->matter_vendor_name[0] = '\0';
+    config->matter_product_name[0] = '\0';
     config->log_dir[0] = '\0';
     config->log_max_size = 64 * 1024;
     config->log_flush = MIK_LOG_FLUSH_ERROR;
@@ -336,6 +338,10 @@ int MIK_LoadConfig(const char* app_dir, MIKConfig* config) {
                                  sizeof(config->wifi_country));
             mik__json_get_string(buf, "wifi.hostname", config->wifi_hostname,
                                  sizeof(config->wifi_hostname));
+            mik__json_get_string(buf, "matter.vendorName", config->matter_vendor_name,
+                                 sizeof(config->matter_vendor_name));
+            mik__json_get_string(buf, "matter.productName", config->matter_product_name,
+                                 sizeof(config->matter_product_name));
 
             mik__json_get_string(buf, "logFile.dir", config->log_dir, sizeof(config->log_dir));
             if (mik__json_get_number(buf, "logFile.maxSize", &num_val)) {

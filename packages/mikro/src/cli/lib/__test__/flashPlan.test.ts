@@ -239,6 +239,39 @@ describe('chooseImage', () => {
     })
   })
 
+  it('takes the Matter image only when asked for or when the device runs it', () => {
+    const generic = {
+      ...board,
+      features: ['ble', 'wifi', 'i2s'],
+      images: [
+        {name: 'matter', features: ['wifi', 'matter', 'i2s'], dir: '/ring/matter'},
+        {name: 'no-ble', features: ['wifi', 'i2s'], dir: '/ring/no-ble'},
+        {name: 'no-ble+no-wifi', features: ['i2s'], dir: '/ring/none'},
+      ],
+    }
+    const pick = (features: string) =>
+      chooseImage(generic, parseFeatures(features), undefined).chosenImage?.name
+    expect(pick('matter')).toBe('matter')
+    expect(pick('wifi')).toBe('no-ble')
+    expect(pick('no-ble')).toBe('no-ble')
+    expect(pick('min')).toBe('no-ble+no-wifi')
+    const reflash = (device: string[]) => chooseImage(generic, undefined, device).chosenImage
+    expect(reflash(['wifi', 'matter'])).toEqual({name: 'matter', source: 'device'})
+    expect(reflash(['wifi'])).toEqual({name: 'no-ble', source: 'device'})
+    expect(reflash(['wifi', 'ble'])).toBeUndefined()
+    // Features that are in different images
+    const images =
+      'Its images: full (ble, wifi, i2s), matter (wifi, matter, i2s), no-ble (wifi, i2s), ' +
+      'no-ble+no-wifi (i2s)'
+    expect(() => pick('ble,matter')).toThrow(
+      `ring has no image with both ble and matter.\n${images}`,
+    )
+    expect(() => pick('ble,matter,wifi')).toThrow(
+      'ring has no image with all of ble, matter, wifi.',
+    )
+    expect(() => pick('ble,thread')).toThrow(`ring's firmware has no thread.`)
+  })
+
   it('takes the full image without the feature no-<feature> names', () => {
     const lean = {
       ...board,

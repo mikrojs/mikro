@@ -107,10 +107,11 @@ function targetIn(file: string, pattern: RegExp): string | undefined {
 /**
  * Write the firmware project for `board`, or for one of its images, in
  * `.mikro/fw-<board>` (`.mikro/fw-<board>+no-ble`) and return its folder. An
- * image's settings come after the board's. ESP-IDF applies sdkconfig.defaults
- * only to a new sdkconfig and builds a build folder for one chip, so a changed
- * setting, the board's or @mikrojs/firmware's own (`firmwareDefaults`), drops
- * the old sdkconfig, and a changed chip the build folder too.
+ * image's settings come after the board's, and its partition table replaces
+ * the board's. ESP-IDF applies sdkconfig.defaults only to a new sdkconfig and
+ * builds a build folder for one chip, so a changed setting, the board's or
+ * @mikrojs/firmware's own (`firmwareDefaults`), drops the old sdkconfig, and a
+ * changed chip the build folder too.
  */
 export async function writeBoardProject(
   packageDir: string,
@@ -135,8 +136,9 @@ export async function writeBoardProject(
     fragments.join(''),
   )
   const partitions = path.join(dir, 'partitions.csv')
-  if (board.partitions === undefined) await fs.rm(partitions, {force: true})
-  else await writeIfChanged(partitions, await fs.readFile(board.partitions, 'utf8'))
+  const partitionsFrom = image?.partitions ?? board.partitions
+  if (partitionsFrom === undefined) await fs.rm(partitions, {force: true})
+  else await writeIfChanged(partitions, await fs.readFile(partitionsFrom, 'utf8'))
 
   const sdkconfig = path.join(dir, 'sdkconfig')
   const configured = targetIn(sdkconfig, /^CONFIG_IDF_TARGET="([^"]*)"/m)

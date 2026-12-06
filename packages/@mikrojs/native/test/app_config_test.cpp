@@ -222,6 +222,31 @@ TEST_CASE("MIK_LoadConfig reads onPanic deepSleep mode" * doctest::test_suite("c
     rmdir(dir.c_str());
 }
 
+TEST_CASE("MIK_LoadConfig reads the Matter names" * doctest::test_suite("config")) {
+    auto dir = make_temp_dir();
+    write_file(dir + "/package.json", R"({"main": "./main.js"})");
+    /* A name of exactly 32 bytes, the longest the CLI lets through. */
+    write_file(dir + "/mikro.config.json",
+               R"({"matter.vendorName":"Acme",)"
+               R"("matter.productName":"abcdefghijklmnopqrstuvwxyz123456"})");
+
+    MIKConfig config;
+    MIK_LoadConfig(dir.c_str(), &config);
+
+    CHECK_EQ(std::string("Acme"), std::string(config.matter_vendor_name));
+    CHECK_EQ(std::string("abcdefghijklmnopqrstuvwxyz123456"),
+             std::string(config.matter_product_name));
+
+    write_file(dir + "/mikro.config.json", R"({})");
+    MIK_LoadConfig(dir.c_str(), &config);
+    CHECK_EQ(std::string(""), std::string(config.matter_vendor_name));
+    CHECK_EQ(std::string(""), std::string(config.matter_product_name));
+
+    remove_file(dir + "/package.json");
+    remove_file(dir + "/mikro.config.json");
+    rmdir(dir.c_str());
+}
+
 TEST_CASE("MIK_LoadConfig parses logFile keys from the CLI's flattened JSON" *
           doctest::test_suite("config")) {
     auto dir = make_temp_dir();

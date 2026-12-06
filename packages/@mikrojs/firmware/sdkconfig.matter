@@ -1,0 +1,21 @@
+# The settings a Matter image ({matter: true} in boards.config.ts) adds to
+# CONFIG_MIKROJS_MATTER=y. Its partition table is partitions_matter.csv.
+
+# esp-matter's data model generated from the Matter spec, not the hand-written
+# legacy one: 32 KB less flash and 6 KB less static RAM on the C6.
+CONFIG_ESP_MATTER_ENABLE_GENERATED_DATA_MODEL=y
+
+# Per-device pairing codes: mik_matter.cpp generates each device's passcode
+# and discriminator and keeps them in NVS. No test passcode.
+CONFIG_CUSTOM_COMMISSIONABLE_DATA_PROVIDER=y
+CONFIG_ENABLE_TEST_SETUP_PARAMS=n
+# Vendor and product name come from the app's mikro.config.ts.
+CONFIG_CUSTOM_DEVICE_INSTANCE_INFO_PROVIDER=y
+
+# BLE commissioning: the controller sends the WiFi credentials over BLE. CHIP
+# owns the BLE stack, so the image has no mikro/ble, and frees it once the
+# device is paired, which returns about 40 KB of heap.
+CONFIG_ENABLE_CHIPOBLE=y
+CONFIG_USE_BLE_ONLY_FOR_COMMISSIONING=y
+# Advertise for commissioning on power-up (esp-matter defaults this off).
+CONFIG_CHIPOBLE_ENABLE_ADVERTISING_AUTOSTART=1
