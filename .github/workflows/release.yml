@@ -36,7 +36,7 @@ permissions:
 
 jobs:
   plan:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       pull-requests: read # for `releaser plan` to read PR + commit data
@@ -156,7 +156,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.images) }}
     name: build-firmware (${{ matrix.board }}, ${{ matrix.image }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: espressif/idf:v6.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
