@@ -87,7 +87,7 @@ export interface MikroJSBuildConfig {
    * ```
    *
    * Levels from most to least verbose: 'debug' > 'info' > 'warn' > 'error' > 'none'.
-   * CLI `--loglevel` flag overrides this setting. Default: 'warn' in the
+   * CLI `--loglevel` flag overrides this setting. Default: 'info' in the
    * production environment, 'debug' in development and test (see {@link MikroEnv}). */
   logLevel?: LogLevel
 }

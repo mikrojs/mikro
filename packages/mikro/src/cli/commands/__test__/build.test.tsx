@@ -75,15 +75,15 @@ describe.each(Object.entries(modes))('mikro build (%s)', (_mode, mikroBuild) => 
 
   const builtMain = () => readFileSync(pathlib.join('out', 'app', 'main.js'), 'utf-8')
 
-  it('drops console.log by default', async () => {
-    await mikroBuild(parseArgs())
-    expect(builtMain()).not.toContain('console.log')
-  })
-
-  it('keeps console.log when mikro.config.ts sets build.logLevel', async () => {
-    writeFileSync('mikro.config.ts', "export default {build: {logLevel: 'debug'}}\n")
+  it('keeps console.log by default', async () => {
     await mikroBuild(parseArgs())
     expect(builtMain()).toContain('console.log')
+  })
+
+  it('drops console.log when mikro.config.ts sets build.logLevel', async () => {
+    writeFileSync('mikro.config.ts', "export default {build: {logLevel: 'warn'}}\n")
+    await mikroBuild(parseArgs())
+    expect(builtMain()).not.toContain('console.log')
   })
 
   it('writes to .mikro/build in the project root by default', async () => {

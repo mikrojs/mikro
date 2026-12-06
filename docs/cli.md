@@ -37,7 +37,7 @@ To run on the host simulator instead of a device, use [`mikro sim dev`](#mikro-s
 
 ## mikro deploy
 
-One-shot deploy to a connected device. This is treated as a production deployment: `MIKRO_ENV` is set to `"production"` and `--loglevel` defaults to `warn` (stripping `console.debug`, `console.log`, and `console.info` calls from the build).
+One-shot deploy to a connected device. This is treated as a production deployment: `MIKRO_ENV` is set to `"production"` and `--loglevel` defaults to `info` (stripping `console.debug` calls from the build).
 
 The build is staged over the cable and installed at the next boot, before the app loads, so a deploy succeeds even when the running app has fragmented the device's heap. The deploy restarts the device, waits for it to come back, and reports the install outcome; on failure the previous app keeps running.
 
@@ -61,7 +61,7 @@ mikro deploy [ENTRY]
 | `--recover`        | Reset into safe mode before deploying. See [Troubleshooting](/troubleshooting#recovering-a-crash-looping-device) |
 | `--no-restart`     | Stage the build without restarting; it installs at the next device boot                                          |
 | `--no-minify`      | Skip minification                                                                                                |
-| `--loglevel LEVEL` | Log level: `none`, `error`, `warn`, `info`, `debug`. Default: `warn`                                             |
+| `--loglevel LEVEL` | Log level: `none`, `error`, `warn`, `info`, `debug`. Default: `info`                                             |
 | `--json`           | Output as JSON                                                                                                   |
 
 See [Build options](#build-options) for details on `--no-minify`, `--loglevel`, and other build flags.
@@ -80,7 +80,7 @@ mikro build [ENTRY] [-o DIR]
 | `-o, --out-dir DIR` | Output directory (default: `.mikro/build` in the project root)       |
 | `--no-minify`       | Skip minification                                                    |
 | `--no-bytecode`     | Skip bytecode compilation                                            |
-| `--loglevel LEVEL`  | Log level: `none`, `error`, `warn`, `info`, `debug`. Default: `warn` |
+| `--loglevel LEVEL`  | Log level: `none`, `error`, `warn`, `info`, `debug`. Default: `info` |
 | `--json`            | Output as JSON                                                       |
 
 The output directory is deleted and recreated on every build. The default is inside the hidden `.mikro/` directory; to write somewhere you can browse, pass `-o`, for example `mikro build -o out`.
@@ -744,7 +744,7 @@ Commands that build your code (`dev`, `deploy`, `build`, `test`, `ota pack`, `ot
 - `--minifier MINIFIER` selects the minifier: `esbuild` (default), `terser`, or `swc`. Can also be set via [`build.minifier`](/config#buildminifier).
 - `--minify-level LEVEL` sets minification aggressiveness: `default` or `max`. Can also be set via [`build.minifyLevel`](/config#buildminifylevel).
 - `--no-bytecode` skips compiling JavaScript to QuickJS bytecode. The device will parse JavaScript source at runtime, which uses more memory and is slower to start.
-- `--loglevel LEVEL` sets the build-time log level. Console calls below the threshold are eliminated as dead code by the minifier. Levels from most to least verbose: `debug` > `info` > `warn` > `error` > `none`. `deploy` and `build` default to `warn` and `dev` to `debug`, unless [`build.logLevel`](/config#buildloglevel) is set.
+- `--loglevel LEVEL` sets the build-time log level. Console calls below the threshold are eliminated as dead code by the minifier. Levels from most to least verbose: `debug` > `info` > `warn` > `error` > `none`. `deploy`, `build`, `ota pack` and `ota push` default to `info` and `dev` to `debug`, unless [`build.logLevel`](/config#buildloglevel) is set.
 
 ## Shell completion
 
