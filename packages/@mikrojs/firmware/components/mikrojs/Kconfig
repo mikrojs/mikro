@@ -171,6 +171,7 @@ menu "mikrojs Test Configuration"
         default 0 if IDF_TARGET_ESP32C6
         default 0 if IDF_TARGET_ESP32C3
         default 1 if IDF_TARGET_ESP32S3
+        default 1 if IDF_TARGET_ESP32C5
         default 34
         help
             GPIO pin used by the hardware test suite for ADC read tests.
