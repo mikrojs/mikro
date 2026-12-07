@@ -7,6 +7,7 @@ import {
   type BoardImage,
   type BoardProblem,
   type GenericBoard,
+  type ImageArchive,
   type ImageInfo,
   loadBoards,
 } from '@mikrojs/firmware/boards'
@@ -28,7 +29,7 @@ export interface BoardInfo {
    *  bundled board whose image is missing (in the repository, where the
    *  release has not built them). */
   dir?: string
-  /** One of the generic images that ship with mikro. */
+  /** One of the generic images that come with mikro. */
   bundled?: boolean
   /** Where `mikro fw build` builds the board, when that folder exists (a
    *  workspace, or the board author's own checkout). */
@@ -39,6 +40,9 @@ export interface BoardInfo {
   images?: ImageInfo[]
   /** False when only the other images are built, so `dir` holds no image. */
   fullBuilt?: false
+  /** Where the full image's files are downloaded from, when `dir` holds only
+   *  its firmware.json (the generic images of a published mikro). */
+  archive?: ImageArchive
   /** For a board that runs a generic image: that generic board's name. Its
    *  images are the board's, flashed with the board's name written in. */
   firmware?: string
@@ -65,6 +69,11 @@ export function boardProjectDir(packageDir: string, key: string, image?: string)
 
 function fromImage(image: BoardImage, bundled?: boolean): BoardInfo {
   const buildDir = bundled ? undefined : boardBuildDir(image.packageDir, image.key)
+  // Only the images that come with mikro are downloaded: a board package's
+  // image holds its files
+  const images = bundled
+    ? image.images
+    : image.images?.map(({name, features, dir}) => ({name, features, dir}))
   return {
     name: image.name,
     chip: image.chip,
@@ -72,8 +81,9 @@ function fromImage(image: BoardImage, bundled?: boolean): BoardInfo {
     specifier: image.specifier,
     dir: image.dir,
     ...(image.features ? {features: image.features} : {}),
-    ...(image.images?.length ? {images: image.images} : {}),
+    ...(images?.length ? {images} : {}),
     ...(image.fullBuilt === false ? {fullBuilt: false as const} : {}),
+    ...(bundled && image.archive ? {archive: image.archive} : {}),
     ...(bundled ? {bundled} : {}),
     ...(buildDir !== undefined && existsSync(buildDir) ? {buildDir} : {}),
   }
@@ -96,6 +106,7 @@ export function onGenericImage(
     ...(image.features ? {features: image.features} : {}),
     ...(image.images?.length ? {images: image.images} : {}),
     ...(image.fullBuilt === false ? {fullBuilt: false as const} : {}),
+    ...(image.archive ? {archive: image.archive} : {}),
   }
 }
 

@@ -244,7 +244,7 @@ export default defineBoards({
 
 `firmware` names the generic board: `esp32-generic`, `esp32c6-generic` and so on. The board takes its chip, settings and images from it, so it sets only `name` and `description`. Its export has a `firmware` condition like any board's, and `mikro fw build` writes its `firmware.json` without ESP-IDF: the board's name and description, and the generic board.
 
-`mikro flash` flashes the generic image that ships with `mikro`, with the board's name written into a copy of it. The device reports the board as `sys.board.name`, and the generic board as `sys.firmware.name`. `--features` picks among the generic images as it does for any board.
+`mikro flash` flashes the generic image of the app's `mikro` version, with the board's name written into a copy of it. The device reports the board as `sys.board.name`, and the generic board as `sys.firmware.name`. `--features` picks among the generic images as it does for any board.
 
 A later flash keeps the name when nothing else names a board: not `--board`, `board` in `mikro.config.ts` or a board in the app's dependencies. The automatic reflash that `mikro dev` and `mikro deploy` offer when the device's firmware doesn't match the CLI's version always keeps it.
 

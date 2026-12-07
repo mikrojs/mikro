@@ -581,6 +581,49 @@ test("a board's other images are the folders beside full/ with an image of it", 
   ])
 })
 
+test('an image with an archive holds only its firmware.json in mikro, and the archive must be https with a hash', () => {
+  const dir = boardPackage('archived', {
+    files: ['dist-fw'],
+    exports: {'.': {firmware: './dist-fw/full/firmware.json'}},
+  })
+  const board = {name: 'archived', chip: 'esp32c6', version: '0.21.0'}
+  const archive = (image: string) => ({
+    url: `https://downloads.example.com/firmware/0.21.0/archived+${image}-abc.tar.gz`,
+    sha256: 'a'.repeat(64),
+    size: 1234,
+  })
+  write(
+    join(dir, 'dist-fw/full/firmware.json'),
+    JSON.stringify({...board, features: ['wifi', 'ble'], archive: archive('full')}),
+  )
+  write(
+    join(dir, 'dist-fw/no-ble/firmware.json'),
+    JSON.stringify({...board, features: ['wifi'], archive: archive('no-ble')}),
+  )
+  expect(loadBoards(dir).boards[0]).toMatchObject({
+    archive: archive('full'),
+    images: [{name: 'no-ble', dir: join(dir, 'dist-fw/no-ble'), archive: archive('no-ble')}],
+  })
+  // Only mikro's own package may ship images as archives
+  expect(checkBoardPackage(dir, {archives: true})).toEqual([])
+  expect(checkBoardPackage(dir).map((p) => p.message)).toEqual([
+    `${join(dir, 'dist-fw/full/flasher_args.json')} does not exist`,
+    `${join(dir, 'dist-fw/no-ble/flasher_args.json')} does not exist`,
+  ])
+
+  const file = join(dir, 'dist-fw/full/firmware.json')
+  write(file, JSON.stringify({...board, archive: {...archive('full'), url: 'http://x/a.tar.gz'}}))
+  expect(readFirmwareJson(file)).toEqual({
+    ok: false,
+    message: `${file} (archive.url): "http://x/a.tar.gz" is not an https URL`,
+  })
+  write(file, JSON.stringify({...board, archive: {...archive('full'), sha256: 'abc'}}))
+  expect(readFirmwareJson(file)).toEqual({
+    ok: false,
+    message: `${file} (archive.sha256): not a SHA-256 in hex`,
+  })
+})
+
 test('a board with only its other images built loads from them; fw check reports the full image missing', () => {
   const dir = boardPackage('lean-only', {
     files: ['dist-fw'],

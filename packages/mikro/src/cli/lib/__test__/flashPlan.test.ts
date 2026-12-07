@@ -29,11 +29,16 @@ import {appImage} from './appImage.ts'
 const esptool = vi.hoisted(() => ({path: '/nonexistent/esptool'}))
 vi.mock('@mikrojs/esptool', () => ({getEsptoolPath: async () => esptool.path}))
 
-// `--from` without the network: the download is the image in `downloaded.dir`.
-const downloaded = vi.hoisted(() => ({dir: '', calls: [] as unknown[]}))
+// `--from` and archived images without the network: the download is the
+// image in `downloaded.dir`.
+const downloaded = vi.hoisted(() => ({dir: '', calls: [] as unknown[], images: [] as unknown[]}))
 vi.mock('../firmware.ts', () => ({
   resolveFrom: async (url: unknown) => {
     downloaded.calls.push(url)
+    return downloaded.dir
+  },
+  downloadImage: async (archive: unknown, imageDir: unknown) => {
+    downloaded.images.push({archive, imageDir})
     return downloaded.dir
   },
 }))
@@ -50,7 +55,7 @@ vi.mock('../envPaths.ts', () => ({
 }))
 
 // The bundled esp32c6 image, whether or not the workspace has built one.
-const bundled = vi.hoisted(() => ({dir: ''}))
+const bundled = vi.hoisted(() => ({dir: '', archive: undefined as unknown}))
 vi.mock('../bundledImages.ts', () => ({
   bundledBoardsDir: () => bundled.dir,
   bundledImages: () => ({
@@ -64,6 +69,7 @@ vi.mock('../bundledImages.ts', () => ({
         packageName: 'mikro',
         packageDir: bundled.dir,
         dir: bundled.dir,
+        ...(bundled.archive ? {archive: bundled.archive} : {}),
       },
     ],
     problems: [],
@@ -180,6 +186,24 @@ describe('chooseImage', () => {
     expect(chooseImage(board, undefined, ['ble'])).toEqual({dir: '/ring'})
     expect(chooseImage({...board, images: undefined}, undefined, ['wifi'])).toEqual({
       dir: '/ring',
+    })
+  })
+
+  it('brings the archive of the image it picks', () => {
+    const archive = (name: string) => ({url: `https://x/${name}`, sha256: 'a'.repeat(64), size: 1})
+    const archived = {
+      ...board,
+      archive: archive('full'),
+      images: [{...board.images[0]!, archive: archive('no-ble')}],
+    }
+    expect(chooseImage(archived, undefined, undefined)).toEqual({
+      dir: '/ring',
+      archive: archive('full'),
+    })
+    expect(chooseImage(archived, ['wifi'], undefined)).toEqual({
+      dir: '/ring/no-ble',
+      archive: archive('no-ble'),
+      chosenImage: {name: 'no-ble', source: 'features'},
     })
   })
 
@@ -364,6 +388,8 @@ describe('resolveFlashPlan', () => {
     process.chdir(originalCwd)
     rmSync(tempDir, {recursive: true, force: true})
     esptool.path = '/nonexistent/esptool'
+    bundled.archive = undefined
+    downloaded.images = []
   })
 
   it("says why the chip wasn't detected, in esptool's words", async () => {
@@ -663,6 +689,58 @@ describe('resolveFlashPlan', () => {
     expect(plan.flasherArgs.files.map((f) => f.filename)).toContain(
       pathlib.join(bundled.dir, 'app.bin'),
     )
+  })
+
+  it('downloads a bundled image that holds only its firmware.json', async () => {
+    const archive = {url: 'https://downloads.example.com/a.tar.gz', sha256: 'a'.repeat(64), size: 1}
+    bundled.archive = archive
+    downloaded.dir = pathlib.join(tempDir, 'downloaded')
+    writeImage(downloaded.dir, 'esp32c6-generic')
+    const plan = plan_(await resolveFlashPlan({port: '/dev/null', chip: 'esp32c6'}))
+    expect(downloaded.images).toEqual([{archive, imageDir: bundled.dir}])
+    expect(plan.flasherArgs.files.map((f) => f.filename)).toContain(
+      pathlib.join(downloaded.dir, 'app.bin'),
+    )
+  })
+
+  it('downloads the generic image for a board that runs one', async () => {
+    const archive = {url: 'https://downloads.example.com/a.tar.gz', sha256: 'a'.repeat(64), size: 1}
+    bundled.archive = archive
+    downloaded.dir = pathlib.join(tempDir, 'downloaded')
+    writeImage(downloaded.dir, 'esp32c6-generic')
+    writeFileSync(pathlib.join(downloaded.dir, 'app.bin'), appImage())
+    write(
+      pathlib.join(tempDir, 'package.json'),
+      JSON.stringify({name: 'fixture', dependencies: {boards: '*'}}),
+    )
+    const boards = pathlib.join(tempDir, 'node_modules/boards')
+    write(
+      pathlib.join(boards, 'package.json'),
+      JSON.stringify({name: 'boards', exports: {'.': {firmware: './dist-fw/full/firmware.json'}}}),
+    )
+    write(
+      pathlib.join(boards, 'dist-fw/full/firmware.json'),
+      JSON.stringify({name: 'boards', firmware: 'esp32c6-generic'}),
+    )
+    const plan = plan_(await resolveFlashPlan({port: '/dev/null'}))
+    expect(plan.board).toMatchObject({name: 'boards', firmware: 'esp32c6-generic'})
+    expect(downloaded.images).toEqual([{archive, imageDir: bundled.dir}])
+    expect(plan.flasherArgs.files[0]!.filename).toBe(pathlib.join(downloaded.dir, 'bootloader.bin'))
+  })
+
+  it("downloads nothing for a board package's image, archive or not", async () => {
+    installBoards(tempDir)
+    const ring = pathlib.join(tempDir, 'node_modules/ring/dist-fw/full')
+    const archive = {url: 'https://example.com/ring.tar.gz', sha256: 'a'.repeat(64), size: 1}
+    write(
+      pathlib.join(ring, 'firmware.json'),
+      JSON.stringify({name: 'ring', chip: 'esp32c6', version: '0.21.0', archive}),
+    )
+    rmSync(pathlib.join(ring, 'flasher_args.json'))
+    await expect(resolveFlashPlan({port: '/dev/null', board: 'ring'})).rejects.toThrow(
+      'flasher_args.json is missing',
+    )
+    expect(downloaded.images).toEqual([])
   })
 
   it('says so when this CLI has no bundled image for the chip', async () => {
