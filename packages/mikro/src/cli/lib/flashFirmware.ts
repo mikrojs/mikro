@@ -5,7 +5,12 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 
 import {getEsptoolPath} from '@mikrojs/esptool'
-import {boardFileName, FULL_IMAGE, readFirmwareJson} from '@mikrojs/firmware/boards'
+import {
+  boardFileName,
+  FULL_IMAGE,
+  type ImageArchive,
+  readFirmwareJson,
+} from '@mikrojs/firmware/boards'
 import {lastValueFrom} from 'rxjs'
 
 import {writeBoardName} from './boardName.ts'
@@ -26,7 +31,7 @@ import {
   getWriteFlashMultiArgs,
   readFlasherArgs,
 } from './esptool.ts'
-import {type Chip, resolveFrom} from './firmware.ts'
+import {type Chip, downloadImage, resolveFrom} from './firmware.ts'
 import {formatSize} from './formatSize.ts'
 import {ospawn} from './ospawn.ts'
 import {
@@ -366,7 +371,8 @@ export function parseFeatures(value: string): string[] {
 
 /** A board's images, the full one first. */
 function boardImages(board: BoardInfo & {dir: string}) {
-  return [{name: FULL_IMAGE, dir: board.dir, features: board.features}, ...(board.images ?? [])]
+  const {dir, features, archive} = board
+  return [{name: FULL_IMAGE, dir, features, ...(archive ? {archive} : {})}, ...(board.images ?? [])]
 }
 
 /**
@@ -463,6 +469,22 @@ function imageWithout<I extends {name: string; features?: string[]}>(
   )
 }
 
+/** The image to flash: its folder, and where its files are downloaded from
+ *  when the folder holds only its firmware.json. */
+interface ChosenImage {
+  dir: string
+  archive?: ImageArchive
+  chosenImage?: ImageChoice
+}
+
+function chosen(image: {dir: string; archive?: ImageArchive}, choice?: ImageChoice): ChosenImage {
+  return {
+    dir: image.dir,
+    ...(image.archive ? {archive: image.archive} : {}),
+    ...(choice ? {chosenImage: choice} : {}),
+  }
+}
+
 /**
  * The image of `board` to flash: the leanest with every feature in `wanted`
  * (`--features`), else the leanest with every feature the device reports, so
@@ -473,18 +495,18 @@ export function chooseImage(
   board: BoardInfo & {dir: string},
   wanted: string[] | undefined,
   deviceFeatures: string[] | undefined,
-): {dir: string; chosenImage?: ImageChoice} {
+): ChosenImage {
   if (board.fullBuilt === false) return builtImage(board, wanted, deviceFeatures)
   if (wanted !== undefined) {
     const image = imageWithFeatures(board.name, boardImages(board), wanted)
-    return {dir: image.dir, chosenImage: {name: image.name, source: 'features'}}
+    return chosen(image, {name: image.name, source: 'features'})
   }
-  if (deviceFeatures === undefined || board.images === undefined) return {dir: board.dir}
+  if (deviceFeatures === undefined || board.images === undefined) return chosen(board)
   // Undefined when the device has a feature none of these images has: the full image
   const running = leanestImage(boardImages(board), deviceFeatures)
   return running === undefined || running.name === FULL_IMAGE
-    ? {dir: board.dir}
-    : {dir: running.dir, chosenImage: {name: running.name, source: 'device'}}
+    ? chosen(board)
+    : chosen(running, {name: running.name, source: 'device'})
 }
 
 /** For a board whose full image isn't built: the leanest of its other images
@@ -494,7 +516,7 @@ function builtImage(
   board: BoardInfo,
   wanted: string[] | undefined,
   deviceFeatures: string[] | undefined,
-): {dir: string; chosenImage: ImageChoice} {
+): ChosenImage {
   const images = board.images ?? []
   const asked = wanted ?? deviceFeatures
   const needsFull = asked?.filter((f) => f === FULL_IMAGE || f.startsWith('no-')) ?? []
@@ -508,7 +530,7 @@ function builtImage(
         : `${build}, or pick one of its built images with --features.`) + listImages(images),
     )
   }
-  return {dir: image.dir, chosenImage: {name: image.name, source: wanted ? 'features' : 'device'}}
+  return chosen(image, {name: image.name, source: wanted ? 'features' : 'device'})
 }
 
 /**
@@ -610,11 +632,16 @@ export async function resolveFlashPlan(
         `Build a custom firmware locally and flash it with --build-dir.`,
     )
   }
-  const {dir, chosenImage} = chooseImage(
+  const choice = chooseImage(
     {...resolved.board, dir: resolved.board.dir},
     opts.features,
     opts.deviceFeatures,
   )
+  const {chosenImage} = choice
+  const dir =
+    choice.archive === undefined
+      ? choice.dir
+      : await downloadImage(choice.archive, choice.dir, resolved.board.name, onProgress)
   if (!existsSync(path.join(dir, 'flasher_args.json'))) {
     throw new UserError(
       `The image of ${resolved.board.name} in ${dir} is incomplete: flasher_args.json is missing. ` +

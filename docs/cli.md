@@ -111,6 +111,8 @@ mikro flash
 
 The generic boards also have leaner images: `no-ble` without Bluetooth, and `no-ble+no-wifi` without either radio. An app that uses [`mikro/wifi`](/api/wifi) but not [`mikro/ble`](/api/ble) gets more memory with `mikro flash --features wifi`, which flashes `no-ble`: the leanest image with WiFi. An app that uses neither gets `no-ble+no-wifi` with `mikro flash --features min`, the leanest image. The ESP32 also has `no-wifi`, for an app that uses BLE but not WiFi: `mikro flash --features ble` flashes it. The ESP32-C5, ESP32-C6 and ESP32-S3 have `matter`, with [`mikro/matter`](/api/matter) and without `mikro/ble`: `mikro flash --features matter` flashes it. When an app needs a feature the device's image lacks, `mikro dev`, `mikro deploy` and `mikro test` stop and print the `--features` to flash with.
 
+`mikro` holds only the description of each generic image. `mikro flash` downloads the image it picks the first time it flashes it, about 1.5 MB, and keeps it in its cache for later flashes.
+
 On a module with more flash than the firmware was built for, the generic firmware, a board package's image and `--from` firmware give the [app filesystem](/developing-for-microcontrollers#filesystem) the rest of the flash, up to 16 MB. This applies when `user` is the last partition, as in the default partition table.
 
 A reflash of the generic firmware or a board package's image writes only what changed. It skips the bootloader and partition table when the device already has them. When the device runs the same image at the same version, it writes only the 4 KB sectors of the app that differ: a new board name changes two. The flash is checked first each time, so a device that holds something else gets the whole file. `--force` doesn't read the device and writes the whole app, and `--build-dir` and `--from` write every file.
@@ -136,7 +138,7 @@ In a firmware project (a folder with a `CMakeLists.txt`), it also tells CMake wh
 
 ### mikro fw pack
 
-Build a [custom firmware](/develop/custom-firmware) project and pack it into an archive that [`mikro flash --from`](#mikro-flash) can flash: `flasher_args.json`, the files it lists, and `firmware.json`. Run it in the project folder. In a [board package](/develop/creating-boards), it runs `mikro fw build` first and packs each board's image. A board that [runs the generic firmware](/develop/creating-boards#boards-on-the-generic-firmware) gets its `firmware.json` and no archive: its image ships with `mikro`.
+Build a [custom firmware](/develop/custom-firmware) project and pack it into an archive that [`mikro flash --from`](#mikro-flash) can flash: `flasher_args.json`, the files it lists, and `firmware.json`. Run it in the project folder. In a [board package](/develop/creating-boards), it runs `mikro fw build` first and packs each board's image. A board that [runs the generic firmware](/develop/creating-boards#boards-on-the-generic-firmware) gets its `firmware.json` and no archive: it runs the generic image, which `mikro flash` downloads.
 
 ```sh
 pn mikro fw pack
