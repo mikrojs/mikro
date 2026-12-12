@@ -49,6 +49,8 @@ bun create mikro
 
 :::
 
+To run `mikro` in any project without `pn` or `npx` before it, run [`mikro shell install`](/cli#mikro-shell-install) once.
+
 This scaffolds a project with the following structure:
 
 ```

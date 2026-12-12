@@ -3,6 +3,9 @@
 // Side-effect import: must run before any code path that strips .ts types.
 import '../suppressStripTypesWarning.ts'
 
+import {join} from 'node:path'
+import {styleText} from 'node:util'
+
 import {run} from '@optique/run'
 import type {RenderOptions} from 'ink'
 import type {ComponentType} from 'react'
@@ -10,8 +13,10 @@ import type {ComponentType} from 'react'
 import pkg from '../../package.json' with {type: 'json'}
 import {isAgentMode} from './lib/agent.ts'
 import {bareOptions} from './lib/bareOptions.ts'
+import {globalUpdateCommand} from './lib/globalInstall.ts'
 import {noticeLegacyAliases} from './lib/legacyAliases.ts'
 import {runCommand} from './lib/runCommand.ts'
+import {noticeOutdatedShim, tipShim} from './lib/shellHelper.ts'
 import {prog} from './program.ts'
 
 /* Global flag: --native-loglevel=<error|warn|info|debug|verbose>
@@ -53,13 +58,29 @@ const config = await run(prog, {
 // CI / NO_UPDATE_NOTIFIER are handled internally by update-notifier.
 if (process.stdout.isTTY && !isAgentMode()) {
   const {default: updateNotifier} = await import('update-notifier')
-  updateNotifier({pkg}).notify()
+  // The notifier only knows npm's commands, and no global folder but npm's and yarn's
+  const command = globalUpdateCommand(join(import.meta.dirname, '../..'))
+  updateNotifier({pkg}).notify(
+    command === undefined
+      ? undefined
+      : {
+          message: `Update available ${styleText('dim', '{currentVersion}')} → ${styleText('green', '{latestVersion}')}\nRun ${styleText('cyan', command)} to update`,
+        },
+  )
 }
 
 // One-shot upgrade notice, and it disarms itself by renaming the file. Skipped
 // in agent mode so a machine-readable run does not spend it before a human
 // sees it.
 if (!isAgentMode()) noticeLegacyAliases()
+
+// Not for `mikro shell install`, which is about to update it
+if (process.stderr.isTTY && !isAgentMode() && config.command.action !== 'shell') {
+  noticeOutdatedShim()
+}
+
+// For a person who runs a project's mikro without the `mikro` command
+if (config.command.action !== 'shell') tipShim()
 
 // Command handlers are imported inside their case so a run loads only the
 // command it dispatches.
@@ -185,6 +206,11 @@ switch (config.command.action) {
   case 'fw': {
     const fwCommand = await import('./commands/fw.ts')
     runCommand(fwCommand.run(config.command))
+    break
+  }
+  case 'shell': {
+    const shellCommand = await import('./commands/shell.ts')
+    runCommand(shellCommand.run(config.command))
     break
   }
   case 'sim': {

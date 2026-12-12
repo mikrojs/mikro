@@ -931,6 +931,9 @@ importers:
       figures:
         specifier: ^6.1.0
         version: 6.1.0
+      global-directory:
+        specifier: ^4.0.1
+        version: 4.0.1
       ink:
         specifier: ^8.0.0
         version: 8.0.0(@types/react@19.3.3)(react@19.3.1)
