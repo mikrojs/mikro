@@ -139,6 +139,22 @@ async function resolveProject(targetDir: string) {
   return {isCwd, pkgName, root, cd}
 }
 
+/** Whether typing `mikro` runs something (the shell helper or a global
+ *  install), so the next steps can say `mikro`. Skips the `node_modules/.bin`
+ *  folders that a package manager puts on the PATH for the commands it runs. */
+function mikroOnPath(): boolean {
+  return (process.env.PATH ?? '').split(path.delimiter).some((dir) => {
+    if (dir === '' || dir.endsWith(path.join('node_modules', '.bin'))) return false
+    const file = path.join(dir, 'mikro')
+    try {
+      fs.accessSync(file, fs.constants.X_OK)
+      return fs.statSync(file).isFile()
+    } catch {
+      return false
+    }
+  })
+}
+
 type Config = InferValue<typeof args>
 
 async function createApp(config: Config): Promise<void> {
@@ -192,21 +208,25 @@ async function createApp(config: Config): Promise<void> {
     firmware: config.firmware ?? false,
   })
 
+  const mikro = mikroOnPath()
+    ? (cmd: string) => `mikro ${cmd}`
+    : (cmd: string) => mikroCommand(pm, cmd)
+
   const templateMeta = TEMPLATES.find((t) => t.name === template)
   const steps: string[] = []
   if (cd) steps.push(cd)
   steps.push(installCommand(pm))
   steps.push('# connect your ESP32 via USB')
   if (config.firmware) {
-    steps.push(mikroCommand(pm, `idf set-target ${chip}`))
-    steps.push(mikroCommand(pm, 'idf build flash'))
+    steps.push(mikro(`idf set-target ${chip}`))
+    steps.push(mikro('idf build flash'))
   } else {
-    steps.push(mikroCommand(pm, 'flash'))
+    steps.push(mikro('flash'))
   }
   if (templateMeta?.wifiSetup) {
     steps.push('# set WIFI_SSID and WIFI_PASSPHRASE — see README.md')
   }
-  steps.push(mikroCommand(pm, 'dev'))
+  steps.push(mikro('dev'))
 
   p.note(steps.join('\n'), 'Next steps')
 
@@ -240,12 +260,13 @@ async function createBoard(config: Config): Promise<void> {
     pkgManager: pm,
   })
 
+  const shim = mikroOnPath()
   const steps: string[] = []
   if (cd) steps.push(cd)
   steps.push(installCommand(pm))
   steps.push("# name the board's pins in pins.ts, its settings in boards.config.ts")
   steps.push('# connect the board via USB')
-  steps.push(mikroCommand(pm, 'fw build --flash'))
+  steps.push(shim ? 'mikro fw build --flash' : mikroCommand(pm, 'fw build --flash'))
 
   p.note(steps.join('\n'), 'Next steps')
 
