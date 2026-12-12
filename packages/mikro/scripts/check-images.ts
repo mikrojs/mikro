@@ -1,6 +1,7 @@
 /* eslint-disable no-console */
 // Before `pnpm publish`: `mikro fw check`, and every generic image built with
-// this very version, so images left from a local build can't ship. The release
+// this very version and archived (scripts/archive-images.ts), so images left
+// from a local build can't ship, nor the binaries themselves. The release
 // builds them into dist-fw/. Bypass with MIKROJS_SKIP_PREBUILD_CHECK=1 when
 // publishing without them on purpose (e.g. a local pack test).
 import {spawnSync} from 'node:child_process'
@@ -30,11 +31,14 @@ for (const board of loadBoards(packageDir).boards) {
     const read = readFirmwareJson(join(image.dir, 'firmware.json'))
     const built = read.ok ? read.value.version : read.message
     if (built !== version) problems.push(`${board.name} ${image.name}: built with ${built}`)
+    if (read.ok && read.value.archive === undefined) {
+      problems.push(`${board.name} ${image.name}: not archived (scripts/archive-images.ts)`)
+    }
   }
 }
 
 if (problems.length > 0) {
-  console.error(`mikro: refusing to publish ${version} with images of another version:`)
+  console.error(`mikro: refusing to publish ${version} with these images:`)
   for (const problem of problems) console.error(`  - ${problem}`)
   console.error('\nSet MIKROJS_SKIP_PREBUILD_CHECK=1 to publish anyway (e.g. a local pack test).')
   process.exit(1)

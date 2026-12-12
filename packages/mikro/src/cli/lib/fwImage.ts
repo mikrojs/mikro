@@ -15,6 +15,7 @@ import {
 } from '@mikrojs/firmware/boards'
 
 import {boardBuildDir, staleImage} from './boards.ts'
+import {isOwnPackage} from './bundledImages.ts'
 import {UserError} from './errorMessage.ts'
 import {readFlasherArgs} from './esptool.ts'
 import {checkFirmwareCompat} from './firmwareCompat.ts'
@@ -310,7 +311,7 @@ export function builtImageProblems(board: ConfiguredBoard, image: string): Board
  * images older than their last build).
  */
 export function boardPackageProblems(packageDir: string): BoardProblem[] {
-  const problems = checkBoardPackage(packageDir)
+  const problems = checkBoardPackage(packageDir, {archives: isOwnPackage(packageDir)})
   for (const board of loadBoards(packageDir).boards) {
     const compat = checkFirmwareCompat(board.version)
     if (compat.status === 'incompatible') {

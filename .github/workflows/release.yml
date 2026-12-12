@@ -177,6 +177,8 @@ jobs:
     needs: [plan, build-prebuilds, build-firmware]
     if: needs.plan.outputs.should_run == 'true'
     runs-on: ubuntu-latest
+    # Holds R2_API_TOKEN, so only this job can upload firmware images
+    environment: release
     permissions:
       contents: write # for `releaser tag` (push tag in release mode)
       pull-requests: write # for `releaser comment-pr`
@@ -280,6 +282,51 @@ jobs:
         env:
           MIKROJS_WORKSPACE: '1'
         run: node bin/mikrojs.js fw check
+
+      # mikro ships each image's firmware.json and downloads the rest when it
+      # flashes: pack every image into firmware-archives/firmware/<version>/,
+      # named with its hash, and write its URL and hash into its firmware.json.
+      - name: Archive firmware images
+        working-directory: packages/mikro
+        env:
+          FIRMWARE_BASE_URL: ${{ vars.FIRMWARE_BASE_URL }}
+        run: node --conditions=development scripts/archive-images.ts "$GITHUB_WORKSPACE/firmware-archives"
+
+      # Before npm publish, so no published mikro names an image that isn't
+      # there. A key never changes its bytes, so a rerun uploads the same files.
+      - name: Upload firmware images
+        if: inputs.dry_run != true
+        working-directory: firmware-archives
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.R2_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FIRMWARE_BUCKET: ${{ vars.FIRMWARE_BUCKET }}
+        run: |
+          find firmware -type f -name '*.tar.gz' | sort | while read -r key; do
+            pnpm -C "$GITHUB_WORKSPACE/docs" exec wrangler r2 object put \
+              "$FIRMWARE_BUCKET/$key" --file "$PWD/$key" --remote \
+              --content-type application/gzip \
+              --cache-control 'public, max-age=31536000, immutable' </dev/null
+          done
+
+      # Every image reachable at the URL its firmware.json names, at its size:
+      # catches a wrong base URL, a domain not attached or public access off.
+      - name: Check firmware downloads
+        if: inputs.dry_run != true
+        working-directory: packages/mikro/dist-fw
+        run: |
+          status=0
+          for json in */*/firmware.json; do
+            url=$(jq -r .archive.url "$json")
+            size=$(jq -r .archive.size "$json")
+            got=$(curl -fsSIL "$url" | tr -d '\r' |
+              awk 'tolower($1)=="content-length:" {n=$2} END {print n}' || true)
+            if [ "$got" != "$size" ]; then
+              echo "::error::$url: expected $size bytes, got '${got}'"
+              status=1
+            fi
+          done
+          exit $status
 
       # `inputs.dry_run` is null on `pull_request` triggers; the GHA expression
       # `null && X || ''` evaluates to '' there, which is the desired no-flag

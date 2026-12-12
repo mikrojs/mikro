@@ -13,7 +13,9 @@
  * as a board only if its firmware.json parses, so another tool's `firmware`
  * condition is reported, not taken for a board.
  *
- * The generic images are boards too, in mikro (`mikro/esp32c6-generic`).
+ * The generic images are boards too, in mikro (`mikro/esp32c6-generic`). The
+ * published mikro holds only their firmware.json, each with an `archive` that
+ * says where the image's files are downloaded from.
  *
  * The package's boards.config.ts says what `mikro fw build` builds; its
  * exports must match it (checkBoardsConfig). Apps never read the config.
@@ -21,7 +23,16 @@
 import {existsSync, readdirSync, readFileSync} from 'node:fs'
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path'
 
-import {array, enumOf, object, optional, type Schema, string, validate} from '@mikrojs/schema'
+import {
+  array,
+  enumOf,
+  number,
+  object,
+  optional,
+  type Schema,
+  string,
+  validate,
+} from '@mikrojs/schema'
 
 import {type Chip, CHIPS, chips} from './index.ts'
 
@@ -50,6 +61,9 @@ export interface BoardImage {
   /** False when only the other images are built: the board's name, chip and
    *  version come from them, and `dir` holds no image. */
   fullBuilt?: false
+  /** Where the full image's files are downloaded from, when `dir` holds only
+   *  its firmware.json. */
+  archive?: ImageArchive
 }
 
 /** One of a board's images besides the full one. */
@@ -58,6 +72,21 @@ export interface ImageInfo {
   name: string
   features: string[]
   dir: string
+  /** Where the image's files are downloaded from, when `dir` holds only its
+   *  firmware.json. */
+  archive?: ImageArchive
+}
+
+/** An image packed as `mikro fw pack` packs it, for an image folder that holds
+ *  only its firmware.json. Only mikro's release writes it, and the CLI takes it
+ *  only from the images that come with mikro. */
+export interface ImageArchive {
+  /** The .tar.gz, over https. */
+  url: string
+  /** Its SHA-256, hex. */
+  sha256: string
+  /** Its size in bytes. */
+  size: number
 }
 
 /** Something wrong with one of a package's `firmware` exports. */
@@ -89,6 +118,7 @@ const FirmwareJson = object({
   chip: enumOf(chips.map((chip) => ({value: chip}))),
   version: string(),
   features: optional(array(string())),
+  archive: optional(object({url: string(), sha256: string(), size: number()})),
 })
 
 /** The firmware.json of a board that runs a generic image: no image of its
@@ -205,7 +235,10 @@ export function firmwareExports(packageDir: string): {
   return {entries, problems}
 }
 
-type ImageJson = Pick<BoardImage, 'name' | 'description' | 'chip' | 'version' | 'features'>
+type ImageJson = Pick<
+  BoardImage,
+  'name' | 'description' | 'chip' | 'version' | 'features' | 'archive'
+>
 type GenericJson = Pick<GenericBoard, 'name' | 'description' | 'firmware'>
 
 /** A firmware.json's content, or why it can't be read. */
@@ -253,8 +286,19 @@ function imageJson(
   }
   const read = checkedJson<ImageJson>(FirmwareJson, json, file)
   if (!read.ok) return read
-  const {name, description, chip, version, features} = read.value
-  return {ok: true, value: {name, description, chip, version, features}}
+  const {name, description, chip, version, features, archive} = read.value
+  if (archive !== undefined) {
+    if (!archive.url.startsWith('https://')) {
+      return {ok: false, message: `${file} (archive.url): "${archive.url}" is not an https URL`}
+    }
+    if (!/^[0-9a-f]{64}$/.test(archive.sha256)) {
+      return {ok: false, message: `${file} (archive.sha256): not a SHA-256 in hex`}
+    }
+  }
+  return {
+    ok: true,
+    value: {name, description, chip, version, features, ...(archive ? {archive} : {})},
+  }
 }
 
 function genericJson(
@@ -298,10 +342,12 @@ function imageFolders(dir: string): FoundImage[] {
     }
     const read = readFirmwareJson(join(boardDir, entry.name, 'firmware.json'))
     if (!read.ok) continue
+    const {features = [], archive} = read.value
     const image = {
       name: entry.name,
-      features: read.value.features ?? [],
+      features,
       dir: join(boardDir, entry.name),
+      ...(archive ? {archive} : {}),
     }
     found.push({image, json: read.value})
   }
@@ -403,7 +449,11 @@ function coveredByFiles(files: unknown, path: string): boolean {
  * elsewhere. Checks that depend on the CLI (the version it accepts, a newer
  * build) are the caller's.
  */
-export function checkBoardPackage(packageDir: string): BoardProblem[] {
+export function checkBoardPackage(
+  packageDir: string,
+  /** Take an image with an archive for one: mikro's own images. */
+  {archives = false}: {archives?: boolean} = {},
+): BoardProblem[] {
   const read = readPackageJson(packageDir)
   if (!read.ok) return [{specifier: packageDir, message: read.message}]
   const pkg = read.value
@@ -430,8 +480,10 @@ export function checkBoardPackage(packageDir: string): BoardProblem[] {
       const read = readJson(join(board.dir, 'firmware.json'))
       if (!read.ok) problems.push({specifier: board.specifier, message: read.message})
     }
-    const full = board.fullBuilt === false ? [] : [board.dir]
-    for (const dir of [...full, ...(board.images ?? []).map((image) => image.dir)]) {
+    const full = board.fullBuilt === false ? [] : [board]
+    // An image with an archive holds only its firmware.json
+    const local = [...full, ...(board.images ?? [])].filter((i) => !(archives && i.archive))
+    for (const {dir} of local) {
       const flasherArgs = join(dir, 'flasher_args.json')
       if (!existsSync(flasherArgs)) {
         problems.push({specifier: board.specifier, message: `${flasherArgs} does not exist`})

@@ -22,10 +22,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Tagged releases are handled by release.yml, which uses the same firmware-build
-# composite action and bundles the binaries into the published mikro
-# npm package. This workflow only produces artifacts for ad-hoc / PR / dispatch
-# builds. An artifact holds an image folder in a .tar.gz: extract it and flash
-# the folder with `mikro flash --build-dir <folder>`.
+# composite action, uploads the images to the downloads bucket and publishes
+# their firmware.json in the mikro npm package. This workflow only produces
+# artifacts for ad-hoc / PR / dispatch builds. An artifact holds an image folder
+# in a .tar.gz: extract it and flash the folder with
+# `mikro flash --build-dir <folder>`.
 #
 # The boards and their images come from packages/mikro/boards.config.ts
 # (`mikro fw list`), one job per image.
