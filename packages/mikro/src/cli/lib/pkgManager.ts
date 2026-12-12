@@ -47,8 +47,8 @@ export function rerunCommand(pm: PkgManager): string {
 }
 
 /** The pm that actually invoked this process, from its user-agent env var. */
-function pmFromUserAgent(): PkgManager | undefined {
-  const name = process.env.npm_config_user_agent?.split('/')[0]
+export function pmFromUserAgent(env: NodeJS.ProcessEnv = process.env): PkgManager | undefined {
+  const name = env.npm_config_user_agent?.split('/')[0]
   return name === 'npm' || name === 'pnpm' || name === 'yarn' || name === 'bun' ? name : undefined
 }
 

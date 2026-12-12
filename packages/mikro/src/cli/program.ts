@@ -20,6 +20,7 @@ import {args as listArgs} from './commands/ls.args.ts'
 import {args as nameArgs} from './commands/name.args.ts'
 import {args as otaArgs} from './commands/ota.args.ts'
 import {args as profileArgs} from './commands/profile.args.ts'
+import {args as shellArgs} from './commands/shell.args.ts'
 import {args as simArgs} from './commands/sim.args.ts'
 import {args as testArgs} from './commands/test.args.ts'
 
@@ -48,6 +49,7 @@ export const argsParser = or(
     object({command: otaArgs}),
     object({command: profileArgs}),
     object({command: idfArgs}),
+    object({command: shellArgs}),
   ),
 )
 
