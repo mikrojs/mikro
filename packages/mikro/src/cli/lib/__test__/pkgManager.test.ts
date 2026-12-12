@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest'
 
-import {rerunCommand} from '../pkgManager.ts'
+import {pmFromUserAgent, rerunCommand} from '../pkgManager.ts'
 
 const originalArgv = process.argv
 
@@ -64,5 +64,19 @@ describe('rerunCommand', () => {
   it('falls back to a mikro invocation with the full argv when not run via a script', () => {
     stubInvocation({argv: ['deploy', '--yes']})
     expect(rerunCommand('pnpm')).to.equal('pnpm mikro deploy --yes')
+  })
+})
+
+describe('pmFromUserAgent', () => {
+  it('names the package manager that started the process', () => {
+    const agent = (npm_config_user_agent: string) => pmFromUserAgent({npm_config_user_agent})
+    expect(agent('bun/1.3.9 npm/? node/v24.3.0 darwin arm64')).to.equal('bun')
+    expect(agent('pnpm/10.30.1 npm/? node/v24.0.0 darwin arm64')).to.equal('pnpm')
+    expect(agent('npm/11.12.1 node/v24.15.0 darwin arm64 workspaces/false')).to.equal('npm')
+  })
+
+  it('is undefined when mikro was started without a package manager', () => {
+    expect(pmFromUserAgent({})).to.equal(undefined)
+    expect(pmFromUserAgent({npm_config_user_agent: 'deno/2.0.0'})).to.equal(undefined)
   })
 })

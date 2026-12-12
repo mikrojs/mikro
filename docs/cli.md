@@ -7,6 +7,10 @@ description: Complete reference for the mikro command-line tool
 
 The `mikro` CLI is the main tool for building, deploying, and managing Mikro.js projects.
 
+::: tip Tip: run `mikro` without `pn` or `npx`
+The commands on this page are written as `mikro <command>`. To run them that way, install the shell helper once with [`mikro shell install`](#mikro-shell-install). Without the shell helper, put the package manager's runner first: `pn mikro dev`, `npx mikro dev`, `yarn mikro dev` or `bunx mikro dev`.
+:::
+
 ## mikro dev
 
 Start development mode with live reload. Builds your TypeScript, deploys it to the device over serial, and watches for changes. Every time you save a file, the new code is sent to the device within seconds.
@@ -596,6 +600,77 @@ mikro erase
 This erases everything on the device. You will need to re-flash firmware and re-deploy your app afterwards.
 :::
 
+## mikro shell
+
+Set up a `mikro` command for the shell, with tab completion. After that, `mikro dev` works without `pn`, `npx`, `yarn` or `bunx` before it, and runs the current project's own `mikro`.
+
+### mikro shell install
+
+Install or update the `mikro` command: a small script, the shell helper, at `~/.local/bin/mikro`. Run it once, from any project.
+
+::: code-group
+
+```sh [pnpm]
+pn mikro shell install
+```
+
+```sh [npm]
+npx mikro shell install
+```
+
+```sh [yarn]
+yarn mikro shell install
+```
+
+```sh [bun]
+bunx mikro shell install
+```
+
+:::
+
+Then add this line to the shell's startup file. The command prints the line when it is missing. It turns on [shell completion](#shell-completion) and puts `~/.local/bin` on the `PATH`:
+
+::: code-group
+
+```sh [zsh]
+# ~/.zshrc
+eval "$(mikro shell init zsh)"
+```
+
+```sh [bash]
+# ~/.bashrc, or ~/.bash_profile on macOS
+eval "$(mikro shell init bash)"
+```
+
+```sh [fish]
+# ~/.config/fish/config.fish
+mikro shell init fish | source
+```
+
+:::
+
+To remove the shell helper, delete `~/.local/bin/mikro` and remove the line from the startup file.
+
+#### Outside a project
+
+Outside a project, `mikro` runs these commands through `npx`:
+
+`ls`, `console`, `name`, `env`, `erase`, `clean`, `flash`, `docs`, `home`, `help` and `version`.
+
+Every other command needs a project. With a global install (`npm install -g mikro`), the global `mikro` runs these commands in place of `npx`. Inside a project, a global `mikro` runs the project's own `mikro`.
+
+### mikro shell dismiss
+
+Turn off the tip about `mikro shell install`, which `mikro` shows from time to time until the shell helper is installed.
+
+### mikro shell init
+
+Print what the shell runs at startup: `~/.local/bin` on the `PATH`, and completion.
+
+```sh
+mikro shell init <bash|zsh|fish>
+```
+
 ## mikro sim
 
 Run your code in the host simulator instead of on a real device. The simulator boots the same QuickJS runtime as a board would, talks the same protocol, and persists files and environment variables under `.mikro/sim-fs/` and `.mikro/nvs.json`.
@@ -748,31 +823,7 @@ Commands that build your code (`dev`, `deploy`, `build`, `test`, `ota pack`, `ot
 
 ## Shell completion
 
-`mikro` ships completion scripts for bash, zsh, and fish. Once installed, pressing <kbd>Tab</kbd> completes subcommands, flags, file paths, and, for `-p` / `--port`, the serial devices currently plugged into your machine.
-
-Generate and install the script for your shell:
-
-::: code-group
-
-```sh [bash]
-mkdir -p ~/.bash_completion.d
-mikro completion bash > ~/.bash_completion.d/mikro
-echo 'source ~/.bash_completion.d/mikro' >> ~/.bashrc
-```
-
-```sh [zsh]
-mikro completion zsh > "${fpath[1]}/_mikro"
-# reload completions in the current shell:
-autoload -U compinit && compinit
-```
-
-```sh [fish]
-mikro completion fish > ~/.config/fish/completions/mikro.fish
-```
-
-:::
-
-Then start a fresh shell session and try:
+`mikro` completes subcommands, flags, file paths, and, for `-p` / `--port`, the serial devices currently plugged into your machine. Completion comes with the `mikro` command: run [`mikro shell install`](#mikro-shell-install) and add the line it prints to the shell's startup file. Then open a new terminal and try:
 
 ```sh
 mikro <TAB>              # → dev, deploy, env, build, flash, ...
@@ -780,18 +831,4 @@ mikro dev --<TAB>        # → --port, --env-file, --no-minify, ...
 mikro dev --port <TAB>   # → live serial devices on your machine
 ```
 
-Completion is also available as the `--completion <shell>` option, useful for piping into a one-off file without invoking the subcommand form.
-
-### Project-local installs
-
-Shell completion only fires when the shell parses `mikro` as the first token of the command line. So it works for global installs and direnv-style setups that put `node_modules/.bin` on `$PATH`, but not for `pnpm mikro`, `npx mikro`, or `npm run` wrappers.
-
-If you prefer a local install, a small shell function makes completion work by routing the bare `mikro` name through `PATH`, with the project's `node_modules/.bin` prepended:
-
-```sh
-mikro() {
-  PATH="./node_modules/.bin:$PATH" command mikro "$@"
-}
-```
-
-Add it to your `.bashrc` / `.zshrc`. The local binary wins when present; otherwise it falls back to a global install. Note that prepending a relative path has the same trust implication as `direnv`'s `PATH_add`: a malicious project could plant its own `node_modules/.bin/mikro`.
+Completion asks the current project's `mikro` for the suggestions, so each project completes the commands and flags of its own version. It works inside a project, or anywhere with a [global install](#outside-a-project), and only when `mikro` is the first word on the command line. It does not work through `pn mikro`, `npx mikro`, `yarn mikro` or `bunx mikro`.
