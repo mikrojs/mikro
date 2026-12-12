@@ -80,7 +80,7 @@ Direction is inferred from the pins you provide. The available methods depend on
 
 ### PDM mode (`mode: 'pdm'`)
 
-PDM is receive-only, for digital MEMS mics (some INMP441 boards, SPM1423).
+PDM is receive-only, for digital PDM MEMS microphones (such as SPM1423 or MP34DT01).
 
 | Option          | Type                 | Required | Description                  |
 | --------------- | -------------------- | -------- | ---------------------------- |

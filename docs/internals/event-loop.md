@@ -5,7 +5,7 @@ description: How MIK_Loop drives timers, I/O, and async operations
 
 # Event Loop
 
-Mikro.js uses a cooperative, single-threaded event loop. There is no blocking wait or OS-level event notification. The caller drives the loop by calling `MIK_Loop()` repeatedly, and each call processes one batch of pending work.
+Mikro.js uses a cooperative, single-threaded event loop. `MIK_Loop()` itself does not block: the caller drives the loop by calling `MIK_Loop()` repeatedly, and each call processes one batch of pending work. Between passes, the host loop blocks in `platform->wait()` until a timer expires or a producer calls `MIK_Wake()`.
 
 ## Loop iteration
 
@@ -120,9 +120,13 @@ while (MIK_Loop(mik_rt) == 0) {
 }
 ```
 
-`wait()` blocks the task until the timeout elapses or something calls `MIK_Wake()` (`MIK_WakeFromISR()` from an interrupt handler). Every producer that hands the loop work from another task or an ISR calls it after the enqueue: the console RX interrupt, GPIO edges, PWM fades, the WiFi, SNTP and BLE event queues, the HTTP client and server tasks, the UART and I2S drivers. So does code on the JS task that queues work for a consumer, since that consumer may already have run this pass: `ota.check()` and the OTA hooks do. Timers need nothing, since the wait's timeout is the next deadline. The 100 ms cap is a backstop for a producer that forgot. Deadlines that only a loop consumer tracks, such as an HTTP request timeout or the next OTA check-in, can fire up to 100 ms late. UDP sockets have no callback from the socket API, so while one is open the loop polls `recvfrom` every 10 ms.
+`wait()` blocks the task until the timeout elapses or something calls `MIK_Wake()` (`MIK_WakeFromISR()` from an interrupt handler). Every producer that hands the loop work from another task or an ISR calls `MIK_Wake()` after enqueueing: the console RX interrupt, GPIO edges, PWM fades, the WiFi, SNTP, and BLE event queues, the HTTP client and server tasks, and the UART and I2S drivers. Code on the JS task that queues work for a consumer (such as `ota.check()` and OTA hooks) calls it too, because that consumer can already have run during this pass.
 
-On ESP-IDF, `wait()` waits on FreeRTOS task notification index 1, which leaves index 0 to native code on the JS task. A FreeRTOS timeout counts whole ticks (10 ms at the default 100 Hz), so a wait shorter than 100 ms also starts a one-shot `esp_timer` that gives the notification at the deadline: a 16 ms `setInterval` fires every 16 ms with the task blocked in between, without a higher tick rate. A longer wait is whole ticks, rounded down, and the next pass waits the rest. `yield()` is `taskYIELD()`, which runs tasks of equal priority without sleeping. The loop's task runs above the idle task, so `yield()` also sleeps one tick (`vTaskDelay(1)`) if the task has not blocked for 100 ms. If a wake was already pending at every wait for a second, as under a fast GPIO signal, `wait()` sleeps one tick too. On POSIX, `wait()` is a condition variable and `yield()` is `usleep(1000)`. A platform without `wait()` falls back to `yield()` between passes.
+Timers need no explicit wake because the wait timeout is the next timer deadline. The 100 ms cap acts as a backstop if a producer forgets to wake the loop. Deadlines tracked only inside a loop consumer (such as an HTTP request timeout or the next OTA check-in) can fire up to 100 ms late. UDP sockets have no callback from the socket API, so while one is open the loop polls `recvfrom` every 10 ms.
+
+On ESP-IDF, `wait()` waits on FreeRTOS task notification index 1, leaving index 0 free for native code on the JS task. A FreeRTOS timeout counts whole ticks (10 ms at the default 100 Hz). For waits shorter than 100 ms, `wait()` also starts a one-shot `esp_timer` that sends the notification at the exact deadline, so a 16 ms `setInterval` fires every 16 ms without raising the FreeRTOS tick rate. Longer waits round down to whole ticks and wait the remainder on the next pass.
+
+`yield()` calls `taskYIELD()`, which runs equal-priority tasks without sleeping. Because the loop task runs above the idle task, `yield()` also calls `vTaskDelay(1)` if the task has not blocked for 100 ms. If a wake is already pending on every wait for a full second (such as under a fast GPIO signal), `wait()` also sleeps one tick. On POSIX, `wait()` uses a condition variable and `yield()` calls `usleep(1000)`. A platform without `wait()` falls back to `yield()` between passes.
 
 ## Promise integration
 

@@ -228,6 +228,17 @@ const message = result.match({
 })
 ```
 
+### .orDefault(defaultValue)
+
+Returns the value if Ok, or `defaultValue` if Err.
+
+```ts twoslash
+import {ok, err} from 'mikro/result'
+// ---cut---
+ok(42).orDefault(0) // 42
+err('missing').orDefault(0) // 0
+```
+
 ### .orPanic(message?)
 
 Returns the value if Ok. If Err, it crashes the program with the error as the `cause`, which the crash report prints in full. The message is optional; give one when it adds context the cause does not.
@@ -241,6 +252,16 @@ const led = DigitalOut(20).orPanic('Failed to configure LED pin')
 Use this when failure is truly unrecoverable (for example during setup).
 
 ## Types
+
+### PanicError
+
+```ts
+class PanicError extends Error {
+  constructor(message?: string, options?: {cause?: unknown})
+}
+```
+
+Error subclass thrown by [`panic()`](/api/sys#panic-message) from `mikro/sys`. `.orPanic()` throws a plain `Error` with `name` set to `'PanicError'` and `cause` set to the original `Result` error, so `e instanceof PanicError` is `false` for errors thrown by `.orPanic()`.
 
 ### Result\<T, E\>
 

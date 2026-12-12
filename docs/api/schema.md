@@ -25,8 +25,8 @@ import type {Infer, Schema} from 'mikro/schema'
 
 A lightweight runtime validation library for data crossing trust boundaries: [CBOR](/api/cbor)-decoded protocol messages, device config payloads, or any `unknown` value that needs a verified shape before use.
 
-::: tip When do I need this?
-Schemas are for data whose shape you can't verify at compile time. If you're just passing values between your own functions, TypeScript's type system already has you covered. Reach for `mikro/schema` at the boundaries where untyped data enters your program.
+::: tip When to use schemas
+Schemas validate data whose structure cannot be checked at compile time. For values passed between your own functions, TypeScript type checking is enough. Use `mikro/schema` where untyped data enters your program.
 :::
 
 ## When to use

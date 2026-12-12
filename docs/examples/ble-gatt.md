@@ -28,20 +28,21 @@ peripheral.onConnect.subscribe((info) => {
 })
 
 peripheral.onDisconnect.subscribe(async (info) => {
-  console.log('disconnected: %s', info.address)
+  console.log('disconnected: %s mtu: %d', info.address, info.mtu)
   // NimBLE stops advertising on connect. Re-advertise so the device stays
-  // discoverable once the peer hangs up.
+  // discoverable once the peer goes away.
   const r = await peripheral.advertise({
     name: 'mikrojs-hello',
     connectable: true,
     interval: {min: 100, max: 150},
+    includeTxPower: true,
     services: currentServices,
   })
   if (!r.ok) console.error('re-advertise failed:', r.error)
 })
 
 peripheral.onMtu.subscribe((info) => {
-  console.log('mtu renegotiated to %d', info.mtu)
+  console.log('mtu renegotiated on %d new mtu: %d', info.id, info.mtu)
 })
 
 const currentServices = [
@@ -81,6 +82,7 @@ const result = await peripheral.advertise({
   name: 'mikrojs-hello',
   connectable: true,
   interval: {min: 100, max: 150},
+  includeTxPower: true,
   services: currentServices,
 })
 
@@ -88,6 +90,7 @@ if (!result.ok) {
   console.error('ble.advertise failed:', result.error)
 } else {
   console.log('BLE GATT peripheral advertising as %s', ble.name)
+  console.log('address: %s', ble.address)
 
   let level = 87
   while (true) {
@@ -156,7 +159,7 @@ bunx mikro dev
 
 ## What you'll see
 
-1. **Scan in nRF Connect**, find `mikrojs-hello`, tap **Connect**. The serial console logs `connected: aa:bb:cc:dd:ee:ff mtu: 23` and shortly after `mtu renegotiated to 256`.
+1. **Scan in nRF Connect**, find `mikrojs-hello`, and tap **Connect**. The serial console logs `connected: aa:bb:cc:dd:ee:ff mtu: 23` and shortly after `mtu renegotiated on 1 new mtu: 256`.
 
 2. **Expand Battery Service** (`180f`). Tap the **subscribe** icon (double-down arrow) next to Battery Level (`2a19`). The value starts ticking down every 2 seconds as the simulated battery drains from 87% toward 0%, then wraps to 100%.
 
@@ -164,7 +167,7 @@ bunx mikro dev
 
 4. **Write bytes to the command characteristic** (`7f3a1b02-...`). nRF Connect's write dialog accepts hex like `deadbeef`. The serial console logs `command write: 4 bytes: de ad be ef`. Reading the characteristic back returns the same bytes.
 
-5. **Disconnect**. Serial logs `disconnected: aa:bb:cc:dd:ee:ff`. The disconnect handler calls `peripheral.advertise()` again, so scanning once more finds the device and you can reconnect.
+5. **Disconnect**. The serial console logs `disconnected: aa:bb:cc:dd:ee:ff mtu: 256`. The disconnect handler calls `peripheral.advertise()` again, so scanning finds the device and you can reconnect.
 
 ## Key concepts
 
@@ -188,4 +191,6 @@ NimBLE stops advertising as soon as a central connects. To stay discoverable aft
 
 ## Next steps
 
-See the [ble API reference](../api/ble) for the full type surface, error taxonomy, and current limitations.
+See the [ble API reference](/api/ble) for the full type surface, error taxonomy, and current limitations.
+
+[View source on GitHub](https://github.com/mikrojs/mikro/tree/main/examples/ble-gatt)

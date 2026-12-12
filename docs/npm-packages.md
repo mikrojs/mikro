@@ -19,10 +19,10 @@ This works because `pretty-ms` is a pure JavaScript ESM package with no platform
 
 Packages that meet all of these criteria:
 
-- **ESM**: the package uses ES modules (`"type": "module"` in its `package.json`, or `.mjs` files)
+- **ESM**: the package declares `"type": "module"` in its `package.json` (in default unbundled builds, `.mjs` files in a package without `"type": "module"` are rejected)
 - **Pure JS/TS**: no native addons (C++, Rust, WASM)
-- **No Node.js APIs**: doesn't import from `node:fs`, `node:path`, `node:crypto`, or other Node.js built-in modules
-- **No browser APIs**: doesn't use `window`, `document`, the DOM, Web Workers, or other browser APIs
+- **No Node.js APIs**: does not import from `node:fs`, `node:path`, `node:crypto`, or other Node.js built-in modules
+- **No browser APIs**: does not use `window`, `document`, the DOM, Web Workers, or other browser APIs
 
 In practice, this means small utility libraries, parsers, formatters, and similar "platform-agnostic" packages can work, as long as they are no more than a few kilobytes.
 
@@ -60,7 +60,7 @@ Every package you import adds to your program's memory footprint. With only 80-1
 
 ## Tips
 
-- **Check the package's `package.json`** for `"type": "module"` before installing. If it's missing, the package is likely CommonJS.
-- **Read the package's dependencies.** Even if a package looks pure, it might depend on something that uses Node.js APIs.
-- **Test with `mikro sim dev`** before deploying to device. If a package fails in the simulator, it will also fail on device.
-- **Consider vendoring small utilities.** If you only need one function from a package, copying that function into your project avoids the overhead of an entire dependency tree.
+- **Check the package's `package.json`** for `"type": "module"` before you install it. If it is missing, the package is likely CommonJS or will fail unbundled builds.
+- **Read the package's dependencies.** Even if a package looks pure, it can depend on a package that uses Node.js APIs.
+- **Test with `mikro sim dev`** before you deploy to a device. If a package fails in the simulator, it also fails on a device.
+- **Consider vendoring small utilities.** If you only need one function from a package, copy that function into your project to avoid the overhead of an entire dependency tree.

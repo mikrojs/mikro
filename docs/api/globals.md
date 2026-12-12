@@ -23,6 +23,7 @@ Standard timer functions. These drive the Mikro.js event loop.
 
 ```ts
 const console: {
+  debug(...args: unknown[]): void
   log(...args: unknown[]): void
   info(...args: unknown[]): void
   warn(...args: unknown[]): void

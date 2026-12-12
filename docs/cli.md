@@ -7,8 +7,8 @@ description: Complete reference for the mikro command-line tool
 
 The `mikro` CLI is the main tool for building, deploying, and managing Mikro.js projects.
 
-::: tip Tip: run `mikro` without `pn` or `npx`
-The commands on this page are written as `mikro <command>`. To run them that way, install the shell helper once with [`mikro shell install`](#mikro-shell-install). Without the shell helper, put the package manager's runner first: `pn mikro dev`, `npx mikro dev`, `yarn mikro dev` or `bunx mikro dev`.
+::: tip Tip: run `mikro` without `pnpm` or `npx`
+The commands on this page are written as `mikro <command>`. To run them that way, install the shell helper once with [`mikro shell install`](#mikro-shell-install). Without the shell helper, put the package manager's runner first: `pnpm mikro dev`, `npx mikro dev`, `yarn mikro dev` or `bunx mikro dev`.
 :::
 
 ## mikro dev
@@ -21,15 +21,17 @@ mikro dev [ENTRY]
 
 | Option             | Description                                                                                             |
 | ------------------ | ------------------------------------------------------------------------------------------------------- |
-| `ENTRY`            | Entry file (default: `main` field in package.json)                                                      |
+| `ENTRY`            | Entry file (default: `main` field in `package.json`)                                                    |
 | `-p, --port PORT`  | Serial port (auto-detected if omitted)                                                                  |
 | `--env-file FILE`  | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence) |
 | `--no-auto-env`    | Skip auto-loading of `.env` and `.env.development`                                                      |
 | `--force-deploy`   | Force full deploy, ignoring cached checksums                                                            |
+| `--no-watch`       | Deploy once and stay attached without watching for file changes                                         |
+| `--no-hooks`       | Skip `mikro.predeploy` hooks from `package.json`                                                        |
 | `--no-minify`      | Skip minification                                                                                       |
 | `--no-bytecode`    | Skip bytecode compilation                                                                               |
 | `--loglevel LEVEL` | Log level: `none`, `error`, `warn`, `info`, `debug`. Default: `debug`                                   |
-| `--json`           | Output as JSON                                                                                          |
+| `-y, --yes`        | Skip confirmation prompts                                                                               |
 
 See [Build options](#build-options) for details on `--no-minify`, `--loglevel`, and other build flags.
 
@@ -57,15 +59,17 @@ mikro deploy [ENTRY]
 
 | Option             | Description                                                                                                      |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `ENTRY`            | Entry file (default: `main` field in package.json)                                                               |
+| `ENTRY`            | Entry file (default: `main` field in `package.json`)                                                             |
 | `-p, --port PORT`  | Serial port (auto-detected if omitted)                                                                           |
 | `--env-file FILE`  | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence)          |
 | `--no-auto-env`    | Skip auto-loading of `.env` and `.env.production`                                                                |
 | `--console`        | Attach console after deploy and restart device                                                                   |
 | `--recover`        | Reset into safe mode before deploying. See [Troubleshooting](/troubleshooting#recovering-a-crash-looping-device) |
 | `--no-restart`     | Stage the build without restarting; it installs at the next device boot                                          |
+| `--no-hooks`       | Skip `mikro.predeploy` hooks from `package.json`                                                                 |
 | `--no-minify`      | Skip minification                                                                                                |
 | `--loglevel LEVEL` | Log level: `none`, `error`, `warn`, `info`, `debug`. Default: `info`                                             |
+| `-y, --yes`        | Skip confirmation prompts                                                                                        |
 | `--json`           | Output as JSON                                                                                                   |
 
 See [Build options](#build-options) for details on `--no-minify`, `--loglevel`, and other build flags.
@@ -80,7 +84,7 @@ mikro build [ENTRY] [-o DIR]
 
 | Option              | Description                                                          |
 | ------------------- | -------------------------------------------------------------------- |
-| `ENTRY`             | Entry file (default: `main` field in package.json)                   |
+| `ENTRY`             | Entry file (default: `main` field in `package.json`)                 |
 | `-o, --out-dir DIR` | Output directory (default: `.mikro/build` in the project root)       |
 | `--no-minify`       | Skip minification                                                    |
 | `--no-bytecode`     | Skip bytecode compilation                                            |
@@ -101,49 +105,69 @@ Flash the Mikro.js runtime firmware to a device. You only need to do this once p
 mikro flash
 ```
 
-| Option                | Description                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-p, --port PORT`     | Serial port (auto-detected if omitted)                                                                                                                                                                                                                                                                                                                                                                                              |
-| `--chip CHIP`         | The device's chip (for example `esp32c6`). Detected from the connected device if omitted                                                                                                                                                                                                                                                                                                                                            |
-| `--board BOARD`       | Board name, for example `@acme/devboard` or `esp32c6-generic`. Without it: `board` in `mikro.config.ts`, else the board in the project's dependencies (the one for the device's chip when there are several), else the board a device on the generic firmware was flashed as, else the generic board for the chip                                                                                                                   |
-| `--features FEATURES` | Flash the leanest of the board's [images](/develop/creating-boards#leaner-images) with these features, comma-separated (`wifi`, or `wifi,ble`), `no-<feature>` for the full image without that feature (`no-ble`, or `no-ble+no-wifi` as in the image names), `min` for the leanest image, or `full` for the full image. Without it, a reflash keeps the image the device runs, except with `--force`, which flashes the full image |
-| `--build-dir DIR`     | Path to a local ESP-IDF build directory                                                                                                                                                                                                                                                                                                                                                                                             |
-| `--from URL`          | The URL of a firmware archive (a `.tar.gz`, as [`mikro fw pack`](#mikro-fw-pack) writes it), flashed as it is                                                                                                                                                                                                                                                                                                                       |
-| `--baud BAUD`         | Baud rate for flashing (default: `460800`)                                                                                                                                                                                                                                                                                                                                                                                          |
-| `-y, --yes`           | Skip confirmation prompt                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `--force`             | Flash even if the device reports custom firmware, or the new partition table would shrink the app filesystem and erase its files. It doesn't read the device first, so it keeps neither the image the device runs nor the board a device on the generic firmware was flashed as                                                                                                                                                     |
+| Option                | Description                                                                                                                                                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `-p, --port PORT`     | Serial port path (auto-detected if omitted; accepts device paths only)                                                                                                                                                                                                                           |
+| `--chip CHIP`         | The device chip (for example `esp32c6`). Detected from the connected device if omitted                                                                                                                                                                                                           |
+| `--board BOARD`       | Board name, for example `@acme/devboard` or `esp32c6-generic` (see resolution order below)                                                                                                                                                                                                       |
+| `--features FEATURES` | Flash the leanest of the board's [images](/develop/creating-boards#leaner-images) with these features: comma-separated list (`wifi`, `wifi,ble`), `no-<feature>` for the full image without that feature (`no-ble`, `no-ble+no-wifi`), `min` for the leanest image, or `full` for the full image |
+| `--build-dir DIR`     | Path to a local ESP-IDF build directory                                                                                                                                                                                                                                                          |
+| `--from URL`          | URL of a `.tar.gz` firmware archive created by [`mikro fw pack`](#mikro-fw-pack), flashed as it is                                                                                                                                                                                               |
+| `--baud BAUD`         | Baud rate for flashing (default: `460800`)                                                                                                                                                                                                                                                       |
+| `-y, --yes`           | Skip confirmation prompt                                                                                                                                                                                                                                                                         |
+| `--force`             | Flash over custom firmware, or when the new partition table shrinks the app filesystem and erases its files. Skips reading the device first, so it drops the board name on a generic-firmware device and flashes the full image when `--features` is omitted                                     |
 
-The generic boards also have leaner images: `no-ble` without Bluetooth, and `no-ble+no-wifi` without either radio. An app that uses [`mikro/wifi`](/api/wifi) but not [`mikro/ble`](/api/ble) gets more memory with `mikro flash --features wifi`, which flashes `no-ble`: the leanest image with WiFi. An app that uses neither gets `no-ble+no-wifi` with `mikro flash --features min`, the leanest image. The ESP32 also has `no-wifi`, for an app that uses BLE but not WiFi: `mikro flash --features ble` flashes it. The ESP32-C5, ESP32-C6 and ESP32-S3 have `matter`, with [`mikro/matter`](/api/matter) and without `mikro/ble`: `mikro flash --features matter` flashes it. When an app needs a feature the device's image lacks, `mikro dev`, `mikro deploy` and `mikro test` stop and print the `--features` to flash with.
+When `--board` is omitted, `mikro flash` picks the board in this order:
 
-On a module with more flash than the firmware was built for, the generic firmware, a board package's image and `--from` firmware give the [app filesystem](/developing-for-microcontrollers#filesystem) the rest of the flash, up to 16 MB. This applies when `user` is the last partition, as in the default partition table.
+1. `board` in `mikro.config.ts`.
+2. The board package in the project dependencies (matching the connected chip when several exist).
+3. The board name previously flashed onto a generic firmware device.
+4. The generic board for the detected chip (`<chip>-generic`).
 
-A reflash of the generic firmware or a board package's image writes only what changed. It skips the bootloader and partition table when the device already has them. When the device runs the same image at the same version, it writes only the 4 KB sectors of the app that differ: a new board name changes two. The flash is checked first each time, so a device that holds something else gets the whole file. `--force` doesn't read the device and writes the whole app, and `--build-dir` and `--from` write every file.
+When `--features` is omitted, a reflash keeps the image variant that the device already runs (except with `--force`, which flashes `full`).
+
+The generic boards include leaner and specialized images:
+
+| `--features` value | Image flashed    | Chips                        | Purpose                                   |
+| ------------------ | ---------------- | ---------------------------- | ----------------------------------------- |
+| `wifi`             | `no-ble`         | All supported chips          | Apps with `mikro/wifi` and no `mikro/ble` |
+| `ble`              | `no-wifi`        | ESP32                        | Apps with `mikro/ble` and no `mikro/wifi` |
+| `min`              | `no-ble+no-wifi` | All supported chips          | Apps that use neither radio               |
+| `matter`           | `matter`         | ESP32-C5, ESP32-C6, ESP32-S3 | Apps with `mikro/matter` (no `mikro/ble`) |
+
+If an app needs a feature that the device firmware lacks, `mikro dev`, `mikro deploy`, and `mikro test` stop and print the `--features` command to flash.
+
+On a module with more flash than the firmware was built for, generic firmware, board package images, and `--from` firmware expand the [app filesystem](/developing-for-microcontrollers#filesystem) to use the remaining flash, up to 16 MB. This applies when `user` is the last partition, as in the default partition table.
+
+Reflashing generic firmware or a board package image writes only changed sectors. It skips the bootloader and partition table when the device already has them. When the device runs the same image and version, `mikro flash` writes only the 4 KB sectors that differ. The flash is checked first each time, so a device that holds something else gets the whole file. `--force` skips reading the device and writes the full app image. `--build-dir` and `--from` always write every file.
 
 ::: tip
-`--build-dir` and `--from` are mutually exclusive. Use `--build-dir` for firmware you built from source, and `--from` for an archive someone shared. To flash the firmware of another Mikro.js version, install that version of `mikro` and run `pn mikro flash`.
+`--build-dir` and `--from` are mutually exclusive. Use `--build-dir` for firmware you built from source, and `--from` for a shared archive. To flash firmware from another Mikro.js version, install that version of `mikro` and run `mikro flash`.
 :::
 
 ## mikro idf
 
-Run ESP-IDF's `idf.py` to build and flash [custom firmware](/develop/custom-firmware). The arguments go to `idf.py` unchanged:
+Run ESP-IDF's `idf.py` to build and flash [custom firmware](/develop/custom-firmware):
 
 ```sh
-pn mikro idf set-target esp32c6
-pn mikro idf build flash monitor
+mikro idf set-target esp32c6
+mikro idf build flash monitor
 ```
+
+If you do not pass `-B` or `--build-dir`, `mikro idf` prepends `-B .mikro/build-fw` (or `-B .mikro/build-fw-<folder>` for a firmware project in a subfolder). All other arguments pass to `idf.py` unchanged.
 
 When `idf.py` is not on `PATH`, the command runs it through [EIM](https://docs.espressif.com/projects/idf-im-ui/en/latest/) with `eim run`, which activates ESP-IDF first. It exits with `idf.py`'s exit code.
 
-In a firmware project (a folder with a `CMakeLists.txt`), it also tells CMake where the project's `@mikrojs/firmware` is: it resolves the package from the project and passes `-DMikroFirmware_DIR` to `idf.py`, for the project's `find_package(MikroFirmware ...)`. A firmware project does not build with plain `idf.py`, so use `mikro idf` for every step, including `flash` and `monitor`.
+In a firmware project (a folder with a `CMakeLists.txt`), `mikro idf` resolves `@mikrojs/firmware` from the project and passes `-DMikroFirmware_DIR` to `idf.py` for `find_package(MikroFirmware ...)`. A firmware project does not build with plain `idf.py`, so use `mikro idf` for every step, including `flash` and `monitor`.
 
 ## mikro fw
 
 ### mikro fw pack
 
-Build a [custom firmware](/develop/custom-firmware) project and pack it into an archive that [`mikro flash --from`](#mikro-flash) can flash: `flasher_args.json`, the files it lists, and `firmware.json`. Run it in the project folder. In a [board package](/develop/creating-boards), it runs `mikro fw build` first and packs each board's image. A board that [runs the generic firmware](/develop/creating-boards#boards-on-the-generic-firmware) gets its `firmware.json` and no archive: its image ships with `mikro`.
+Build a [custom firmware](/develop/custom-firmware) project and pack it into a `.tar.gz` archive for [`mikro flash --from`](#mikro-flash). The archive contains `flasher_args.json`, the binary files it lists, and `firmware.json`. Run it in the project folder. In a [board package](/develop/creating-boards), it runs `mikro fw build` first and packs each board image. A board that [runs the generic firmware](/develop/creating-boards#boards-on-the-generic-firmware) writes `firmware.json` and no archive because its image ships with `mikro`.
 
 ```sh
-pn mikro fw pack
+mikro fw pack
 ```
 
 | Option          | Description                                                                                                                                                                                                     |
@@ -154,34 +178,40 @@ pn mikro fw pack
 
 ### mikro fw build
 
-Build the boards in a [board package](/develop/creating-boards)'s `boards.config.ts` and write each image into the folder that the board's `firmware` export points at, then check the package as `mikro fw check` does. Run it in the package. Each board builds from a firmware project generated in `.mikro/fw-<board>`, into `.mikro/build-fw-<board>` (`.mikro/fw` and `.mikro/build-fw` for the board at `.`). A board package runs it from npm's `prepack` script, so `npm pack` and `npm publish` always include fresh images. Each board's new images replace its image folder once they are all built, so a failed build leaves the last ones. Before it builds, it stops if the folder holds anything but that board's images, so a `dist` set to the wrong folder loses nothing. A board that [runs the generic firmware](/develop/creating-boards#boards-on-the-generic-firmware) needs no ESP-IDF: `mikro fw build` writes its `firmware.json`, which names the generic board.
+Build the boards in a [board package](/develop/creating-boards)'s `boards.config.ts`, write each image into the folder that the board's `firmware` export points to, and run the `mikro fw check` checks. Run this command inside the board package.
+
+- Each board builds from a generated project in `.mikro/fw-<board>` into `.mikro/build-fw-<board>` (or `.mikro/fw` and `.mikro/build-fw` for the board at `.`).
+- Board packages run `mikro fw build` in `prepack`, so `npm pack` and `npm publish` include fresh images.
+- New images replace a board's image folder only after all images for that board succeed, so a failed build keeps the previous images.
+- Before building, the command stops if the target folder contains files other than that board's images.
+- A board that [runs the generic firmware](/develop/creating-boards#boards-on-the-generic-firmware) needs no ESP-IDF: `mikro fw build` only writes its `firmware.json`.
 
 ```sh
-pn mikro fw build
+mikro fw build
 ```
 
-| Option          | Description                                                                                                                                                                                                                                                                                           |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--board BOARD` | Build only this board: its key in `boards.config.ts` (`./t-display`, or `t-display`) or its name. A bare `--board` asks which, or without a terminal lists the boards                                                                                                                                 |
-| `--image IMAGE` | Build only this image of each board, `full` or one of its [leaner images](/develop/creating-boards#leaner-images), and keep the others. A bare `--image` asks which, or without a terminal lists the images. A board that runs the generic firmware has no images of its own, so `--image` refuses it |
-| `--parallel N`  | Build up to N images at once, from all the boards, instead of one after another (`--parallel 4`). Each build writes its output to a log beside its build folder (`.mikro/build-fw+no-ble.log`), and a line per image says how it went. After a failure, no more builds start                          |
-| `--flash`       | Then flash the image it built, as [`mikro flash`](#mikro-flash) does. It needs one board (`--board` in a package with several) and, for a board with leaner images, `--image`                                                                                                                         |
-| `--force`       | With `--flash`, flash as `mikro flash --force` does: even over custom firmware, or when the new partition table would shrink the app filesystem and erase its files                                                                                                                                   |
+| Option          | Description                                                                                                                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--board BOARD` | Build only this board (`./t-display`, `t-display`, or board name). A bare `--board` prompts interactively or lists boards in non-interactive mode                                                                |
+| `--image IMAGE` | Build only this image (`full` or a [leaner image](/develop/creating-boards#leaner-images)) and keep other images. A bare `--image` prompts or lists images. Refused on boards that run the generic firmware      |
+| `--parallel N`  | Build up to N images at once across all boards (for example `--parallel 4`). Logs write beside each build folder, for example `.mikro/build-fw+no-ble.log` for the board at `.`. On failure, no new builds start |
+| `--flash`       | Flash the built image after building. Requires a single board (`--board` in multi-board packages) and `--image` when the board has leaner images                                                                 |
+| `--force`       | With `--flash`, flash over custom firmware, or when the new partition table shrinks the app filesystem and erases its files                                                                                      |
 
 ### mikro fw list
 
-List the boards in a [board package](/develop/creating-boards)'s `boards.config.ts` and their images, one line per board. A board that [runs the generic firmware](/develop/creating-boards#boards-on-the-generic-firmware) shows the generic board instead (`runs esp32-generic`). With `--json`, it prints them as JSON, for example to build each image in a CI job of its own with `mikro fw build --board <board> --image <image>`. There a generic board has `firmware` and no images, so a matrix built from `images` has no job for it; a plain `mikro fw build`, such as the one in `prepack`, writes its `firmware.json`.
+List the boards in a [board package](/develop/creating-boards)'s `boards.config.ts` and their images, one line per board. A board that [runs the generic firmware](/develop/creating-boards#boards-on-the-generic-firmware) shows the generic board instead (`runs esp32-generic`). With `--json`, it prints JSON for CI matrices that run `mikro fw build --board <board> --image <image>`. A generic board has `firmware` and no `images`, so a CI matrix built from `images` has no job for it; a plain `mikro fw build` (such as in `prepack`) writes its `firmware.json`.
 
 ```sh
-pn mikro fw list
+mikro fw list
 ```
 
 ### mikro fw check
 
-Check a board package's `boards.config.ts`, its `firmware` exports and their images: that the exports match the config, and that each image is built, complete, named correctly, from a Mikro.js version the CLI accepts, not older than its last build, and included in `files`. It exits with an error if anything is wrong.
+Check a board package's `boards.config.ts`, its `firmware` exports, and its built images. It verifies that exports match the config and that each image is built, complete, named correctly, compatible with the CLI, up to date, and included in `files`. It exits non-zero if any check fails.
 
 ```sh
-pn mikro fw check
+mikro fw check
 ```
 
 ## mikro ls
@@ -207,23 +237,24 @@ The name is the [name](#mikro-name) the device reports for itself if one is set,
 Give a device a memorable name. The device stores it itself, so it travels with the board: plug it into another machine and it still answers to the same name, and a registry the device is enrolled with shows the same one.
 
 ```sh
-mikro name              # show the connected device's name
-mikro name set [NAME]   # name it (omit NAME to use an `adjective-animal` suggestion, like `swift-otter`)
+mikro name              # show the connected device's name (no flags)
+mikro name show         # show the name (accepts --port and --json)
+mikro name set [NAME]   # set the name (omit NAME for an adjective-animal suggestion, such as swift-otter)
 mikro name unset        # clear the name
 ```
 
-| Option            | Description                                                                      |
-| ----------------- | -------------------------------------------------------------------------------- |
-| `-p, --port PORT` | Device to act on (path, serial, or name). Defaults to the only connected device. |
-| `--json`          | Output as JSON                                                                   |
+| Option            | Description                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `-p, --port PORT` | Device to act on (path, serial, or name). Defaults to the only connected device (`show`/`set`/`unset`) |
+| `--json`          | Output as JSON (`show`/`set`/`unset`)                                                                  |
 
-Because the name is written to the device, these need it connected. You can also run `/name set <name>` / `/name unset` inside `mikro console` or `mikro dev`.
+Because the name is written to the device, these commands require a connected device. You can also run `/name set <name>` and `/name unset` inside `mikro console` or `mikro dev`.
 
-A device with no name set shows its device ID instead. The suggestion offered by `mikro name set` is only ever used to create a name you then keep — nothing displays it until it is stored, so upgrading the CLI can never rename a board behind your back.
+A device with no name set shows its device ID instead. The suggestion offered by `mikro name set` is only stored when you set it, so upgrading the CLI never renames a board automatically.
 
-Devices enrolled with an update registry are always named: `mikro ota enroll` writes one if you don't pass `--name`, and thereafter a rename on either side syncs to the other at the next check-in.
+Devices enrolled with an update registry are always named. If you omit `--name`, `mikro ota enroll` writes a name automatically. Renames on either side sync at the next check-in.
 
-Anywhere a command takes `--port`, the value can be a device path, its name, serial number, or device ID.
+For most commands, `--port` accepts a device path, name, serial number, or device ID. `mikro flash` and `mikro erase` require a serial device path.
 
 ## mikro console
 
@@ -236,9 +267,8 @@ mikro console
 | Option            | Description                                                                                                                                        |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-p, --port PORT` | Serial port (auto-detected if omitted)                                                                                                             |
-| `--raw`           | Plain serial passthrough (no protocol framing)                                                                                                     |
-| `--hex`           | Show raw hex bytes                                                                                                                                 |
 | `--recover`       | Reset into safe mode before connecting (inspect a crash-looping device). See [Troubleshooting](/troubleshooting#recovering-a-crash-looping-device) |
+| `-y, --yes`       | Skip confirmation prompts                                                                                                                          |
 
 ## mikro logs
 
@@ -322,12 +352,12 @@ mikro logs reset
 Run on-device tests. Discovers `*.test.ts` files, deploys them, and reports structured results. Each file runs in a fresh runtime with a full heap, so tests are isolated from each other.
 
 ```sh
-mikro test [PATTERN]
+mikro test [PATH_OR_PATTERN...]
 ```
 
 | Option                  | Description                                                                                                                        |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `PATTERN`               | Glob pattern to filter test files (default: `**/*.test.ts`)                                                                        |
+| `PATH_OR_PATTERN...`    | One or more test file paths or glob patterns (default: `**/*.test.ts`)                                                             |
 | `-p, --port PORT`       | Serial port (auto-detected if omitted)                                                                                             |
 | `--env-file FILE`       | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence)                            |
 | `--no-auto-env`         | Skip auto-loading of `.env` and `.env.test`                                                                                        |
@@ -441,8 +471,9 @@ mikro env set KEY [VALUE]
 | `VALUE`           | Variable value. Allowed only with `--no-secret`. Without it, omit `VALUE` and the CLI prompts you for it    |
 | `--no-secret`     | Pass `VALUE` as an argument and store it as non-secret (visible in `env list`). Requires a `VALUE` argument |
 | `-p, --port PORT` | Serial port (auto-detected if omitted)                                                                      |
+| `--json`          | Output as JSON                                                                                              |
 
-Secrets are entered via a hidden prompt so they don't leak into shell history or `ps` output. Plain values can be passed inline with `--no-secret`.
+Secrets are entered through a hidden prompt so they do not appear in shell history or `ps` output. Plain values can be passed inline with `--no-secret`.
 
 ```sh
 # Secret: prompts for value (hidden input)
@@ -465,6 +496,19 @@ mikro env delete KEY
 | Option            | Description                            |
 | ----------------- | -------------------------------------- |
 | `KEY`             | Variable name to delete                |
+| `-p, --port PORT` | Serial port (auto-detected if omitted) |
+| `--json`          | Output as JSON                         |
+
+### mikro env ui
+
+Open an interactive terminal UI to view, edit, and delete environment variables on the connected device.
+
+```sh
+mikro env ui
+```
+
+| Option            | Description                            |
+| ----------------- | -------------------------------------- |
 | `-p, --port PORT` | Serial port (auto-detected if omitted) |
 
 ## mikro ota
@@ -543,6 +587,7 @@ mikro ota release <version> <channel>
 | `CHANNEL`        | Channel to point at that build (for example `beta` or `main`) |
 | `--registry URL` | Registry origin (default: `.mikro/registry.json`)             |
 | `--token TOKEN`  | Registry auth token (default: `MIKRO_OTA_TOKEN` env var)      |
+| `--json`         | Output as JSON                                                |
 
 ### mikro ota enroll
 
@@ -584,25 +629,25 @@ With `--full`, all user-created files and environment variables are also removed
 
 ## mikro erase
 
-Erase all flash on the device, performing a full factory reset. This removes firmware, application code, and all stored data.
+Erase all flash on the device, performing a full factory reset.
+
+::: danger Data loss
+Back up any data you need before you run `mikro erase`. This command erases the firmware, your app, environment variables, and all stored files. After erasing, run `mikro flash` and deploy your app again.
+:::
 
 ```sh
 mikro erase
 ```
 
-| Option            | Description                            |
-| ----------------- | -------------------------------------- |
-| `-p, --port PORT` | Serial port (auto-detected if omitted) |
-| `--baud BAUD`     | Baud rate (default: `460800`)          |
-| `-y, --yes`       | Skip confirmation prompt               |
-
-::: danger
-This erases everything on the device. You will need to re-flash firmware and re-deploy your app afterwards.
-:::
+| Option            | Description                                                            |
+| ----------------- | ---------------------------------------------------------------------- |
+| `-p, --port PORT` | Serial port path (auto-detected if omitted; accepts device paths only) |
+| `--baud BAUD`     | Baud rate (default: `460800`)                                          |
+| `-y, --yes`       | Skip confirmation prompt                                               |
 
 ## mikro shell
 
-Set up a `mikro` command for the shell, with tab completion. After that, `mikro dev` works without `pn`, `npx`, `yarn` or `bunx` before it, and runs the current project's own `mikro`.
+Set up a `mikro` command for the shell, with tab completion. After that, `mikro dev` works without `pnpm`, `npx`, `yarn` or `bunx` before it, and runs the current project's own `mikro`.
 
 ### mikro shell install
 
@@ -611,7 +656,7 @@ Install or update the `mikro` command: a small script, the shell helper, at `~/.
 ::: code-group
 
 ```sh [pnpm]
-pn mikro shell install
+pnpm mikro shell install
 ```
 
 ```sh [npm]
@@ -687,13 +732,17 @@ Watch + build + deploy + REPL against the simulator. The sim equivalent of `mikr
 mikro sim dev [ENTRY]
 ```
 
-| Option            | Description                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------- |
-| `ENTRY`           | Entry file (default: `main` field in package.json)                                                      |
-| `--env-file FILE` | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence) |
-| `--no-auto-env`   | Skip auto-loading of `.env` and `.env.simulator`                                                        |
-| `--no-minify`     | Skip minification                                                                                       |
-| `--no-bytecode`   | Skip bytecode compilation                                                                               |
+| Option             | Description                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------- |
+| `ENTRY`            | Entry file (default: `main` field in `package.json`)                                                    |
+| `--env-file FILE`  | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence) |
+| `--no-auto-env`    | Skip auto-loading of `.env` and `.env.simulator`                                                        |
+| `--force-deploy`   | Force full deploy, ignoring cached checksums                                                            |
+| `--no-watch`       | Deploy once and stay attached without watching for file changes                                         |
+| `--no-hooks`       | Skip `mikro.predeploy` hooks from `package.json`                                                        |
+| `--no-minify`      | Skip minification                                                                                       |
+| `--no-bytecode`    | Skip bytecode compilation                                                                               |
+| `--loglevel LEVEL` | Log level: `none`, `error`, `warn`, `info`, `debug`. Default: `debug`                                   |
 
 ### mikro sim deploy
 
@@ -705,7 +754,7 @@ mikro sim deploy [ENTRY]
 
 | Option            | Description                                                                                             |
 | ----------------- | ------------------------------------------------------------------------------------------------------- |
-| `ENTRY`           | Entry file (default: `main` field in package.json)                                                      |
+| `ENTRY`           | Entry file (default: `main` field in `package.json`)                                                    |
 | `--env-file FILE` | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence) |
 | `--no-auto-env`   | Skip auto-loading of `.env` and `.env.simulator`                                                        |
 | `-e, --erase`     | Erase current app before uploading                                                                      |
@@ -727,12 +776,12 @@ mikro sim repl
 Discover and run `*.test.ts` files in the simulator. The sim equivalent of `mikro test`.
 
 ```sh
-mikro sim test [PATTERN]
+mikro sim test [PATH_OR_PATTERN...]
 ```
 
 | Option                  | Description                                                                                             |
 | ----------------------- | ------------------------------------------------------------------------------------------------------- |
-| `PATTERN`               | Glob pattern to filter test files (default: `**/*.test.ts`)                                             |
+| `PATH_OR_PATTERN...`    | One or more test file paths or glob patterns (default: `**/*.test.ts`)                                  |
 | `--env-file FILE`       | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence) |
 | `--no-auto-env`         | Skip auto-loading of `.env` and `.env.simulator`                                                        |
 | `--no-minify`           | Skip minification                                                                                       |
@@ -745,13 +794,13 @@ mikro sim test [PATTERN]
 
 ### mikro sim env
 
-Manage simulator environment variables. The sim equivalent of `mikro env`.
+Manage simulator environment variables. The sim equivalent of `mikro env`. Each subcommand accepts `--json`.
 
 ```sh
-mikro sim env list
-mikro sim env get KEY
-mikro sim env set KEY [VALUE] [--no-secret]
-mikro sim env delete KEY
+mikro sim env list [--json]
+mikro sim env get KEY [--json]
+mikro sim env set KEY [VALUE] [--no-secret] [--json]
+mikro sim env delete KEY [--json]
 ```
 
 ### mikro sim clean
@@ -782,22 +831,27 @@ Run your app in the simulator and report per-module QuickJS heap usage, so you c
 mikro sim profile [ENTRY]
 ```
 
-| Option               | Description                                                                                             |
-| -------------------- | ------------------------------------------------------------------------------------------------------- |
-| `ENTRY`              | Entry file (default: `main` field in package.json)                                                      |
-| `--mem-limit BYTES`  | QuickJS heap ceiling for the profile run (default: `32M`)                                               |
-| `--memory-budget KB` | Highlight rows against an explicit budget in KB                                                         |
-| `--chip NAME`        | Preset budget for a chip (for example `esp32c6` or `esp32s3`)                                           |
-| `--top N`            | Show only the N largest modules                                                                         |
-| `--sort KEY`         | Sort by `size` (default) or `order` (load order)                                                        |
-| `--min-bytes N`      | Hide modules smaller than N bytes                                                                       |
-| `--include-native`   | Include `native:*` runtime modules (excluded by default)                                                |
-| `--include-builtins` | Include `mikro/*` built-in modules (excluded by default)                                                |
-| `--only-native`      | Show only `native:*` modules                                                                            |
-| `--only-builtins`    | Show only `mikro/*` built-ins                                                                           |
-| `--json`             | Output as JSON                                                                                          |
-| `--env-file FILE`    | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence) |
-| `--no-auto-env`      | Skip auto-loading of `.env` and `.env.development`                                                      |
+| Option                 | Description                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| `ENTRY`                | Entry file (default: `main` field in `package.json`)                                                    |
+| `--mem-limit BYTES`    | QuickJS heap ceiling for the profile run (default: `32M`)                                               |
+| `--memory-budget KB`   | Highlight rows against an explicit budget in KB                                                         |
+| `--chip NAME`          | Preset budget for a chip (for example `esp32c6` or `esp32s3`)                                           |
+| `--top N`              | Show only the N largest modules                                                                         |
+| `--sort KEY`           | Sort by `size` (default) or `order` (load order)                                                        |
+| `--min-bytes N`        | Hide modules smaller than N bytes                                                                       |
+| `--include-native`     | Include `native:*` runtime modules (excluded by default)                                                |
+| `--include-builtins`   | Include `mikro/*` built-in modules (excluded by default)                                                |
+| `--only-native`        | Show only `native:*` modules                                                                            |
+| `--only-builtins`      | Show only `mikro/*` built-ins                                                                           |
+| `--json`               | Output as JSON                                                                                          |
+| `--bundle`             | Bundle user code into a single module via esbuild                                                       |
+| `--no-bundle`          | Disable bundling                                                                                        |
+| `--no-minify`          | Skip minification                                                                                       |
+| `--minifier MINIFIER`  | Minifier to use: `esbuild` (default), `terser`, or `swc`                                                |
+| `--minify-level LEVEL` | Minification aggressiveness: `default` or `max`                                                         |
+| `--env-file FILE`      | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence) |
+| `--no-auto-env`        | Skip auto-loading of `.env` and `.env.development`                                                      |
 
 By default, `native:*` runtime modules and `mikro/*` built-ins are hidden so you see only your own code's heap cost. Use `--include-native` / `--include-builtins` to add them back, or `--only-native` / `--only-builtins` for a focused view of just those categories.
 
@@ -811,19 +865,35 @@ Generate starting `sim/<builtin>.stub.ts` files in the project's `sim/` director
 mikro sim scaffold [--overwrite]
 ```
 
+## mikro docs
+
+Open the Mikro.js documentation in your default browser.
+
+```sh
+mikro docs
+```
+
+## mikro home
+
+Open the Mikro.js website in your default browser.
+
+```sh
+mikro home
+```
+
 ## Build options {#build-options}
 
-Commands that build your code (`dev`, `deploy`, `build`, `test`, `ota pack`, `ota push`, and the `sim` equivalents) share these options:
+Commands that build your code (`dev`, `deploy`, `build`, `test`, `ota pack`, `ota push`, and their `sim` equivalents) share most of these options (exceptions noted below):
 
-- `--no-minify` disables minification. Useful for debugging; the output is larger but more readable in stack traces.
+- `--no-minify` disables minification. The output is larger, but stack traces are easier to read.
 - `--minifier MINIFIER` selects the minifier: `esbuild` (default), `terser`, or `swc`. Can also be set via [`build.minifier`](/config#buildminifier).
 - `--minify-level LEVEL` sets minification aggressiveness: `default` or `max`. Can also be set via [`build.minifyLevel`](/config#buildminifylevel).
-- `--no-bytecode` skips compiling JavaScript to QuickJS bytecode. The device will parse JavaScript source at runtime, which uses more memory and is slower to start.
-- `--loglevel LEVEL` sets the build-time log level. Console calls below the threshold are eliminated as dead code by the minifier. Levels from most to least verbose: `debug` > `info` > `warn` > `error` > `none`. `deploy`, `build`, `ota pack` and `ota push` default to `info` and `dev` to `debug`, unless [`build.logLevel`](/config#buildloglevel) is set.
+- `--no-bytecode` skips compiling JavaScript to QuickJS bytecode. The device parses JavaScript source at runtime, which uses more memory and starts slower. Supported on `dev`, `build`, `test`, `sim dev`, `sim deploy`, and `sim test` (not on `deploy`, `ota pack`, `ota push`, or `sim profile`).
+- `--loglevel LEVEL` sets the build-time log level (`debug` > `info` > `warn` > `error` > `none`). Console calls below the threshold are removed by the minifier. Supported on `dev`, `deploy`, `build`, `ota pack`, `ota push`, and `sim dev` (not on `test`, `sim test`, `sim deploy`, or `sim profile`). Defaults to `info` for `deploy`, `build`, `ota pack`, and `ota push`, and `debug` for `dev` and `sim dev`, unless [`build.logLevel`](/config#buildloglevel) is set.
 
 ## Shell completion
 
-`mikro` completes subcommands, flags, file paths, and, for `-p` / `--port`, the serial devices currently plugged into your machine. Completion comes with the `mikro` command: run [`mikro shell install`](#mikro-shell-install) and add the line it prints to the shell's startup file. Then open a new terminal and try:
+Pressing <kbd>Tab</kbd> completes subcommands, flags, file paths, and, for `-p` / `--port`, connected serial devices. Run [`mikro shell install`](#mikro-shell-install), add the printed line to your shell's startup file, and open a new terminal:
 
 ```sh
 mikro <TAB>              # → dev, deploy, env, build, flash, ...
@@ -831,4 +901,4 @@ mikro dev --<TAB>        # → --port, --env-file, --no-minify, ...
 mikro dev --port <TAB>   # → live serial devices on your machine
 ```
 
-Completion asks the current project's `mikro` for the suggestions, so each project completes the commands and flags of its own version. It works inside a project, or anywhere with a [global install](#outside-a-project), and only when `mikro` is the first word on the command line. It does not work through `pn mikro`, `npx mikro`, `yarn mikro` or `bunx mikro`.
+Completion asks the current project's `mikro` for the suggestions, so each project completes the commands and flags of its own version. It works inside a project, or anywhere with a [global install](#outside-a-project), and only when `mikro` is the first word on the command line. It does not work through `pnpm mikro`, `npx mikro`, `yarn mikro` or `bunx mikro`.

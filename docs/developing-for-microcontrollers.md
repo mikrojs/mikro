@@ -41,12 +41,12 @@ WiFi + HTTPS is the biggest consumer. A simple blinky uses almost nothing, but a
 
 ### Practical tips
 
-- Connect to WiFi once and stay connected, rather than reconnecting per request.
-- Talk to local endpoints over plain HTTP when RAM is scarce. TLS costs up to ~40 KB per handshake.
-- If your app doesn't use BLE, flash the firmware's image without it: [`mikro flash --features no-ble`](/cli#mikro-flash). On an ESP32-C6 that gives JavaScript about 26 KB more memory, since the BLE stack takes RAM at boot even when the app never starts it.
-- If it uses neither BLE nor WiFi (it networks over a cellular modem, say), [`mikro flash --features min`](/cli#mikro-flash) flashes the leanest image, without either radio. On an ESP32-C6 that gives JavaScript about 105 KB more memory than the full image: the radios' RAM (about 57 KB), and a smaller default [`memReserved`](#configuring-memreserved), since there is no network stack to keep memory for.
-- Concatenating strings in a loop allocates a new string every iteration. Push to an array and `.join()` once.
-- Load modules only when you need them, with a dynamic import:
+- Connect to WiFi once and stay connected instead of reconnecting per request.
+- When RAM is scarce, use plain HTTP for local endpoints. TLS uses up to ~40 KB during each handshake.
+- If your app does not use BLE, flash the image without BLE: [`mikro flash --features no-ble`](/cli#mikro-flash). On an ESP32-C6, this frees about 26 KB of RAM for JavaScript because the BLE stack reserves RAM at boot even when unused.
+- If your app uses neither BLE nor WiFi (for example, it networks over a cellular modem), run [`mikro flash --features min`](/cli#mikro-flash). On an ESP32-C6, this frees about 105 KB of RAM compared to the full image: about 57 KB from the radios plus a smaller default [`memReserved`](#configuring-memreserved).
+- Concatenating strings in a loop allocates a new string on every iteration. Push strings to an array and call `.join()` once.
+- Load modules only when needed with dynamic `import()`:
 
 ```ts
 if (sensorConnected) {
@@ -87,7 +87,7 @@ A few things to keep in mind:
 - Built-in modules can't be unloaded. If the import resolves to a `mikro/*` or `native:*` module, `withUnload()` throws.
 - It pays off for large phases. Unloading one or two small modules barely helps; the win comes when a phase loads a big tree of code you're done with.
 
-If none of this applies, just use normal dynamic imports. The runtime frees values on its own as they go out of scope. `withUnload()` is for memory-tight apps that work in phases.
+If none of this applies, use normal dynamic imports. The runtime frees values automatically when they go out of scope. `withUnload()` is for memory-tight apps that work in phases.
 
 ### Configuring `memReserved`
 
@@ -105,12 +105,12 @@ export default defineConfig({
 - **16-32 KB**: if your app doesn't use the network stack (for example a sensor logger over UART, or a BLE-only app). Firmware built without WiFi and BLE defaults to 16 KB.
 - **Don't go below ~8 KB.** Native subsystems always need some room.
 
-If JavaScript runs out of memory, you get an `InternalError`. JavaScript cannot catch it: `try`, `catch` and `finally` blocks are skipped, so it ends in a panic, which prints the stack trace and restarts the device. If the system heap runs out (native code), you get a hard reset. The reserve keeps these from happening at the same time.
+If JavaScript runs out of memory, the runtime throws an uncatchable `InternalError`. `try`, `catch`, and `finally` blocks are skipped, so the runtime panics, prints the stack trace, and restarts the device. If native code exhausts the system heap, the chip does a hard reset. `memReserved` keeps JavaScript from exhausting native memory first.
 
-Two things worth knowing about how the reserve works:
+Two rules describe how the reserve works:
 
-- `memReserved` is measured once, against free heap at boot. It covers the native subsystems' future demand from that point, and it caps how much JavaScript may allocate; it does not partition the heap, and native code is not held to it.
-- Treat it as choosing which side runs out first, not as a hard guarantee. JavaScript hits its limit with an `InternalError` and a stack trace while native subsystems keep their room to work. Large native bursts (a TLS handshake, a WiFi reconnect) are transient, which is why the 64 KB default is enough for most network apps even though the subsystems' combined peak can exceed it.
+- `memReserved` is measured once against free heap at boot. It caps how much memory JavaScript can allocate, leaving room for native subsystems. It does not partition the heap, and native code is not capped by it.
+- Treat `memReserved` as choosing which side runs out first, not as a hard guarantee. JavaScript hits its limit with a stack trace while native subsystems keep room to work. Large native bursts (such as a TLS handshake or WiFi reconnect) are transient, so the 64 KB default works for most network apps even though the subsystems' combined peak can exceed it.
 
 ### Finding memory issues
 
@@ -138,7 +138,7 @@ Once you've found the hot spot, the fix is usually one of:
 
 ## Deep sleep for battery projects
 
-Deep sleep drops power draw from ~80-160mA to ~10-20µA. The tradeoff: the CPU resets on wake, so your program starts from scratch.
+Deep sleep reduces power draw from ~80–160 mA to ~10–20 µA. The CPU resets on wake, so your program starts from the beginning.
 
 ```ts twoslash
 import {deepSleep} from 'mikro/sleep'

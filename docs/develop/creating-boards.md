@@ -11,9 +11,25 @@ Apps install board packages as a dependency, and `mikro flash` flashes the board
 
 To start one, run:
 
-```sh
-pn create mikro @acme/devboard --board
+::: code-group
+
+```sh [pnpm]
+pnpm create mikro @acme/devboard --board
 ```
+
+```sh [npm]
+npm create mikro -- @acme/devboard --board
+```
+
+```sh [yarn]
+yarn create mikro @acme/devboard --board
+```
+
+```sh [bun]
+bun create mikro @acme/devboard --board
+```
+
+:::
 
 It asks for the board's chip, or takes it from `--chip`. In the folder `@acme/devboard/` it writes the `package.json`, `boards.config.ts` and `pins.ts` described below, with a TypeScript preset for apps.
 
@@ -113,7 +129,7 @@ Add `.mikro/` and `dist-fw/` to `.gitignore`. A board with its own `project` als
 ## Step 2: Build the image
 
 ```sh
-pn mikro fw build
+mikro fw build
 ```
 
 `mikro fw build` generates a firmware project for the board in `.mikro/fw`, builds it into `.mikro/build-fw` for the board's chip, and writes the image into the folder that the export's `firmware` condition points at. The package's `prepack` script runs it, so `npm pack` and `npm publish` always include a fresh image, and publishing needs ESP-IDF.
@@ -195,9 +211,25 @@ Add `"./tsconfig": "./tsconfig.json"` to `exports` and `tsconfig.json` to `files
 
 ## Using a board in an app
 
-```sh
-pn add @acme/devboard
+::: code-group
+
+```sh [pnpm]
+pnpm add @acme/devboard
 ```
+
+```sh [npm]
+npm install @acme/devboard
+```
+
+```sh [yarn]
+yarn add @acme/devboard
+```
+
+```sh [bun]
+bun add @acme/devboard
+```
+
+:::
 
 ```ts
 import {display} from '@acme/devboard/display'
@@ -209,7 +241,7 @@ const lcd = display().orPanic()
 ```
 
 ```sh
-pn mikro flash
+mikro flash
 ```
 
 When an app's dependencies include exactly one board, `mikro flash` flashes it. With several, it flashes the one for the connected chip, and asks when several are for that chip; `--board` and `board` in `mikro.config.ts` choose without asking. Before it writes anything, `mikro flash` checks that the connected chip matches the board.

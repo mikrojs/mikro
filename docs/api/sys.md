@@ -25,7 +25,7 @@ import {
 } from 'mikro/sys'
 ```
 
-System-level functions for memory monitoring, timing, garbage collection, device info, and environment variables.
+System-level functions for memory monitoring, storage usage, timing, garbage collection, and device info.
 
 ## Functions
 
@@ -44,6 +44,14 @@ const mem = memoryUsage()
 const free = mem.heapTotal - mem.heapUsed
 console.log('Free memory: %dKB', free / 1000)
 ```
+
+### jsMemoryUsage()
+
+```ts
+function jsMemoryUsage(): JsMemoryUsage
+```
+
+Returns a breakdown of the QuickJS engine heap (live strings, objects, properties, shapes, functions, bytecode size, and arrays). Use it when `memoryUsage()` shows high heap use and you need to find which allocation type dominates.
 
 ### storageUsage()
 
@@ -297,8 +305,34 @@ Sets the system clock. Typically called after SNTP sync or with a known timestam
 
 ```ts
 interface MemoryUsage {
-  heapUsed: number
-  heapTotal: number
+  heapUsed: number // bytes allocated on the QuickJS heap
+  heapTotal: number // configured QuickJS heap limit in bytes
+  systemFree: number // free system heap in bytes (0 on host)
+  systemMinFree: number // lowest free system heap seen since boot (0 on host)
+  systemTotal: number // total system heap in bytes (0 on host)
+  systemLargestFree: number // largest contiguous free block in bytes (0 on host)
+  internalFree: number // free internal SRAM in bytes (equals systemFree without PSRAM)
+  internalLargestFree: number // largest contiguous free block in internal SRAM
+}
+```
+
+### JsMemoryUsage
+
+```ts
+interface JsMemoryUsage {
+  strCount: number
+  strSize: number
+  objCount: number
+  objSize: number
+  propCount: number
+  propSize: number
+  shapeCount: number
+  shapeSize: number
+  jsFuncCount: number
+  jsFuncCodeSize: number
+  arrayCount: number
+  fastArrayElements: number
+  binaryObjectSize: number // cumulative bytes deserialized via JS_ReadObject (monotonic)
 }
 ```
 
@@ -373,8 +407,8 @@ events.push({ts: MonotonicTimestamp.now(), msg: 'WiFi connected'})
 events.push({ts: MonotonicTimestamp.now(), msg: 'MQTT broker reached'})
 
 // Later, after NTP sync, convert to wall-clock times.
-// toDate() returns err('ClockNotSynced') if the resolved time is
-// before the firmware build date (i.e. the clock hasn't been synced).
+// wallDate() returns err('ClockNotSynced') if the resolved time is
+// before the firmware build date (the clock has not synced).
 for (const event of events) {
   const result = event.ts.wallDate()
   if (result.ok) {
@@ -385,8 +419,9 @@ for (const event of events) {
 }
 ```
 
-| Method                     | Description                                                       |
-| -------------------------- | ----------------------------------------------------------------- |
-| `MonotonicTimestamp.now()` | Create a timestamp at the current moment                          |
-| `.since(other)`            | Milliseconds elapsed since another timestamp                      |
-| `.wallDate()`              | Convert to a `Date`, or err `'ClockNotSynced'` if clock isn't set |
+| Method                             | Description                                                                   |
+| ---------------------------------- | ----------------------------------------------------------------------------- |
+| `MonotonicTimestamp.now()`         | Create a timestamp at the current moment                                      |
+| `MonotonicTimestamp.fromRtcMs(ms)` | Rehydrate a saved `uptimeMs` value from the current RTC reset cycle           |
+| `.since(other)`                    | Milliseconds elapsed since another timestamp                                  |
+| `.wallDate()`                      | Convert to a `Date`, or return `err('ClockNotSynced')` if clock is not synced |

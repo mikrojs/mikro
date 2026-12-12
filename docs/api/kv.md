@@ -112,7 +112,7 @@ Erase all data in the store.
 `nvsStorage.clear()` erases app data only; the runtime's system store is never touched.
 
 ::: danger clear({full: true})
-`nvsStorage.clear({full: true})` additionally erases the runtime's system store, which holds runtime-internal state. Intended for deliberate factory-reset flows; there is no undo. Both wipes are attempted even if one fails; an error result means at least one store may still hold data.
+Use `nvsStorage.clear({full: true})` only for a factory reset. It erases both the app store and the runtime system store, and you cannot undo it. If one store fails to clear, the call still attempts the other store and returns an error. On error, one or both stores can still hold data.
 :::
 
 The CLI's `mikro clean --full` shares the word but not the scope: it wipes environment variables, files, and the deployed app, and never touches key-value storage.
@@ -132,7 +132,7 @@ Returns storage usage information.
 get(): T | undefined
 ```
 
-Read the value. Returns `undefined` if the key doesn't exist, or `initialValue` when one was given. On data that can't be read, `onReadError` decides what comes back (default: `undefined`); see [onReadError](#onreaderror) for what happens to the stored bytes in each case.
+Read the value. If the key does not exist, `get()` returns `initialValue`, or `undefined` when no `initialValue` is set. If stored data cannot be read, `onReadError` decides the return value (default: `undefined`). See [onReadError](#onreaderror) for what happens to the stored bytes in each case.
 
 ```ts twoslash
 import {rtcStorage} from 'mikro/kv/rtc'

@@ -45,14 +45,14 @@ The `mikro env` command reads and writes environment variables directly on the c
 **Set a secret** (prompts for the value, never echoes to your terminal):
 
 ```sh
-npx mikro env set API_KEY
+mikro env set API_KEY
 Enter value for API_KEY: ********
 ```
 
 **Set a non-secret** (visible in `env list`, safe to pass on the command line):
 
 ```sh
-npx mikro env set API_URL https://api.example.com --no-secret
+mikro env set API_URL https://api.example.com --no-secret
 ```
 
 Passing a `VALUE` without `--no-secret` errors. This keeps secrets out of shell history and `ps` output.
@@ -60,7 +60,7 @@ Passing a `VALUE` without `--no-secret` errors. This keeps secrets out of shell 
 **List all variables:**
 
 ```sh
-npx mikro env list
+mikro env list
 ```
 
 Secret values are masked in the output; values marked `# @no-secret` in a `.env` file remain visible:
@@ -74,7 +74,7 @@ API_KEY    ********
 **Delete a variable:**
 
 ```sh
-npx mikro env delete API_URL
+mikro env delete API_URL
 ```
 
 ::: tip
@@ -102,10 +102,12 @@ Every entry is treated as a secret by default. Add a `# @no-secret` comment line
 Files are loaded in the order below and **merged per key**: a variable set in a later source overrides the same variable from an earlier one, while keys a later source doesn't mention are left untouched. The last source therefore has the highest priority.
 
 1. `.env` (lowest priority)
-2. `.env.<mode>`: where `<mode>` matches the `MIKRO_ENV` value the command sets (see [Built-in variables](#mikro-env) below). For example: `.env.development` for `mikro dev`, `.env.production` for `mikro deploy`, `.env.test` for `mikro test`, `.env.simulator` for any `mikro sim …` command.
+2. `.env.<mode>`: where `<mode>` matches the `MIKRO_ENV` value that the command sets (see [Built-in variables](#mikro-env) below). For example: `.env.development` for `mikro dev` and `mikro sim profile`, `.env.production` for `mikro deploy`, `.env.test` for `mikro test`, and `.env.simulator` for `mikro sim dev`, `mikro sim deploy`, and `mikro sim test`.
 3. `--env-file FILE`: an extra file passed explicitly, layered on top (highest priority)
 
-Auto-discovered files (1 and 2) are silently skipped if missing. An explicit `--env-file` errors if the file doesn't exist. `--no-auto-env` removes steps 1 and 2, leaving only `--env-file` if given.
+Auto-discovered files (1 and 2) are skipped if they do not exist. An explicit `--env-file` fails if the file does not exist. `--no-auto-env` skips steps 1 and 2, leaving only `--env-file` if given.
+
+`MIKRO_OTA_TOKEN` is stripped automatically when `.env` files are loaded for device deploys so workstation OTA registry credentials are never written to device NVS.
 
 ::: warning Never commit .env files
 The `create-mikro` scaffold gitignores `.env*`. Commit `.env.example` instead to share the shape of the variables your project expects.
@@ -121,10 +123,10 @@ Pass `--no-auto-env` to skip auto-discovery. A file passed via `--env-file` stil
 
 ```sh
 # Skip auto-discovery entirely (deploy with no project env vars)
-npx mikro deploy --no-auto-env
+mikro deploy --no-auto-env
 
 # Skip auto-discovery, but still load this one file (e.g. in CI)
-npx mikro deploy --no-auto-env --env-file=ci.env
+mikro deploy --no-auto-env --env-file=ci.env
 ```
 
 ## Built-in variables
@@ -133,14 +135,15 @@ npx mikro deploy --no-auto-env --env-file=ci.env
 
 The CLI automatically sets `MIKRO_ENV` based on the command being run:
 
-| Command            | `MIKRO_ENV`   |
-| ------------------ | ------------- |
-| `mikro dev`        | `development` |
-| `mikro deploy`     | `production`  |
-| `mikro test`       | `test`        |
-| `mikro sim dev`    | `simulator`   |
-| `mikro sim deploy` | `simulator`   |
-| `mikro sim test`   | `simulator`   |
+| Command             | `MIKRO_ENV`   |
+| ------------------- | ------------- |
+| `mikro dev`         | `development` |
+| `mikro deploy`      | `production`  |
+| `mikro test`        | `test`        |
+| `mikro sim dev`     | `simulator`   |
+| `mikro sim deploy`  | `simulator`   |
+| `mikro sim test`    | `simulator`   |
+| `mikro sim profile` | `development` |
 
 You can use this to change behavior based on the current environment:
 

@@ -5,11 +5,11 @@ description: Runtime data validation with typed schemas
 
 # Schema
 
-Validates JSON data received over HTTP using typed schemas. This is a typical use case: data arrives from an external API as `unknown`, and you need to verify its shape before using it. See the [schema API reference](/api/schema) for caveats, when to use, and the full type surface.
+Validates untyped data with typed schemas, including optional fields and tagged unions. Use `mikro/schema` wherever untyped data enters your app (HTTP responses, serial messages, or storage). See the [schema API reference](/api/schema) for caveats, when to use it, and the full type surface.
 
 ## Hardware
 
-- Any ESP32 board with WiFi
+- Any ESP32 board
 - USB cable
 
 ## Code
@@ -17,32 +17,67 @@ Validates JSON data received over HTTP using typed schemas. This is a typical us
 ```ts twoslash
 import * as s from 'mikro/schema'
 
-// Define a schema for the API response
-const WeatherResponse = s.object({
+// Define a schema for sensor readings
+const SensorReading = s.object({
   temperature: s.number(),
   humidity: s.number(),
-  description: s.optional(s.string()),
+  label: s.optional(s.string()),
 })
 
-// Simulate data arriving from an HTTP API
-const raw: unknown = JSON.parse('{"temperature": 22.5, "humidity": 45.2}')
+// Define a schema for device commands using tagged unions
+const Command = s.taggedUnion('type', {
+  setInterval: s.object({ms: s.number()}),
+  calibrate: s.object({offset: s.number()}),
+  reset: s.object({}),
+})
 
-const result = s.parse(WeatherResponse, raw)
-if (result.ok) {
-  console.log(`Temperature: ${result.value.temperature}`)
-  console.log(`Humidity: ${result.value.humidity}`)
+// ── Validate a sensor reading ───────────────────────────────────────
+
+const goodReading: unknown = {temperature: 22.5, humidity: 45.2, label: 'living-room'}
+const badReading: unknown = {temperature: 'warm', humidity: 45.2}
+
+const result1 = s.parse(SensorReading, goodReading)
+if (result1.ok) {
+  console.log(`Temperature: ${result1.value.temperature}`)
+  console.log(`Humidity: ${result1.value.humidity}`)
+  console.log(`Label: ${result1.value.label ?? '(none)'}`)
 } else {
-  console.error('Invalid response:', result.error)
+  console.error('Invalid reading:', result1.error)
+}
+
+const result2 = s.parse(SensorReading, badReading)
+if (result2.ok) {
+  console.log('This should not happen')
+} else {
+  console.error('Caught bad reading:', result2.error)
+}
+
+// ── Validate a tagged union ─────────────────────────────────────────
+
+const commands: unknown[] = [
+  {type: 'setInterval', ms: 5000},
+  {type: 'calibrate', offset: -1.2},
+  {type: 'reset'},
+  {type: 'explode'},
+]
+
+for (const cmd of commands) {
+  const result = s.parse(Command, cmd)
+  if (result.ok) {
+    console.log(`Valid command: ${result.value.type}`)
+  } else {
+    console.error('Invalid command:', result.error)
+  }
 }
 ```
 
 ## Walkthrough
 
-1. **Define a schema.** `s.object({...})` describes the expected shape. Each field gets a type validator like `s.number()` or `s.string()`.
+1. **Object schema.** `s.object({...})` describes the expected fields, and `s.optional()` marks fields that can be absent.
 
-2. **Parse untrusted data.** `s.parse()` checks the data against the schema and returns a [`Result`](/api/result). On success, `result.value` is fully typed. On failure, `result.error` tells you what went wrong and where.
+2. **Tagged union.** `s.taggedUnion('type', {...})` picks the branch by looking up `type` and injects the discriminator into each inferred branch type.
 
-3. **No exceptions.** Validation never throws. You always get a [`Result`](/api/result) to handle both cases explicitly.
+3. **Result-based validation.** `s.parse()` checks untyped values without throwing. On success, `result.value` is typed; on failure, `result.error` reports the failing path and reason.
 
 ## Create project
 

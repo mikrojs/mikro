@@ -46,7 +46,7 @@ They take precedence over all other sources. The primary use case is the Node.js
 
 ### 2. Native modules
 
-Native modules are C/C++ functions exposed to JavaScript. They use the `native:` prefix (with underscore) by convention, indicating they are internal and not meant to be imported directly by user code.
+Native modules are C/C++ functions exposed to JavaScript. Internal runtime modules use the `native:` prefix by convention, indicating that they are internal and not meant to be imported directly by user code.
 
 Native modules self-register at program startup via GCC/Clang constructor attributes. The `MIK_REGISTER_MODULE` macro creates a descriptor with external linkage and a constructor that links it into a global list:
 
@@ -70,7 +70,7 @@ static JSModuleDef* mik__sleep_init(JSContext* ctx) {
 Modules with async behavior also register loop consumer and destroy functions:
 
 ```c
-MIK_REGISTER_MODULE(wifi, "native:wifi",
+MIK_REGISTER_MODULE(wifi, "native:mikro/wifi",
     mik__wifi_init,     // init: called on first import
     mik__wifi_consume,  // consume: called every loop iteration
     mik__wifi_destroy   // destroy: called on runtime teardown

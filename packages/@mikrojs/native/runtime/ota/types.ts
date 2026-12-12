@@ -58,8 +58,9 @@ export interface Update {
   /** Append downloaded bytes. Enforces the size limit as bytes arrive. */
   write(bytes: Uint8Array): Result<void, OtaWriteError>
 
-  /** Verify the staged build against the checksum and size, then stage it for install.
-   *  Defaults to installing on the next boot; pass `{install: 'now'}` to install in place. */
+  /** Verify the staged build against the checksum and size, then stage it for
+   *  install. Accepts `{trialBoots?, requireConfirm?}` overrides; the install
+   *  mode (`'next-boot'` or `'now'`) comes from `applyOffer`. */
   finish(options?: InstallOptions): Result<void, OtaError>
 
   /** Discard the staging session. */

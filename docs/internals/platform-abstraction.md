@@ -122,7 +122,7 @@ The standalone library tests use the POSIX platform. The Node.js addon has its o
 
 ### Memory and filesystem info
 
-These functions feed `sys.info()` in JavaScript, which reports free heap, total memory, and filesystem usage. They are informational only; the runtime does not use them for decisions.
+These functions feed `memoryUsage()` and `storageUsage()` in `mikro/sys`, which report free heap, total memory, and filesystem usage. They are informational only; the runtime does not use them for control decisions.
 
 ### I/O
 
@@ -156,7 +156,7 @@ To port Mikro.js to a new platform:
 2. Call `MIK_SetPlatform()` with your implementation before creating a runtime
 3. Build the standalone library (`packages/@mikrojs/native/`) against your platform's toolchain
 
-The minimum viable implementation needs `get_boot_us`, `random`, `yield`, and the I/O functions. Memory/filesystem info can return zeros and `get_device_id` can return NULL initially.
+The minimum viable implementation needs `get_boot_us`, `get_rtc_us`, `random`, `yield`, `restart`, `get_device_id` (returning a non-empty string), and the I/O functions. Memory and filesystem info hooks can return zeros initially.
 
 That runs JavaScript. Deploys, `mikro env`, `mikro test` and OTA are portable too (`src/mik_deploy.cpp`, `mik_config.cpp`, `mik_test_supervisor.cpp`, `mik_ota.cpp`), and a port gets them by providing storage and calling their entry points:
 

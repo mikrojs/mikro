@@ -40,7 +40,7 @@ if (!result.ok) return result
 
 **Severity:** error
 
-Flags `throw` statements. Expected errors should be returned as `Result` types. For truly unrecoverable situations, use `panic()` from `mikro/sys`.
+Flags `throw` statements. Return expected errors as `Result` values instead. For unrecoverable situations, use `panic()` from `mikro/sys`.
 
 ```typescript
 // Bad
@@ -57,7 +57,7 @@ panic('sensor hardware is missing')
 
 **Severity:** error
 
-Flags `try/catch` blocks. Since Mikro.js functions return `Result` types, `try/catch` shouldn't be needed. `try/finally` for cleanup is allowed.
+Flags `try/catch` blocks. Mikro.js functions return `Result` values, so `try/catch` is not necessary. `try/finally` for cleanup is allowed.
 
 ```typescript
 // Bad
@@ -141,7 +141,7 @@ async function readSensor(): Promise<Result<number, GpioError>> {
 
 **Severity:** error
 
-Flags `.catch()` on promises. Async errors should be returned as `Result` types, not caught with `.catch()`.
+Flags `.catch()` on promises. Return async errors as `Result` values instead of catching them with `.catch()`.
 
 ```typescript
 // Bad
@@ -171,6 +171,18 @@ Flags access to the `Intl` API. The Intl API is not available in QuickJS-NG. Use
 **Severity:** error
 
 Flags access to the `Temporal` API. The Temporal API is not available in QuickJS-NG. Use `Date` or a lightweight library instead.
+
+### `@mikrojs/no-bigint` {#no-bigint}
+
+**Severity:** error
+
+Flags `BigInt` literals (such as `1n`), `BigInt(...)`, `BigInt.*`, `BigInt64Array`, and `BigUint64Array`. The `BigInt` intrinsic is omitted from the Mikro.js runtime to save flash and RAM.
+
+### `@mikrojs/no-device-imports-in-config` {#no-device-imports-in-config}
+
+**Severity:** error
+
+Flags `mikro/*` imports and exports inside build-time config files (the rule defaults to `mikro.config.ts` and `mikro.config.js`, configurable with `{configFiles: string[]}`; the recommended ESLint config lints only `.ts` and `.tsx` files). Config files run in Node.js on the host, where device runtime modules do not exist. Import config helpers such as `defineConfig` from `'mikro'` instead.
 
 ### `@mikrojs/no-package-json-import` {#no-package-json-import}
 

@@ -15,10 +15,10 @@ The spec has two parts:
 
 - **Required.** The endpoints that the fixed Mikro.js code (the CLI and the runtime) calls.
   Implement these and the whole toolchain works against your server unchanged.
-- **Advisory.** The check-in protocol that the reference device app and the reference registry
-  use. Adopt it unless one of the [reasons to replace it](#advisory-the-reference-check-in-protocol)
-  applies. The device side of a check-in is application code that you write and own, so you can
-  replace this half entirely, as long as the required half still holds.
+- **Advisory.** The check-in protocol that the built-in device client (`mikro/ota/client`) and
+  the reference registry use. Adopt it unless one of the
+  [reasons to replace it](#advisory-the-reference-check-in-protocol) applies. You can replace this
+  half with your own app code on top of `mikro/ota`, as long as the required half still holds.
 
 ## Background
 
@@ -190,22 +190,18 @@ the micro sign to Greek mu, and superscript digits to plain ones, so normalizing
 unchanged republish conflict with nothing to show for it. Unit keys are ASCII precisely
 so this cannot bite them.
 
-Reject with a `400`, at publish, what
-config sync could never serve: a schema containing `unknown()`, an `optional()` wrapping an
-object or an array (an overlay needs every absence to mean exactly one thing; see
-[Config sync](#config-sync)), a node kind you do not know, a `default` in a position where it
-could never apply (on an `object()`, on an `optional()` or the node it wraps, or anywhere
-inside an `array`, `tuple`, `union`, or `taggedUnion`, each of which is filled from its own
-whole-value default or not at all), an empty `union` or a branchless `taggedUnion`
-(unsatisfiable, so they could only fail at serve), `__proto__`, `constructor` or `prototype`
-as a field name or branch tag (writing one through `out[key]` reaches the prototype rather
-than a property), a serialized size over 32 KiB,
-nesting more than 8 levels deep, or a schema whose materialized defaults alone encode over the
-4 KiB effective-document cap. The defaults are part of every effective document, so with
-defaults that big every authored config would exceed the cap and rule 5 would pause every
-rollout, discovered one device at a time. Publish is where the author
-can still rename a field or add a default; storing a schema and failing at serve time helps
-nobody.
+At publish time, reject a config schema with `400` if it violates any of these rules:
+
+- It contains `unknown()`.
+- It wraps an `object()` or `array()` in `optional()` (an overlay needs every absence to mean one thing; see [Config sync](#config-sync)).
+- It contains an unrecognized node kind.
+- It places `default` where it can never apply: on an `object()`, on an `optional()` or its inner node, or anywhere inside an `array`, `tuple`, `union`, or `taggedUnion` (each of those fills from its own whole-value default or not at all).
+- It contains an empty `union` or a branchless `taggedUnion` (unsatisfiable, so it would always fail at serve time).
+- It uses `__proto__`, `constructor`, or `prototype` as a field name or branch tag.
+- Its serialized size exceeds 32 KiB, or its nesting exceeds 8 levels.
+- Its materialized defaults alone encode to more than the 4 KiB effective-document cap (otherwise every authored config would exceed the cap and rule 5 would pause every rollout).
+
+Rejecting invalid schemas at publish time lets the author rename a field or adjust a default immediately, instead of failing later at serve time.
 
 Annotations count toward release identity like anything else in the schema, so correcting a typo
 in a `description` and republishing the same version is a conflict. That is deliberate: a version
@@ -294,7 +290,7 @@ authenticated, so the registry is trusted to say where the build lives, includin
 store on a different host. (`allowInsecure` lets development setups accept `http`.)
 
 The download must serve the exact bytes at `url`. **Range requests are recommended**
-(`Accept-Ranges: bytes`, then `206` with `Content-Range`). The reference client streams the build
+(`Accept-Ranges: bytes`, then `206` with `Content-Range`). The built-in client (`mikro/ota/client`) streams the build
 straight to flash and resumes an interrupted download from what it already has, so a dropped
 connection costs only the remaining bytes. Answering `200` with the whole build is also correct;
 the client skips the prefix it already holds. Static storage (S3, a CDN, nginx) provides ranges
@@ -305,7 +301,7 @@ whatever the URL needs. A registry may pick any of these:
 
 - **The device update key**, which is what the reference registry uses. The download takes the
   same update key as the check-in and answers `401` before revealing whether a build exists, so
-  de-enrolling a device stops it downloading. The reference client sends the update key only when
+  de-enrolling a device stops it downloading. The built-in client sends the update key only when
   the URL is on the same origin as the registry it enrolled against, so a URL pointing elsewhere
   never receives it.
 - **A signed URL** issued at check-in: short-lived, with the signature in the query string.
@@ -436,14 +432,7 @@ started the session ever sees it. Given that, a registry must:
   the login flow closed for every operator, and the exemption gives an attacker nothing, since
   using it means already knowing the credential.
 
-Per-address limiting needs the peer address, and a `fetch` handler is not given one: a `Request`
-has headers, not a socket. The host adapter has to supply it. The reference Node adapter reads
-the connection's remote address and sets it as an internal header (`mikro-client-ip`), overwriting
-anything the client sent so it cannot be spoofed, and the registry reads the address from there. A
-custom adapter (a Worker, a different server) has to do the same from whatever its platform
-exposes, such as `request.cf` or a trusted `X-Forwarded-For` hop. Without it, every caller shares
-one bucket and per-address limiting does nothing. The global bucket still applies, so guessing is
-still bounded, but the per-address defence is only as good as the adapter makes it.
+Per-address limiting needs the peer address, and a `fetch` handler is not given one because a `Request` has headers rather than a socket. The host adapter must supply it. The reference Node adapter reads the connection's remote address and sets it as an internal header (`mikro-client-ip`), overwriting anything the client sent so it cannot be spoofed. A custom adapter (a Worker or another server) must do the same from whatever its platform exposes, such as `request.cf` or a trusted `X-Forwarded-For` hop. When `mikro-client-ip` is absent, per-address bucketing is skipped (so callers are not merged into one shared lockout bucket) and only the global bucket applies. Guessing is still bounded by the global bucket, but per-address defence depends on the adapter.
 
 **The rate-limiting rules above are the reference's realization of a smaller, model-independent
 invariant.** State it directly if your credential model is not a shared password. There are two
@@ -474,32 +463,29 @@ large space reveals nothing) and is what lets a correct secret bypass a backing-
 "fix" it by moving the global check to admission, which would break that exemption. This is the same
 reasoning as RFC 8628 §5.1's guidance on brute-forcing the user code.
 
-Browser login mints **a single token**, not one per operation, and it has to authorize
+Browser login issues **a single token**, not one per operation, and it has to authorize
 everything the CLI does over a connection: publishing and releasing builds (§2) and enrolling
 devices (§4). The
 CLI never parses it, like every other token here. The `app` context lets the registry scope it to
 one project: a token good for publishing that one app and enrolling that app's devices, rather
 than inheriting the approving user's full authority.
 
-**Tokens expire and can be revoked.** A minted token carries an expiry (the reference
+**Tokens expire and can be revoked.** An issued token carries an expiry (the reference
 implementation uses 90 days) and is refused past it. A stored token with no readable expiry is
 treated as expired, not as eternal. Record a coarse last-used time so an operator can see which
 tokens are still live. The reference implementation exposes these to the registry secret only (a
-minted token gets `403`):
+browser-issued token gets `403`):
 
 - `GET /auth/tokens`, returning `{tokens: [{tokenHash, app?, createdAt, expiresAt, lastUsedAt?}]}`.
   It returns hashes, never tokens: the hash is how a token is named after it has been handed out.
 - `DELETE /auth/tokens/:tokenHash`, returning `200`, or `404` if there is no such token. The token
   stops working immediately.
 
-Because a token can be revoked, the CLI treats a `401` on a token that was working as "this token
-is gone" and points the user back at `mikro ota setup`, rather than retrying it as a temporary
-failure.
+Because a token can be revoked, the CLI does not retry a `401` as a temporary failure: `mikro ota enroll` points the user back to `mikro ota setup`, while `mikro ota push` and `mikro ota release` print the HTTP error status.
 
 **Discovery is the endpoint itself.** `mikro ota setup` sends `POST /auth/sessions`, and a `404`
 or `405` means the registry does not support browser login. No `401` anywhere needs a special
-shape: a rejected command points the user at `mikro ota setup`, which finds out again whether
-login is supported on its next run.
+format: re-running `mikro ota setup` checks again whether login is supported.
 
 Security notes. The `code` is the only thing needed to claim the token, so it must be
 high-entropy (128 bits or more), short-lived (minutes), and known only to the CLI that started the
@@ -510,15 +496,13 @@ comparing digests of both sides rather than the secrets directly.
 
 ## Advisory: the reference check-in protocol
 
-The device side of a check-in is application code, so none of this section binds you. It is what
-the reference client and the reference registry speak, and what the hosted mikro-registry builds
-on. Replace it freely, and keep the required half.
-
-Nothing in the fixed Mikro.js code sends the check-in request: the CLI and the runtime never call
-`/checkin`. Only the reference `examples/ota/app/updates.ts`, a file you copy and own, does. The
-runtime gives you the pieces around it: `ota.report()`, `ota.settle()`, `ota.applyOffer` (with
-a download callback you write), `ota.bearer()`, `ota.registry()`, and `ota.reconcile()`. How the device asks
-a server what to run is up to you. Reasons to write your own instead of adopting this one:
+This section is optional: none of it binds you. It is what the built-in device client
+(`mikro/ota/client`, used by `examples/ota` via `otaClient.watch()`) and the reference registry
+speak, and what the hosted mikro-registry builds on. To use a custom transport or existing fleet
+backend instead, skip `mikro/ota/client` and call the lower-level `mikro/ota` primitives directly
+(`ota.report()`, `ota.settle()`, `ota.applyOffer()`, `ota.bearer()`, `ota.registry()`, and
+`ota.reconcile()`), while keeping the required half. Reasons to write your own client instead of
+adopting this protocol:
 
 - **A different transport.** This is an HTTPS `POST`. Devices on MQTT, CoAP (Thread or another
   mesh), BLE, or LoRaWAN run the "is there an update?" exchange over that instead. `applyOffer`
@@ -614,7 +598,7 @@ than clearing it, so the gate keeps using the most recent report.
 A registry that uses `free` should offer a build only when its `size` fits, and **withhold the
 offer entirely rather than offering a smaller build**. The device is asking for the newest build
 it can hold, not the largest one that happens to fit. The value is the bytes free where the build
-is downloaded and staged, which the reference client reads from the app filesystem
+is downloaded and staged, which the built-in client reads from the app filesystem
 (`storageUsage().free` in `mikro/sys`).
 
 The response is the offer object from the required half, or nothing, plus the optional `name`
@@ -777,7 +761,7 @@ _offered_ release, staged with the build and applied together with it, so the ne
 its trial with the config that matches it. A response without an offer carries the config for
 the _running_ release. `config.version` states the choice either way. During a trial the running
 build is the trial build, so a check-in made mid-trial is answered against the trial's release;
-if the trial rolls back, the reference client restores the previous document together with the
+if the trial rolls back, the built-in client restores the previous document together with the
 previous build and echoes its token again, and the next check-in reconciles as usual. One edit
 therefore waits: a change to the running release's config while an offer is pending is not
 delivered until the offer settles, and self-heals at the first check-in after adopt or rollback.
@@ -1035,8 +1019,6 @@ channel's current one, or track a per-channel counter that only moves forward.
 
 ## References
 
-- **The reference client is `examples/ota/app/updates.ts`** in the Mikro.js repo, an example you
-  copy and adapt rather than a fixed client: it shows the `/checkin` request, how it consumes an
-  offer (`ota.settle`), and the streaming download.
+- **The built-in client (`mikro/ota/client`)** implements the `/checkin` request, `settle`, and streaming download over HTTPS; see the [`ota/client` API reference](/api/ota-client) and [`examples/ota`](https://github.com/mikrojs/mikro/tree/main/examples/ota).
 - Device and CLI behavior: the [Over-the-air Updates guide](/ota) and the
   [`ota` API reference](/api/ota).

@@ -68,15 +68,27 @@ Set your WiFi credentials, then deploy:
 ::: code-group
 
 ```sh [pnpm]
-cp .env.example .env   # fill in WIFI_SSID and WIFI_PASSPHRASE
-pnpm mikro flash       # only needed once per board
-pnpm mikro dev         # develop on connected device
+cp .env.example .env      # fill in WIFI_SSID and WIFI_PASSPHRASE
+pnpm mikro flash            # only needed once per board
+pnpm mikro dev              # develop on connected device
 ```
 
 ```sh [npm]
-cp .env.example .env   # fill in WIFI_SSID and WIFI_PASSPHRASE
-npx mikro flash        # only needed once per board
-npx mikro dev          # develop on connected device
+cp .env.example .env      # fill in WIFI_SSID and WIFI_PASSPHRASE
+npx mikro flash           # only needed once per board
+npx mikro dev             # develop on connected device
+```
+
+```sh [yarn]
+cp .env.example .env      # fill in WIFI_SSID and WIFI_PASSPHRASE
+yarn mikro flash          # only needed once per board
+yarn mikro dev            # develop on connected device
+```
+
+```sh [bun]
+cp .env.example .env      # fill in WIFI_SSID and WIFI_PASSPHRASE
+bunx mikro flash          # only needed once per board
+bunx mikro dev            # develop on connected device
 ```
 
 :::

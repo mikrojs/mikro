@@ -90,6 +90,28 @@ if (connected.ok) {
 
 5. **Reach.** UDP multicast travels as far as the LAN allows: most home routers forward `224.0.0.0/4` within a single broadcast domain but not across VLANs or the public internet. For mesh-wide discovery, use Thread (IPv6 multicast routes across the mesh).
 
+## Create project
+
+::: code-group
+
+```sh [pnpm]
+pnpm create mikro --template udp-discovery
+```
+
+```sh [npm]
+npm create mikro -- --template udp-discovery
+```
+
+```sh [yarn]
+yarn create mikro --template udp-discovery
+```
+
+```sh [bun]
+bun create mikro --template udp-discovery
+```
+
+:::
+
 ## Run it
 
 ::: code-group

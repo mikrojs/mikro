@@ -20,10 +20,6 @@ The classic first program: blink an LED on and off. Uses the [gpio](/api/gpio) a
 ```ts twoslash
 import {DigitalOut} from 'mikro/gpio'
 import {sleep} from 'mikro/sleep'
-import {memoryUsage} from 'mikro/sys'
-
-const mem = memoryUsage()
-console.log('free heap: %dKB', (mem.heapTotal - mem.heapUsed) / 1000)
 
 // GPIO 15 is the built-in LED on XIAO ESP32C6. Replace with your board's LED pin.
 const led = DigitalOut(15).orPanic('Failed to configure LED pin')
@@ -31,13 +27,7 @@ const led = DigitalOut(15).orPanic('Failed to configure LED pin')
 let level: 0 | 1 = 0
 while (true) {
   level = level ? 0 : 1
-  console.log(level ? 'HIGH' : 'LOW')
-
-  const mem = memoryUsage()
-  console.log('free memory: %dKB', (mem.heapTotal - mem.heapUsed) / 1000)
-
   led.write(level)
-
   await sleep(1000)
 }
 ```
@@ -46,20 +36,18 @@ while (true) {
 <template #wiring>
 <BlinkyDiagram />
 
-Connect the LED's longer leg (anode) to GPIO 15 through a 220-ohm resistor. Connect the shorter leg (cathode) to GND. If your board has a built-in LED, check the board documentation for its GPIO number.
+Connect the LED's longer leg (anode) to GPIO 15 through a 330-ohm resistor. Connect the shorter leg (cathode) to GND. If your board has a built-in LED, check the board documentation for its GPIO number.
 
 </template>
 </CodeWiringTabs>
 
 ## Walkthrough
 
-1. **Memory check.** `memoryUsage()` reports heap usage at startup. Useful for spotting leaks over time.
+1. **Pin setup.** `DigitalOut(15)` claims GPIO 15 (the built-in LED on XIAO ESP32C6) and configures it as an output. `.orPanic()` stops with a clear message if setup fails (for example, on an invalid GPIO number or a pin that is already in use).
 
-2. **Pin setup.** `DigitalOut(15)` claims GPIO 15 (the LED on XIAO ESP32C6) and configures it as an output. `.orPanic()` crashes with a clear message if this fails (for example on an invalid GPIO number, or a GPIO pin that is already in use).
+2. **Main loop.** Toggles `level` between `0` and `1` and writes it to the pin every second.
 
-3. **Main loop.** Switches the pin between `0` and `1` every second.
-
-4. **Async delay.** `await sleep(1000)` pauses for 1 second.
+3. **Async delay.** `await sleep(1000)` pauses for 1 second without blocking the event loop.
 
 ## Create project
 
@@ -113,6 +101,6 @@ bunx mikro dev
 
 :::
 
-The LED blinks, and the console prints memory usage every second.
+The LED blinks on and off every second.
 
 [View source on GitHub](https://github.com/mikrojs/mikro/tree/main/examples/blinky)
