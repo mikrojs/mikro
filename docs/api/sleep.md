@@ -116,7 +116,9 @@ Wake when an RTC-capable GPIO reaches `level`. **ESP32, ESP32-S2, ESP32-S3 only*
 
 ### `ext1` (deep sleep)
 
-Wake as soon as any of the RTC-capable `gpios` matches `mode`: `'any-low'` fires when one goes low; `'any-high'` fires when one goes high.
+Wake as soon as any of the RTC-capable `gpios` matches `mode`: `'any-low'` fires when one pin goes low, and `'any-high'` fires when one pin goes high.
+
+On the original ESP32, the EXT1 hardware cannot wake on `'any-low'` with more than one pin (it requires all selected pins to be low). Multi-pin `{mode: 'any-low'}` throws on the original ESP32; single-pin works, and `'any-high'` works with any number of pins. Newer chips (ESP32-C5, ESP32-C6, ESP32-S2, ESP32-S3) support multi-pin `'any-low'`.
 
 ### `RtcGpio`
 

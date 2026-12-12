@@ -227,24 +227,24 @@ describe('storage', () => {
 })
 ```
 
-If `beforeAll` throws, all tests in the suite are skipped. If `beforeEach` throws, that test fails. `afterAll` and `afterEach` errors are non-fatal.
+If `beforeAll` throws, every non-`todo` test in the suite fails. If `beforeEach` throws, that test fails. `afterAll` and `afterEach` errors are non-fatal.
 
 ### Assertions
 
 The `assert` object provides common assertion methods:
 
-| Method                         | Description                              |
-| ------------------------------ | ---------------------------------------- |
-| `assert.equal(a, b)`           | Strict equality (`Object.is`)            |
-| `assert.notEqual(a, b)`        | Strict inequality                        |
-| `assert.truthy(value)`         | Truthy check                             |
-| `assert.deepEqual(a, b)`       | Deep equality (JSON comparison)          |
-| `assert.throws(fn)`            | Expects function to throw                |
-| `assert.rejects(fn)`           | Expects async function to reject         |
-| `assert.type(value, type)`     | `typeof` check                           |
-| `assert.instance(value, ctor)` | `instanceof` check                       |
-| `assert.ok(result)`            | Asserts `Result` is ok, returns value    |
-| `assert.err(result)`           | Asserts `Result` is error, returns error |
+| Method                         | Description                                                   |
+| ------------------------------ | ------------------------------------------------------------- |
+| `assert.equal(a, b)`           | Strict equality (`Object.is`)                                 |
+| `assert.notEqual(a, b)`        | Strict inequality                                             |
+| `assert.truthy(value)`         | Truthy check                                                  |
+| `assert.deepEqual(a, b)`       | Deep equality (JSON comparison)                               |
+| `assert.throws(fn)`            | Expects function to throw                                     |
+| `assert.rejects(fn)`           | Expects async function to reject                              |
+| `assert.type(value, type)`     | `typeof` check                                                |
+| `assert.instance(value, ctor)` | `instanceof` check                                            |
+| `assert.ok(result)`            | Asserts `Result` is ok and narrows `result` to `OkResult`     |
+| `assert.err(result)`           | Asserts `Result` is error and narrows `result` to `ErrResult` |
 
 See the full [`mikro/test` API reference](/api/test) for details.
 

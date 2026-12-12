@@ -9,7 +9,7 @@ description: Network time synchronization
 import {sntp} from 'mikro/sntp'
 ```
 
-Synchronize the system clock with an NTP server. SNTP is a lightweight variant of NTP suitable for microcontrollers. The default export is an `Sntp` singleton.
+Synchronize the system clock with an NTP server. SNTP is a lightweight variant of NTP suitable for microcontrollers. The `sntp` named export is an `Sntp` singleton.
 
 ## Usage
 

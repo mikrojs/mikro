@@ -21,6 +21,7 @@ Each example is a standalone project you can use as a starting point.
 | [RTC Counter](/examples/rtc-counter)             | Intermediate | Count wake-ups from deep sleep using RTC memory |
 | [NeoPixel](/examples/neopixel)                   | Intermediate | Animated RGB LED patterns                       |
 | [UART](/examples/uart)                           | Intermediate | Serial communication with UART loopback         |
+| [Network Mic](/examples/network-mic)             | Advanced     | Stream audio from an I2S microphone over HTTP   |
 | [BLE Beacon](/examples/ble-beacon)               | Intermediate | Broadcast sensor readings over BLE              |
 | [BLE GATT](/examples/ble-gatt)                   | Advanced     | Connectable GATT peripheral with notify         |
 

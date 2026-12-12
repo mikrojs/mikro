@@ -29,6 +29,7 @@ These options are bundled into the deployed app and read by the firmware at boot
 | `watchdog.awake`     | `number`            | off                              | Max ms awake per wake cycle                      |
 | `stackSize`          | `number` (bytes)    | firmware default                 | QuickJS C stack size                             |
 | `memReserved`        | `number` (bytes)    | 64 KB, 16 KB without radios      | Heap reserved for native subsystems              |
+| `fsReadMax`          | `number \| string`  | `65536` (64 KiB)                 | Max bytes a single `readFile()` call can read    |
 | `wifi.country`       | `WifiCountryCode`   | none                             | WiFi regulatory country code                     |
 | `wifi.hostname`      | `string`            | device name, else `mikrojs-<id>` | DHCP hostname advertised by the STA interface    |
 | `matter.vendorName`  | `string`            | `'Mikro.js'`                     | Vendor name a Matter device reports              |
@@ -96,9 +97,15 @@ The default is 64 KB, or 16 KB on firmware built without WiFi and BLE (such as t
 
 Use `/mem` in the REPL to verify: the **System** line should have a comfortable cushion over the **QuickJS** line. See [Configuring memReserved](/developing-for-microcontrollers#configuring-memreserved) for more guidance.
 
+### `fsReadMax`
+
+Maximum size in bytes for a single [`readFile()`](/api/fs#readfile-path) call (default `65536` / 64 KiB). Accepts a number of bytes or a string with a `K`, `M`, or `G` suffix (for example `'256k'`). Larger files return an `FSError` with `name: 'TooLarge'`. Use [`readStream()`](/api/fs#readstream-path-options) for larger files.
+
 ### `wifi.country`
 
-Two-letter [ISO 3166-1](https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) country code for WiFi regulatory domain. Controls which channels and power levels are available. Set this to your country to comply with local regulations and get the best WiFi performance. When unset, ESP-IDF defaults to world safe mode (`"01"`, channels 1-11). The full list of supported codes is defined by the [ESP-IDF regulatory database](https://github.com/espressif/esp-idf/blob/v6.0/components/esp_wifi/regulatory/esp_wifi_regulatory.txt) (168 countries/regions).
+Two-letter [ISO 3166-1](https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) country code for the WiFi regulatory domain. It controls which channels and transmit power levels are allowed. Set this to your country code before using WiFi. When `wifi.country` is unset, `wifi.connect()`, `wifi.scan()`, and `wifi.ap.start()` return a `CountryNotSet` error.
+
+Accepts any `WifiCountryCode` from the [ESP-IDF regulatory database](https://github.com/espressif/esp-idf/blob/v6.0/components/esp_wifi/regulatory/esp_wifi_regulatory.txt).
 
 ### `wifi.hostname`
 
@@ -213,10 +220,11 @@ The files deploy as they are. The build fails when a pattern matches no files or
 
 Options that tell the CLI which board and firmware the project is for. They are read on the host and stripped from the config before deploying.
 
-| Option     | Type                           | Default | Description                                            |
-| ---------- | ------------------------------ | ------- | ------------------------------------------------------ |
-| `board`    | `string`                       | none    | The board this project targets, e.g. `esp32c6-generic` |
-| `features` | `('wifi' \| 'ble' \| 'i2s')[]` | none    | Firmware features the app needs beyond its imports     |
+| Option            | Type                                       | Default | Description                                                            |
+| ----------------- | ------------------------------------------ | ------- | ---------------------------------------------------------------------- |
+| `board`           | `string`                                   | none    | The board this project targets, for example `esp32c6-generic`          |
+| `features`        | `('wifi' \| 'ble' \| 'i2s' \| 'matter')[]` | none    | Firmware features the app needs beyond its static imports              |
+| `otaConfigSchema` | `Schema`                                   | none    | Runtime config schema serialized into the OTA manifest for config sync |
 
 ### `board` {#board}
 
@@ -226,18 +234,19 @@ A board's name is the name its firmware reports, usually the name of its [board 
 
 ### `features` {#features}
 
-Four modules each need a firmware feature:
+Five modules each require a firmware feature:
 
-| Module              | Feature |
-| ------------------- | ------- |
-| `mikro/wifi`        | `wifi`  |
-| `mikro/http/server` | `wifi`  |
-| `mikro/ble`         | `ble`   |
-| `mikro/i2s`         | `i2s`   |
+| Module              | Feature  |
+| ------------------- | -------- |
+| `mikro/wifi`        | `wifi`   |
+| `mikro/http/server` | `wifi`   |
+| `mikro/ble`         | `ble`    |
+| `mikro/i2s`         | `i2s`    |
+| `mikro/matter`      | `matter` |
 
-The build works out which features the app needs from its imports, and `mikro deploy`, `mikro dev` and `mikro test` stop when the connected firmware lacks one of them. The stock firmware has all three, so this only comes up with custom firmware that leaves a feature out.
+The build detects required features from static imports. `mikro deploy`, `mikro dev`, and `mikro test` stop when the connected device firmware lacks a required feature. This applies to custom firmware, leaner stock images (`no-ble`, `no-wifi`, `no-ble+no-wifi`), and the `matter` image (which includes `matter` and omits `ble`).
 
-An import counts when it is a static `import`. A module that the app only ever loads with `import('mikro/ble')` does not count, so the deploy goes through and the `import()` fails on a device without BLE. List the feature in `features` when the app cannot do without it:
+Dynamic `import('mikro/ble')` calls are not counted automatically, so a deploy succeeds and the `import()` fails at runtime on firmware without BLE. List the feature in `features` when the app requires it:
 
 ```ts
 import {defineConfig} from 'mikro'
@@ -248,6 +257,10 @@ export default defineConfig({
 ```
 
 Firmware that predates feature reporting is never checked.
+
+### `otaConfigSchema` {#otaconfigschema}
+
+Declares the [`mikro/schema`](/api/schema) schema for operator-editable device configuration in [over-the-air updates](/ota#device-config). The build validates the schema, serializes it into the OTA manifest on the host, and strips `otaConfigSchema` from the config deployed to the device.
 
 ### TypeScript presets {#tsconfig-presets}
 
@@ -281,11 +294,11 @@ The `sim.fsLimit` default matches the generic firmware's [filesystem](/developin
 
 Put shared config at the top level and override it per environment under `env`. There are three environments, each tied to commands:
 
-| Environment   | Commands                                        |
-| ------------- | ----------------------------------------------- |
-| `production`  | `mikro deploy`, `mikro build`                   |
-| `development` | `mikro dev`, `mikro sim deploy`/`dev`/`profile` |
-| `test`        | `mikro test`, `mikro sim test`                  |
+| Environment   | Commands                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------- |
+| `production`  | `mikro deploy`, `mikro build`, `mikro ota pack`, `mikro ota push`, `mikro logs pull`/`reset`, `mikro profile` |
+| `development` | `mikro dev`, `mikro sim deploy`/`dev`/`profile`                                                               |
+| `test`        | `mikro test`, `mikro sim test`                                                                                |
 
 The active environment's overrides are merged over the base. The `env` map itself is not deployed:
 

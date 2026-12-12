@@ -114,6 +114,7 @@ export default defineConfig({
           {text: 'UDP Discovery', link: '/examples/udp-discovery'},
           {text: 'NeoPixel', link: '/examples/neopixel'},
           {text: 'SNTP', link: '/examples/sntp'},
+          {text: 'RTC Counter', link: '/examples/rtc-counter'},
           {text: 'UART', link: '/examples/uart'},
           {text: 'Network Mic', link: '/examples/network-mic'},
           {text: 'BLE Beacon', link: '/examples/ble-beacon'},

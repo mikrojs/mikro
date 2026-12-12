@@ -205,14 +205,7 @@ in pieces. Delivery is otherwise unchanged: a document goes on trial, is rolled 
 failure, and its `rev` is echoed on the next check-in.
 [The registry spec](/registry-spec#config-sync) carries the normative rules.
 
-The first read of each boot also accounts the config trial: a freshly delivered document that
-is never followed by a completed check-in (say it names a GPIO this board does not have and
-the app crashes on it) is rolled back by the read itself once the trial boots run out, the
-previous document restored, and the failure reported to the registry as `configError` on the
-next check-in. This lives in the read because a config-caused crash can fire before any
-check-in runs, but never before the app reads the config that causes it. Only a read that
-actually serves the stored document is charged: a boot that runs on the defaults never spends a
-trial boot.
+The first `ota.config()` call on each boot also counts toward the config trial. If a freshly delivered document causes a crash (for example, it names a GPIO pin that the board does not have) and no check-in completes, the trial runs out of boots. On the next read, `ota.config()` restores the previous document. The device then reports the failure to the registry as `configError` on the next check-in. This check lives in `ota.config()` because a bad config can crash the app before any check-in runs, but never before the app reads the config. Only a read that serves the stored document spends a trial boot; a boot that runs on defaults spends none.
 
 ### ota.decline(checksum, reason, detail?)
 
@@ -239,12 +232,7 @@ if (myDownloadBudgetSpent(offer.checksum)) {
 }
 ```
 
-The record is persisted on the device: on a wake-cycle device the decline lands after that
-wake's check-in, so it must survive the sleep to make the next one. Recording again
-overwrites; only the last decline stands. Throws a `TypeError` on a checksum that is not 64
-lowercase hex characters or a reason past 64 characters, since the registry would reject the
-whole check-in body over the malformed field. `detail` is free text and is cut to 256
-characters instead.
+The record is persisted on the device. On a wake-cycle device, the decline is recorded after that wake's check-in, so it must survive sleep to reach the next check-in. Calling `decline()` again overwrites the previous record, so only the last decline stands. It throws a `TypeError` if `checksum` is not 64 lowercase hex characters, if `reason` is not a non-empty string of at most 64 characters, or if `detail` is provided and is not a string. `detail` is truncated to 256 characters.
 
 ### ota.report()
 
@@ -252,11 +240,7 @@ characters instead.
 report(): CheckinReport
 ```
 
-The check-in body the device owes its registry, assembled: identity, the running build,
-the device name pair, free storage, a pending `lastInstall` report, a recorded `lastDecline`,
-and the config echo. It replaces gathering the fields by hand, and it sends the same facts
-the built-in client does. Field shapes match the wire, so a client (or the server proxying
-for it) can forward fields verbatim into `POST /api/v1/checkin`.
+Assembles the check-in body for the registry: identity, the running build, the device name pair, free storage, a pending `lastInstall` report, a recorded `lastDecline`, and the config echo. Unlike the built-in client, `ota.report()` does not include `board`. Fields match the wire format, so a custom client or proxy can forward them directly into `POST /api/v1/checkin`.
 
 ```ts
 ota.reconcile()
@@ -338,7 +322,7 @@ interface Update {
   write(bytes: Uint8Array): Result<void, OtaWriteError>
 
   // Verify the staged build against the checksum and size, then stage it for install.
-  // Defaults to installing on the next boot; pass {install: 'now'} to install in place.
+  // Accepts `trialBoots` and `requireConfirm` overrides (pass `install: 'now'` to `applyOffer`).
   finish(options?: InstallOptions): Result<void, OtaError>
 
   // Discard the staging session.

@@ -9,7 +9,7 @@ description: WiFi station and access point
 import {wifi} from 'mikro/wifi'
 ```
 
-The default export is a `Wifi` singleton. Use it to connect to networks, scan for access points, and start an AP.
+The `wifi` named export is a `Wifi` singleton. Use it to connect to networks, scan for access points, and start an AP.
 
 ## Connecting
 
@@ -113,15 +113,15 @@ ipConfig(opts: StaticIpConfig): Result<void, WifiError>
 
 ## Station properties
 
-| Property        | Type                           | Description                                         |
-| --------------- | ------------------------------ | --------------------------------------------------- |
-| `isConnected`   | `boolean`                      | Whether the station is connected                    |
-| `mac`           | `string` (readonly)            | MAC address                                         |
-| `hostname`      | `string \| undefined`          | Hostname (read/write)                               |
-| `txPower`       | `number` (readonly)            | Transmit power in dBm; set via `connect({txPower})` |
-| `rssiThreshold` | `number`                       | Low-RSSI event threshold (read/write)               |
-| `powerSave`     | `PowerSaveMode`                | Power save mode: `'none'`, `'min'`, `'max'`         |
-| `country`       | `WifiCountryCode \| undefined` | Regulatory country code                             |
+| Property        | Type                                      | Description                                                              |
+| --------------- | ----------------------------------------- | ------------------------------------------------------------------------ |
+| `isConnected`   | `boolean`                                 | Whether the station is connected                                         |
+| `mac`           | `string` (readonly)                       | MAC address                                                              |
+| `hostname`      | `string \| undefined` (readonly)          | Hostname (set via [`wifi.hostname`](/config#wifi-hostname))              |
+| `txPower`       | `number` (readonly)                       | Transmit power in dBm; set via `connect({txPower})`                      |
+| `rssiThreshold` | `number`                                  | Low-RSSI event threshold (read/write)                                    |
+| `powerSave`     | `PowerSaveMode`                           | Power save mode: `'none'`, `'min'`, `'max'`                              |
+| `country`       | `WifiCountryCode \| undefined` (readonly) | Regulatory country code (set via [`wifi.country`](/config#wifi-country)) |
 
 ## Station events
 

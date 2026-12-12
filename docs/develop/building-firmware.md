@@ -25,8 +25,8 @@ The commands below use [`mikro idf`](/cli#mikro-idf), which runs ESP-IDF's `idf.
 
 ```sh
 cd esp32
-pn mikro idf set-target esp32c6    # or esp32, esp32s3
-pn mikro idf build flash monitor
+mikro idf set-target esp32c6    # or esp32, esp32s3
+mikro idf build flash monitor
 ```
 
 Replace `esp32c6` with your chip. Press `Ctrl+]` to exit the serial monitor.
@@ -38,12 +38,14 @@ The build reports its name as `@mikrojs/firmware-dev`, so the CLI treats it as c
 A [board package](./creating-boards) builds its firmware from its `boards.config.ts`, not in `esp32/`: the config holds each board's chip, settings and native modules. In the package:
 
 ```sh
-pn mikro fw build
+mikro fw build
 ```
 
-`mikro fw build` builds every board in the config and writes each image into the folder that the board's `firmware` export points at. An app that depends on the package flashes that image with `mikro flash`.
+`mikro fw build` builds every board in the config and writes each image into the folder that the board's `firmware` export points to. An app that depends on the package flashes that image with `mikro flash`.
 
-The generic images ship with `mikro`, which is a board package too, built the same way: `pn mikro fw build --board esp32c6-generic` in `packages/mikro` builds the C6's images, the full one and its leaner ones, into `packages/mikro/dist-fw/`. Add `--image full` to build only the full image, or `--parallel 4` to build them at once. While you work on the firmware, `pn fw esp32c6-generic` at the root of the repository builds just the full image for one chip and flashes it (`mikro fw build --flash --image full --board esp32c6-generic`); without the board name it asks which.
+The generic images ship with `mikro`, which is also a board package. Run `mikro fw build --board esp32c6-generic` in `packages/mikro` to build the full and leaner ESP32-C6 images into `packages/mikro/dist-fw/`. Pass `--image full` to build only the full image, or `--parallel 4` to build images in parallel.
+
+During firmware development, run `pnpm fw esp32c6-generic` at the repository root to build and flash only the full image for one chip (`mikro fw build --flash --image full --board esp32c6-generic`). Omit the board name to select interactively.
 
 ## Variant builds
 
@@ -51,7 +53,7 @@ The generic images ship with `mikro`, which is a board package too, built the sa
 
 ```sh
 cd esp32
-pn mikro idf -B build-c6-matter -DIDF_TARGET=esp32c6 -DSDKCONFIG=$PWD/build-c6-matter/sdkconfig -DMIKROJS_EXTRA_SDKCONFIG=$PWD/sdkconfig.matter-c6 build
+mikro idf -B build-c6-matter -DIDF_TARGET=esp32c6 -DSDKCONFIG=$PWD/build-c6-matter/sdkconfig -DMIKROJS_EXTRA_SDKCONFIG=$PWD/sdkconfig.matter-c6 build
 ```
 
 Set it with `-D`, in the environment, or with `set()` in the project's `CMakeLists.txt` before `find_package`; they take precedence in that order. Separate several files with `;`. Like other defaults files, it applies only to a new sdkconfig, so give each variant its own build directory and `-DSDKCONFIG`.
@@ -70,7 +72,7 @@ If tests fail to build, try a full clean first:
 
 ```sh
 cd esp32/test
-pn mikro idf -B build fullclean
+mikro idf -B build fullclean
 ```
 
 ## Running host-side tests
@@ -84,4 +86,4 @@ pnpm run test:lib
 
 ## sdkconfig notes
 
-`sdkconfig.defaults` is only read when `sdkconfig` does not exist. If you change `sdkconfig.defaults` (or switch boards), you must delete `sdkconfig` and re-run `pn mikro idf set-target <chip>` for the changes to take effect. The target chip is stored in `sdkconfig`, so it must be re-set each time.
+`sdkconfig.defaults` is only read when `sdkconfig` does not exist. If you change `sdkconfig.defaults` (or switch boards), delete `sdkconfig` and run `mikro idf set-target <chip>` again for the changes to take effect. The target chip is stored in `sdkconfig`, so it must be set again each time.

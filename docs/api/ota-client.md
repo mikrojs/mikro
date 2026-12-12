@@ -239,8 +239,7 @@ resolves the trial either way. Move the confirm past a point only a working buil
 by driving `mikro/ota` yourself (see below), or keep the client and guard against the
 hang with a hardware watchdog the app must feed.
 
-Plaintext registries are refused except `http://` on a private network (LAN, loopback,
-`.local`), which is the development setup; the device then warns on every boot.
+Use `https://` for production registries. `mikro ota setup` refuses `http://` URLs except on a private network (LAN, loopback, `.local`) for local development. On a private-network `http://` registry, the device accepts `http://` offer URLs and logs a warning on every boot; on any other registry, `http://` offer URLs are refused.
 
 ## Rolling your own
 

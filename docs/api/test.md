@@ -23,7 +23,7 @@ describe('math', () => {
 
   test('async', async () => {
     const result = await someAsyncOperation()
-    assert.ok(result)
+    assert.truthy(result)
   })
 })
 ```
@@ -108,6 +108,7 @@ Skip the suite when `condition` is truthy.
 ```ts twoslash
 // @noErrors
 import {describe, test, assert} from 'mikro/test'
+import {env} from 'mikro/env'
 // ---cut---
 describe.skipIf(env.get('MIKRO_ENV') === 'test')('prod only', () => {
   test('production check', () => {
@@ -138,13 +139,13 @@ describe.runIf(hasWifi)('wifi', () => {
 })
 ```
 
-## test(name, fn)
+## test(name, fn, options?)
 
 ```ts
-test(name: string, fn: () => void | Promise<void>): void
+test(name: string, fn: () => void | Promise<void>, options?: {timeout?: number}): void
 ```
 
-Define a test. The function can be sync or async. Each test has a 10 second timeout.
+Define a test. The function can be synchronous or asynchronous. Each test has a default timeout of 10 seconds (`10_000` ms). Pass `{timeout}` to override it per test.
 
 ### test.skip(name, fn)
 
@@ -204,6 +205,7 @@ Skip the test when `condition` is truthy.
 ```ts twoslash
 // @noErrors
 import {describe, test, assert} from 'mikro/test'
+import {env} from 'mikro/env'
 // ---cut---
 describe('feature', () => {
   test.skipIf(env.get('MIKRO_ENV') === 'test')('prod only', () => {
@@ -296,7 +298,7 @@ beforeAll(fn: () => void | Promise<void>): void
 afterAll(fn: () => void | Promise<void>): void
 ```
 
-Run setup/teardown once per suite. If `beforeAll` throws, all tests in the suite are skipped. `afterAll` errors are non-fatal.
+Run setup or teardown once per suite. If `beforeAll` throws, every non-`todo` test in the suite fails. `afterAll` errors are non-fatal.
 
 ```ts twoslash
 // @noErrors
@@ -326,21 +328,23 @@ afterEach(fn: () => void | Promise<void>): void
 Run setup/teardown before and after each test. `beforeEach` runs inside the test timeout; if it throws, the test fails. `afterEach` always runs, even if the test failed; errors are non-fatal.
 
 ```ts twoslash
-// @noErrors
-import {describe, test, assert, beforeEach, afterEach} from 'mikro/test'
+import {describe, test, assert, afterEach} from 'mikro/test'
 import {nvsStorage} from 'mikro/kv/nvs'
+import * as s from 'mikro/schema'
 // ---cut---
 describe('storage', () => {
+  const entry = nvsStorage.createValue('test-key', {schema: s.optional(s.string())})
+
   afterEach(() => {
-    nvsStorage.delete('test-key')
+    entry.delete().orPanic('delete failed')
   })
 
   test('write', () => {
-    nvsStorage.createValue('test-key').set('hello')
+    entry.set('hello').orPanic('write failed')
   })
 
   test('independent read', () => {
-    assert.equal(nvsStorage.createValue('test-key').get(), undefined)
+    assert.equal(entry.get(), undefined)
   })
 })
 ```

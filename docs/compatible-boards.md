@@ -14,13 +14,19 @@ RAM is determined by the chip and module: 384-520 KB of internal SRAM, shared by
 
 ## Chip support
 
-| Chip     | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ESP32‑C6 | **Recommended.** Primary development chip. WiFi 6, BLE 5, Thread/Zigbee.                                                                                                                                                                                                                                                                                                                                                                                   |
-| ESP32‑S3 | **Recommended.** PSRAM variants fit larger apps.                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ESP32‑C5 | **Recommended.** Dual-band WiFi 6 and BLE 5. Requires PSRAM for the standard Mikro.js configuration (WiFi + BLE concurrently); 5 GHz needs [`wifi.country`](/config#wifi-country) set.                                                                                                                                                                                                                                                                     |
-| ESP32    | **Supported.** Prefer WROVER variants (4-8 MB PSRAM) over WROOM. On a board without PSRAM, flash the image without BLE (`mikro flash --features no-ble`): Bluetooth reserves more than 50 KB of RAM at startup, even when the app never uses it. An app that uses BLE but not WiFi gets 17 KB more with the image without WiFi (`mikro flash --features no-wifi`), and an app that uses neither radio gets the most RAM with `mikro flash --features min`. |
-| ESP32‑C3 | **Limited support.** Good fit for GPIO, timers, sensors, and BLE. Not enough RAM for HTTPS or memory intensive applications.                                                                                                                                                                                                                                                                                                                               |
+| Chip     | Notes                                                                                                                                                                                  |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ESP32‑C6 | **Recommended.** Primary development chip. WiFi 6, BLE 5, Thread/Zigbee.                                                                                                               |
+| ESP32‑S3 | **Recommended.** PSRAM variants fit larger apps.                                                                                                                                       |
+| ESP32‑C5 | **Recommended.** Dual-band WiFi 6 and BLE 5. Requires PSRAM for the standard Mikro.js configuration (WiFi + BLE concurrently); 5 GHz needs [`wifi.country`](/config#wifi-country) set. |
+| ESP32    | **Supported.** Prefer WROVER variants (4–8 MB PSRAM) over WROOM. On boards without PSRAM, use leaner `--features` images (see below).                                                  |
+| ESP32‑C3 | **Limited support.** Good fit for GPIO, timers, sensors, and BLE. Not enough RAM for HTTPS or memory intensive applications.                                                           |
+
+On an ESP32 board without PSRAM, flash a leaner image to save RAM:
+
+- WiFi only: `mikro flash --features no-ble` (Bluetooth reserves more than 50 KB of RAM at startup even when unused).
+- BLE only: `mikro flash --features no-wifi` (frees about 17 KB of RAM).
+- Neither radio: `mikro flash --features min`.
 
 ## Tested
 
@@ -33,6 +39,6 @@ RAM is determined by the chip and module: 384-520 KB of internal SRAM, shared by
 
 ## Other boards
 
-Any board with a supported chip and at least 4 MB flash should work, regardless of manufacturer: Adafruit, SparkFun, Waveshare, LILYGO, WeAct, generic DevKits. If you try one, [let us know](https://github.com/mikrojs/mikro/issues).
+Any board with a supported chip and at least 4 MB of flash is expected to work, regardless of manufacturer (Adafruit, SparkFun, Waveshare, LILYGO, WeAct, or generic DevKits). Only the boards listed above are tested. If you test another board, [report it on GitHub](https://github.com/mikrojs/mikro/issues).
 
 The generic ESP32-S3 firmware is built for octal PSRAM (N8R8, N16R8). S3 boards with quad PSRAM, such as N8R2, run without their PSRAM on it and need a [board package](/develop/creating-boards) or [custom firmware](/develop/custom-firmware) to use it; see [Troubleshooting](/troubleshooting#psram-board-reports-board-psram-as-0).

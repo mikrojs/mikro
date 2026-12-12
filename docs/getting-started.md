@@ -4,13 +4,12 @@ description: Set up your first Mikro.js project and blink an LED
 ---
 
 ::: warning Early development
-Mikro.js is in its early days and is not intended for safety-critical or production use.
-Expect APIs to change, and expect bugs (but we'd love to [hear about](https://github.com/mikrojs/mikro/issues) them!)
+Mikro.js is in early development and is not intended for safety-critical or production use. Expect API changes and bugs. Report issues on [GitHub](https://github.com/mikrojs/mikro/issues).
 :::
 
 # Getting Started
 
-Mikro.js is for learners, hobbyists, and creators who want to tinker with hardware and build cool stuff.
+Mikro.js is for learners, hobbyists, and developers who want to build hardware projects with TypeScript.
 
 This guide walks you through creating a Mikro.js project, flashing firmware to a board, and deploying your first TypeScript program.
 
@@ -21,10 +20,10 @@ This guide walks you through creating a Mikro.js project, flashing firmware to a
 - An ESP32 development board
 - A USB cable matching your board's port (for example USB-C)
 
-::: tip Which board should I use?
-Any ESP32, ESP32-S3, ESP32-C5, or ESP32-C6 board works with the default setup. We recommend the [Seeed Studio XIAO ESP32C6](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C6-p-5884.html) as the default: small, cheap (~$5), USB-C, and the primary board Mikro.js is developed and tested against.
+::: tip Which board to use
+Any ESP32, ESP32-S3, ESP32-C5, or ESP32-C6 board works with the default setup. We recommend the [Seeed Studio XIAO ESP32C6](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C6-p-5884.html) as the default: it is small, costs about $5, uses USB-C, and is the primary board used to develop and test Mikro.js.
 
-For network-heavy or memory-intensive apps, the [Seeed Studio XIAO ESP32C5](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html) is a better pick. Its 8 MB PSRAM gives you room for things like graphics with a display framebuffer, audio buffers, larger HTTP payloads, and apps that hold significant state in memory.
+For network-heavy or memory-heavy apps, choose the [Seeed Studio XIAO ESP32C5](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html). Its 8 MB of PSRAM provides space for display framebuffers, audio buffers, larger HTTP payloads, and large in-memory state.
 :::
 
 ## Create a project
@@ -49,7 +48,7 @@ bun create mikro
 
 :::
 
-To run `mikro` in any project without `pn` or `npx` before it, run [`mikro shell install`](/cli#mikro-shell-install) once.
+To run `mikro` without a package-manager prefix, install the [shell helper](/cli#mikro-shell-install) once (for example `pnpm mikro shell install` or `npx mikro shell install`).
 
 This scaffolds a project with the following structure:
 
@@ -66,9 +65,9 @@ The package and CLI were renamed from `mikrojs` to `mikro` with no compatibility
 :::
 
 ::: details pnpm and install scripts
-pnpm 11 and later stop an install when a dependency has an install script that nobody has decided on, and three of an app's dependencies have one. An app needs none of them, so `create mikro` gives an app created with pnpm a `pnpm-workspace.yaml` with `ignoreScripts: true`. Remove that line if you add a dependency that needs its install script.
+pnpm 11 and later block install scripts until you allow or ignore them. Three app dependencies include install scripts, but a Mikro.js app does not need them. For standalone pnpm apps, `create mikro` adds `ignoreScripts: true` to `pnpm-workspace.yaml`. If you add a dependency that needs its install script, remove that line.
 
-A board package gets no such file, and neither does an app created inside an existing pnpm workspace. There `pnpm install` reports "Ignored build scripts". Decide for the three packages in the workspace's `pnpm-workspace.yaml`:
+Board packages and apps created inside an existing pnpm workspace do not get this file. In those projects, `pnpm install` reports "Ignored build scripts". Set `allowBuilds` for the three packages in the workspace `pnpm-workspace.yaml`:
 
 ```yaml
 allowBuilds:
@@ -109,7 +108,7 @@ This writes the Mikro.js runtime firmware into the board's flash memory. The fir
 
 ## Develop
 
-Run `mikro dev`:
+Start the development loop:
 
 ::: code-group
 
@@ -152,7 +151,7 @@ Every time you save, the new code is deployed to the device within seconds.
 
 ## Deploy it
 
-When you're happy with your program, deploy it permanently:
+When your program is ready, deploy it permanently:
 
 ::: code-group
 
@@ -174,7 +173,7 @@ bunx mikro deploy
 
 :::
 
-This writes your program to the device's flash storage. It will keep running after reboot, without a computer connected.
+This writes your program to the device flash storage. The program starts automatically after a reboot, without a computer connected.
 
 ## Next steps
 

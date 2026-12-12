@@ -56,7 +56,7 @@ console.log('Done!')
 
 3. **Writing.** `uart.write()` sends a `Uint8Array`. Use `TextEncoder` to convert strings to bytes.
 
-4. **Reading.** `uart.read()` returns an async iterator that yields [`Result<Uint8Array, UartError>`](/api/result) items. Check `.ok` before reading `.value`; a non-ok chunk reports a read failure. The iterator completes when `uart.end()` is called. Use `TextDecoder` to convert bytes back to strings.
+4. **Reading.** `uart.read()` returns a `Result<AsyncIterable<Result<Uint8Array, UartError>>, UartError>`. Check `reader.ok` before iterating `reader.value`, and check `chunk.ok` on each yielded chunk to handle read failures. The iterator completes when `uart.end()` is called. Use `TextDecoder` to convert bytes back to strings.
 
 5. **Loopback test.** With TX wired to RX, the message you send is immediately received. This is a simple way to verify UART works before connecting to an actual peripheral.
 

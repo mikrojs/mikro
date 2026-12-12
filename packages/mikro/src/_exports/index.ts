@@ -206,10 +206,10 @@ export interface MikroJSConfig {
   otaConfigSchema?: MikroSchema
   stackSize?: number
   memReserved?: number
-  /** Maximum size in bytes for a single readFile() call. Files larger than
-   * this throw FSError with code 'EFBIG' — use open() + read() to stream
-   * larger files chunk-by-chunk. Number of bytes, or string with K/M
-   * suffix (e.g. '128k', '1m'). Default: 65536 (64 KiB). */
+  /** Maximum size in bytes for a single `readFile()` call. Larger files
+   * return an `FSError` with `name: 'TooLarge'`. Use `readStream()` to
+   * stream larger files. Accepts a number of bytes, or a string with a
+   * `K`, `M`, or `G` suffix (e.g. `'128k'`, `'1m'`). Default: 65536 (64 KiB). */
   fsReadMax?: number | string
   wifi?: MikroJSWifiConfig
   /** Used by firmware that has `mikro/matter`. */
