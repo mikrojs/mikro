@@ -427,6 +427,31 @@ TEST_CASE("REPL survives an eval error and keeps serving" * doctest::test_suite(
     proto_teardown();
 }
 
+/* A throwing `name` getter on the thrown value used to print "Uncaught
+ * undefined" and leave the inner error pending, which stopped the app. */
+TEST_CASE("REPL error with a throwing name getter prints the message and keeps serving" *
+          doctest::test_suite("repl_protocol")) {
+    proto_setup();
+
+    std::vector<uint8_t> input;
+    append_frame(input, MIK_CMD_EVAL,
+                 "throw {get name() { throw new Error('inner') }, message: 'outer'}");
+    append_frame(input, MIK_CMD_EVAL, "123");
+    append_frame(input, MIK_CMD_EXIT, nullptr);
+
+    auto frames = run_protocol(input);
+
+    auto* err = find_frame(frames, MIK_MSG_EVAL_ERROR);
+    REQUIRE(err != nullptr);
+    CHECK(err->payload.find("Uncaught outer") != std::string::npos);
+    auto* result = find_frame(frames, MIK_MSG_RESULT);
+    CHECK_EQ(std::string("123"), result ? result->payload : std::string());
+    CHECK_FALSE(MIK_IsStopRequested(proto_rt));
+    CHECK_FALSE(JS_HasException(MIK_GetJSContext(proto_rt)));
+
+    proto_teardown();
+}
+
 TEST_CASE("CMD_EVAL rewrites const/let to var" * doctest::test_suite("repl_protocol")) {
     proto_setup();
 
