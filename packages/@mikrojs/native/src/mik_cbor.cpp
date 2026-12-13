@@ -104,7 +104,7 @@ int mik__cbor_encode_value(JSContext* ctx, nanocbor_encoder_t* enc, JSValue val,
             for (uint32_t i = 0; i < prop_count; i++) {
                 const char* key = JS_AtomToCString(ctx, props[i].atom);
                 if (!key) {
-                    js_free(ctx, props);
+                    JS_FreePropertyEnum(ctx, props, prop_count);
                     return -1;
                 }
                 nanocbor_put_tstr(enc, key);
@@ -113,12 +113,12 @@ int mik__cbor_encode_value(JSContext* ctx, nanocbor_encoder_t* enc, JSValue val,
                 MIKValue prop_val(ctx, JS_GetProperty(ctx, val, props[i].atom));
                 int rc = mik__cbor_encode_value(ctx, enc, prop_val.get(), depth + 1);
                 if (rc < 0) {
-                    js_free(ctx, props);
+                    JS_FreePropertyEnum(ctx, props, prop_count);
                     return rc;
                 }
             }
 
-            js_free(ctx, props);
+            JS_FreePropertyEnum(ctx, props, prop_count);
             return 0;
 
         }
@@ -245,7 +245,11 @@ JSValue mik__cbor_decode_value(JSContext* ctx, nanocbor_value_t* val, int depth)
                 if (JS_IsException(elem)) {
                     return JS_EXCEPTION;
                 }
-                JS_SetPropertyUint32(ctx, result.get(), idx++, elem);
+                /* Define, not set: a setter on Array.prototype must not run mid-decode. */
+                if (JS_DefinePropertyValueUint32(ctx, result.get(), idx++, elem,
+                                                 JS_PROP_C_W_E) < 0) {
+                    return JS_EXCEPTION;
+                }
             }
             if (mik__cbor_container_truncated(&arr)) {
                 return JS_EXCEPTION;
@@ -278,8 +282,14 @@ JSValue mik__cbor_decode_value(JSContext* ctx, nanocbor_value_t* val, int depth)
 
                 JSAtom atom =
                     JS_NewAtomLen(ctx, reinterpret_cast<const char*>(key_buf), key_len);
-                JS_SetProperty(ctx, result.get(), atom, prop_val);
+                if (atom == JS_ATOM_NULL) {
+                    JS_FreeValue(ctx, prop_val);
+                    return JS_EXCEPTION;
+                }
+                /* Define, not set: no user setters run, and "__proto__" stays an own key. */
+                int rc = JS_DefinePropertyValue(ctx, result.get(), atom, prop_val, JS_PROP_C_W_E);
                 JS_FreeAtom(ctx, atom);
+                if (rc < 0) return JS_EXCEPTION;
             }
             if (mik__cbor_container_truncated(&map)) {
                 return JS_EXCEPTION;
@@ -292,7 +302,7 @@ JSValue mik__cbor_decode_value(JSContext* ctx, nanocbor_value_t* val, int depth)
             /* Strip tags: skip tag number and decode inner value */
             uint32_t tag_num;
             if (nanocbor_get_tag(val, &tag_num) < 0) return JS_EXCEPTION;
-            return mik__cbor_decode_value(ctx, val, depth);
+            return mik__cbor_decode_value(ctx, val, depth + 1);
         }
 
         case NANOCBOR_TYPE_FLOAT: {

@@ -814,9 +814,11 @@ int MIK_Loop(MIKRuntime* mik_rt) {
     mik__stdin_consume(mik_rt->ctx);
     mik__timers_consume(mik_rt->ctx);
 
-    /* Call registered loop consumers; a module may register only a destroy hook. */
-    for (const auto& consumer : mik_rt->loop_consumers) {
-        if (consumer.consume_fn) consumer.consume_fn(mik_rt->ctx);
+    /* Call registered loop consumers; a module may register only a destroy hook.
+     * By index and by copy: a consumer's JS can register another and reallocate the vector. */
+    for (size_t i = 0; i < mik_rt->loop_consumers.size(); i++) {
+        MIKLoopConsumeFn consume_fn = mik_rt->loop_consumers[i].consume_fn;
+        if (consume_fn) consume_fn(mik_rt->ctx);
     }
 
     mik__execute_jobs(mik_rt->ctx);

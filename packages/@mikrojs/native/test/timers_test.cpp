@@ -372,3 +372,22 @@ TEST_CASE_FIXTURE(TimerFixture, "registry C API: CountDue and SetNextDeadline" *
     MIK_Loop(rt);
     CHECK(global_int("__moved") == 1);
 }
+
+TEST_CASE_FIXTURE(TimerFixture, "timer IDs wrap to 1 and skip IDs still in use" *
+                                    doctest::test_suite("timers")) {
+    /* An interval holds ID 1 across the wrap. */
+    eval("globalThis.__keep = setInterval(() => {}, 1000)\n");
+    CHECK(global_int("__keep") == 1);
+
+    rt->timers->next_timer_id = (1u << 31) - 1; /* the last ID before the wrap */
+    eval("globalThis.__a = setTimeout(() => {}, 10)\n"
+         "globalThis.__b = setTimeout(() => {}, 10)\n"
+         "globalThis.__c = setTimeout(() => {}, 10)\n");
+    CHECK(global_int("__a") == 2147483647);
+    CHECK(global_int("__b") == 2);
+    CHECK(global_int("__c") == 3);
+
+    /* Clearing one must not cancel another. */
+    eval("clearTimeout(__b)\n");
+    CHECK(rt->timers->entries.size() == 3);
+}

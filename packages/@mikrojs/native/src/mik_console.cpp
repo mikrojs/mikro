@@ -32,6 +32,18 @@ static std::string mik__format(JSContext* ctx, int argc, JSValue* argv, bool col
     std::string result;
     result.reserve(fmt_len + 2);  /* the literal text and the caller's line ending */
     int arg_idx = 1;  /* next arg to consume */
+    /* A failed conversion (a Symbol, a throwing toString) prints the inspect text
+     * instead of leaving its exception pending for the loop to report. */
+    auto append_string = [&](JSValueConst v) {
+        const char* s = JS_ToCString(ctx, v);
+        if (s) {
+            result += s;
+            JS_FreeCString(ctx, s);
+        } else {
+            JS_FreeValue(ctx, JS_GetException(ctx));
+            result += mik_inspect(ctx, v, 2, colors);
+        }
+    };
 
     for (const char* p = fmt; *p; p++) {
         if (*p != '%') {
@@ -64,31 +76,27 @@ static std::string mik__format(JSContext* ctx, int argc, JSValue* argv, bool col
 
         switch (next) {
             case 's': {
-                const char* s = JS_ToCString(ctx, argv[arg_idx]);
-                if (s) {
-                    result += s;
-                    JS_FreeCString(ctx, s);
-                }
+                append_string(argv[arg_idx]);
                 arg_idx++;
                 p++;
                 break;
             }
             case 'd': {
-                const char* s = JS_ToCString(ctx, argv[arg_idx]);
-                if (s) {
-                    result += s;
-                    JS_FreeCString(ctx, s);
-                }
+                append_string(argv[arg_idx]);
                 arg_idx++;
                 p++;
                 break;
             }
             case 'f': {
                 double d;
-                JS_ToFloat64(ctx, &d, argv[arg_idx]);
-                char buf[64];
-                snprintf(buf, sizeof(buf), "%f", d);
-                result += buf;
+                if (JS_ToFloat64(ctx, &d, argv[arg_idx]) < 0) {
+                    JS_FreeValue(ctx, JS_GetException(ctx));
+                    result += mik_inspect(ctx, argv[arg_idx], 2, colors);
+                } else {
+                    char buf[64];
+                    snprintf(buf, sizeof(buf), "%f", d);
+                    result += buf;
+                }
                 arg_idx++;
                 p++;
                 break;

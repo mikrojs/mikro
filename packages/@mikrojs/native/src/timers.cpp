@@ -12,10 +12,13 @@
 uint32_t MIK_Timer_Schedule(MIKTimers* timers, JSContext* ctx, const JSValue func, const int argc,
                             const JSValue* argv, const int64_t timeout, const bool is_interval,
                             const int64_t now = MIK_GetPlatform()->get_boot_us()) {
-    auto timer_id = timers->next_timer_id++;
-
-    if (timer_id > MAX_SAFE_INTEGER)
-        timer_id = 1;
+    /* Wrap to 1 past the limit and skip IDs still in use (a long interval). */
+    uint32_t timer_id;
+    do {
+        if (timers->next_timer_id > MAX_SAFE_INTEGER) timers->next_timer_id = 1;
+        timer_id = timers->next_timer_id++;
+    } while (std::any_of(timers->entries.begin(), timers->entries.end(),
+                         [timer_id](const MIKTimerEntry& e) { return e.id == timer_id; }));
 
     const int64_t next_deadline = now + timeout;
 

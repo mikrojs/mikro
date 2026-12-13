@@ -183,3 +183,60 @@ TEST_CASE_FIXTURE(CborFixture, "bad input yields Result errors" * doctest::test_
     CHECK(read_global_string(ctx, "__shrinks") == "EncodeFailed");
     CHECK(read_global_string(ctx, "__grows") == "EncodeFailed");
 }
+
+TEST_CASE_FIXTURE(CborFixture, "tags count toward the nesting limit" *
+                                   doctest::test_suite("cbor")) {
+    /* 1000 nested tags used to recurse without a limit and overflow the stack. */
+    run(ctx, (std::string(PRELUDE) +
+              "const tags = new Uint8Array(1000).fill(0xC0); tags[999] = 0x01\n"
+              "const r = decode(tags)\n"
+              "globalThis.__tags = r.ok ? 'ok' : r.error.name\n")
+                 .c_str());
+    CHECK(read_global_string(ctx, "__tags") == "DecodeFailed");
+}
+
+TEST_CASE_FIXTURE(CborFixture, "decode defines own properties without running setters" *
+                                   doctest::test_suite("cbor")) {
+    run(ctx, (std::string(PRELUDE) +
+              "let calls = 0\n"
+              "const trap = {set() { calls++ }, configurable: true}\n"
+              "Object.defineProperty(Array.prototype, 0, trap)\n"
+              "Object.defineProperty(Object.prototype, 'token', trap)\n"
+              "const arr = decode(encode([42]).value).value\n"
+              "const obj = decode(encode({token: 'x'}).value).value\n"
+              /* JSON.stringify itself runs these setters, so remove them first */
+              "delete Array.prototype[0]; delete Object.prototype.token\n"
+              "globalThis.__arr = JSON.stringify(arr)\n"
+              "globalThis.__obj = JSON.stringify(obj)\n"
+              "globalThis.__calls = String(calls)\n"
+              /* {"__proto__": {"polluted": 1}} */
+              "const te = new TextEncoder()\n"
+              "const bytes = [0xA1, 0x69, ...te.encode('__proto__'),\n"
+              "               0xA1, 0x68, ...te.encode('polluted'), 0x01]\n"
+              "const p = decode(new Uint8Array(bytes)).value\n"
+              "globalThis.__own = String(Object.hasOwn(p, '__proto__'))\n"
+              "globalThis.__polluted = String(p.polluted)\n")
+                 .c_str());
+    CHECK(read_global_string(ctx, "__arr") == "[42]");
+    CHECK(read_global_string(ctx, "__obj") == "{\"token\":\"x\"}");
+    CHECK(read_global_string(ctx, "__calls") == "0");
+    CHECK(read_global_string(ctx, "__own") == "true");
+    CHECK(read_global_string(ctx, "__polluted") == "undefined");
+}
+
+TEST_CASE_FIXTURE(CborFixture, "encode releases the atoms of object keys" *
+                                   doctest::test_suite("cbor")) {
+    run(ctx, (std::string(PRELUDE) + "encode({warm: 1})\n").c_str());
+    JSRuntime* jrt = JS_GetRuntime(ctx);
+    JS_RunGC(jrt);
+    JSMemoryUsage before;
+    JS_ComputeMemoryUsage(jrt, &before);
+
+    run(ctx, (std::string(PRELUDE) +
+              "for (let i = 0; i < 2000; i++) encode({['key_' + i]: 1})\n")
+                 .c_str());
+    JS_RunGC(jrt);
+    JSMemoryUsage after;
+    JS_ComputeMemoryUsage(jrt, &after);
+    CHECK(after.atom_count - before.atom_count < 100);
+}
