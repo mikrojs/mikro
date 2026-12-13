@@ -63,6 +63,10 @@ struct MIKHsReq {
     bool delivered;
     MIKPromise chunk_promise;
     bool chunk_promise_active;
+    /* respondStart ran: IDF dropped the request headers when it sent the
+     * response headers, so getHeader warns once and returns undefined. */
+    bool started;
+    bool warned_headers;
     MIKHsReq* next;
 };
 

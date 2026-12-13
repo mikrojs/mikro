@@ -525,6 +525,7 @@ static JSValue mik__hs_respond_start(JSContext* ctx, JSValue this_val, int argc,
     MIKHsExchange* ex = r->exchange;
 
     ex->cmd = MIK_HS_START;
+    r->started = true;
     int32_t status = 200;
     JS_ToInt32(ctx, &status, argv[1]);
     ex->status = status;
@@ -623,7 +624,14 @@ static JSValue mik__hs_get_header(JSContext* ctx, JSValue this_val, int argc, JS
 
     JSValue result = JS_UNDEFINED;
     MIKHsReq* r = mik__hs_find_req(state, id);
-    if (r && r->delivered && r->exchange && r->exchange->req) {
+    if (r && r->started) {
+        if (!r->warned_headers) {
+            r->warned_headers = true;
+            mik__print_error_line("req.headers: '%s' is undefined once the response streams; "
+                                  "read headers before returning a streamed body",
+                                  name);
+        }
+    } else if (r && r->delivered && r->exchange && r->exchange->req) {
         httpd_req_t* req = r->exchange->req;
         size_t len = httpd_req_get_hdr_value_len(req, name);
         if (len > 0) {
