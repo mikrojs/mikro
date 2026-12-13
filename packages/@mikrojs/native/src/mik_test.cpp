@@ -469,6 +469,7 @@ JSValue each_bound_cb(JSContext* ctx, JSValueConst this_val, int argc, JSValueCo
             MIKValue index(ctx, JS_NewUint32(ctx, i));
             JSValue data[3] = {fn, value.get(), index.get()};
             MIKValue wrapper(ctx, JS_NewCFunctionData(ctx, each_wrapper_cb, 0, 0, 3, data));
+            if (JS_IsException(wrapper.get())) return JS_EXCEPTION;
             r = push_test(ctx, reg, flags, std::move(name), wrapper.get(), JS_UNDEFINED);
         } else {
             MIKValue index(ctx, JS_NewUint32(ctx, i));
@@ -642,6 +643,7 @@ JSValue assert_rejects(JSContext* ctx, JSValueConst this_val, int argc, JSValueC
     if (JS_IsException(r)) {
         /* A synchronous throw is a rejection too. */
         JSValue err = as_error(ctx, JS_GetException(ctx));
+        if (JS_IsException(err)) return JS_EXCEPTION;
         return promise_resolve(ctx, promise_ctor.get(), err);
     }
     MIKValue p(ctx, promise_resolve(ctx, promise_ctor.get(), r));
