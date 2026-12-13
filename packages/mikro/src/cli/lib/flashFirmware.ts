@@ -538,7 +538,17 @@ export async function resolveFlashPlan(
       readFlasherArgs(buildDir),
       getEsptoolPath(),
     ])
-    return withFilesystemSize({esptoolPath, flasherArgs, image: 'build-dir', warnings: []})
+    // The build is flashed as it is built; the device's table is only for
+    // assertFilesystemKept and the blank NVS and filesystem.
+    onProgress?.('Reading device flash…')
+    const {device} = await readDeviceFlash(esptoolPath, port)
+    return withFilesystemSize({
+      esptoolPath,
+      flasherArgs,
+      image: 'build-dir',
+      warnings: [],
+      devicePartitionTable: device?.partitionTable,
+    })
   }
 
   if (from !== undefined) return fromArchive(from, opts)
@@ -770,7 +780,10 @@ async function withFilesystemSize(plan: FlashPlan): Promise<FlashPlan> {
   const table = plan.flasherArgs.files.find((f) => f.address === PARTITION_TABLE_OFFSET)
   if (!table) return plan
   const next = await fs.readFile(table.filename)
-  return {...(await withNvsErased(plan, next)), filesystemSize: userSize(next)}
+  return {
+    ...(await withFilesystemErased(await withNvsErased(plan, next), next)),
+    filesystemSize: userSize(next),
+  }
 }
 
 /** Write a blank NVS when the new partition table moves or resizes it, so
@@ -778,18 +791,50 @@ async function withFilesystemSize(plan: FlashPlan): Promise<FlashPlan> {
 async function withNvsErased(plan: FlashPlan, next: Uint8Array): Promise<FlashPlan> {
   const nvs = plan.devicePartitionTable && nvsChange(plan.devicePartitionTable, next)
   if (!nvs) return plan
+  return withBlank(
+    plan,
+    nvs,
+    "This firmware moves the device's settings storage (NVS), so its settings are reset: env, kv data, WiFi and its name.",
+  )
+}
+
+/** LittleFS keeps its superblock pair in the first two 4 KB blocks. */
+const SUPERBLOCKS_SIZE = 0x2000
+
+/** Blank the start of the new `user` partition when the table moves or
+ *  shrinks the device's: whatever an earlier layout left there could mount as
+ *  a corrupt filesystem, while a blank one makes the firmware format it. */
+async function withFilesystemErased(plan: FlashPlan, next: Uint8Array): Promise<FlashPlan> {
+  const loss = plan.devicePartitionTable && filesystemLoss(plan.devicePartitionTable, next)
+  if (!loss?.to) return plan
+  const change = loss.to.offset === loss.from.offset ? 'shrinks' : 'moves'
+  return withBlank(
+    plan,
+    {offset: loss.to.offset, size: Math.min(SUPERBLOCKS_SIZE, loss.to.size)},
+    `This firmware ${change} the app filesystem, so it is reformatted and the app's files are lost. ` +
+      'Deploy the app again after flashing.',
+  )
+}
+
+/** `plan` with erased flash (0xFF) written over `region`, and `warning`. */
+async function withBlank(
+  plan: FlashPlan,
+  region: {offset: number; size: number},
+  warning: string,
+): Promise<FlashPlan> {
   const dir = path.join(paths.cache, 'blank')
   await fs.mkdir(dir, {recursive: true})
-  const filename = path.join(dir, `${nvs.size.toString(16)}.bin`)
-  await fs.writeFile(filename, new Uint8Array(nvs.size).fill(0xff))
-  const files = [...plan.flasherArgs.files, {address: nvs.offset, filename}]
+  const filename = path.join(dir, `${region.size.toString(16)}.bin`)
+  // Renamed into place, so a flash running at the same time never reads a
+  // half-written file
+  const partial = `${filename}.${process.pid}.tmp`
+  await fs.writeFile(partial, new Uint8Array(region.size).fill(0xff))
+  await fs.rename(partial, filename)
+  const files = [...plan.flasherArgs.files, {address: region.offset, filename}]
   return {
     ...plan,
     flasherArgs: {...plan.flasherArgs, files: files.sort((a, b) => a.address - b.address)},
-    warnings: [
-      ...plan.warnings,
-      "This firmware moves the device's settings storage (NVS), so its settings are reset: env, kv data, WiFi and its name.",
-    ],
+    warnings: [...plan.warnings, warning],
   }
 }
 
