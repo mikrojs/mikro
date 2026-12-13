@@ -49,9 +49,16 @@ struct MIKHttpQueuedMsg {
     MIKHttpQueuedMsg* next;
 };
 
+/* Shared by a request's worker task and the JS thread. The worker stops using it
+ * when it posts its terminal message; the JS side frees it after that. */
+struct MIKHttpConn {
+    std::atomic<bool> cancelled{false};
+    int fd = -1; /* the open socket, guarded by MIKHttpState::sock_mutex */
+};
+
 struct MIKHttpPending {
     uint32_t id;
-    std::atomic<bool>* cancelled;
+    MIKHttpConn* conn;
     bool js_cancelled;
     /* Native requests only: when this request stops being worth waiting for,
      * in esp_timer microseconds. 0 means no deadline. */
@@ -79,6 +86,7 @@ struct MIKHttpPending {
 struct MIKHttpState {
     QueueHandle_t result_queue;
     SemaphoreHandle_t inflight;
+    SemaphoreHandle_t sock_mutex;
     MIKHttpPending pending[MIK_HTTP_MAX_PENDING];
     size_t pending_count = 0;
     uint32_t next_id = 1;
