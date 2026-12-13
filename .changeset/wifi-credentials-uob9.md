@@ -1,1 +1,0 @@
-WiFi networks with a 32-byte SSID or a 64-digit hex password connect; the last character was cut off. A longer SSID or password, which could never match, now fails with `ConfigFailed` from `wifi.connect()` and `ApStartFailed` from `wifi.ap.start()`. `wifi.connect({txPower})` fails with `SetFailed` outside 2 to 21 dBm.
