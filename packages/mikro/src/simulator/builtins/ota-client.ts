@@ -4,8 +4,8 @@ import type {BuiltinDefinition} from './types.ts'
 // In-memory stub for native:mikro/ota_client. On device this module is the C
 // check-in client and update policy (src/mik_ota_client.cpp,
 // src/mik_ota_policy.cpp). It must export every name the module exports, or
-// `import {ota} from 'mikro/ota'` fails to link: ES imports resolve eagerly, so
-// a missing export breaks the app before any of it runs.
+// `import {ota} from 'mikro/ota'` throws when the module initialises, which
+// breaks the app before any of it runs.
 //
 // `check`/`watch` report plainly that there is no transport rather than
 // pretending to run a round. Everything else is simulated: the host has no app

@@ -332,6 +332,9 @@ JSModuleDef* mik__cbor_init(JSContext* ctx);
  * C-module table in modules.cpp. */
 JSModuleDef* mik__cbor_load(JSContext* ctx);
 
+/* mikro/env (mikrojs.cpp): get/has/require over the runtime's env object. */
+JSModuleDef* mik__env_load(JSContext* ctx);
+
 /* Schema module (mik_schema.cpp). Registered lazily: the loader calls its
  * init on first import of native:mikro/schema. */
 void mik__schema_register(void);

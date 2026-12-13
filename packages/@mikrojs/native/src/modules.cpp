@@ -192,22 +192,27 @@ static JSModuleDef* mik_module_load_from_fs(JSContext* ctx, const char* module_n
     return static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(func_val.get()));
 }
 
-/* mikro/ota/client: `check` and `watch` from native:mikro/ota_client, whose
- * other exports are the policy surface behind mikro/ota. Read through the
- * loader so a virtual module (the sim's stub) wins on the host. It lives here
- * because mik_ota_client_module.cpp is not part of the host library. */
+/* mikro/ota/client and mikro/ota: both are exports of native:mikro/ota_client.
+ * Read through the loader so a virtual module (the sim's stub) wins on the
+ * host. They live here because mik_ota_client_module.cpp is not part of the
+ * host library. */
+static JSValue ota_client_export(JSContext* ctx, JSValueConst ns, const char* name) {
+    JSValue fn = JS_GetPropertyStr(ctx, ns, name);
+    if (JS_IsUndefined(fn)) {
+        return JS_ThrowReferenceError(ctx, "native:mikro/ota_client has no export '%s'", name);
+    }
+    return fn;
+}
+
+/* `check` and `watch`; the other exports are the policy surface behind mikro/ota. */
 static int ota_client_module_init(JSContext* ctx, JSModuleDef* m) {
     MIKValue ns(ctx,
                 mik__load_module_ns(ctx, "mikro/ota/client", "native:mikro/ota_client", true));
     if (JS_IsException(ns.get())) return -1;
     static const char* const names[] = {"check", "watch"};
     for (const char* name : names) {
-        MIKValue fn(ctx, JS_GetPropertyStr(ctx, ns.get(), name));
+        MIKValue fn(ctx, ota_client_export(ctx, ns.get(), name));
         if (JS_IsException(fn.get())) return -1;
-        if (JS_IsUndefined(fn.get())) {
-            JS_ThrowReferenceError(ctx, "native:mikro/ota_client has no export '%s'", name);
-            return -1;
-        }
         JS_SetModuleExport(ctx, m, name, fn.release());
     }
     return 0;
@@ -218,6 +223,32 @@ static JSModuleDef* ota_client_load(JSContext* ctx) {
     if (!m) return nullptr;
     JS_AddModuleExport(ctx, m, "check");
     JS_AddModuleExport(ctx, m, "watch");
+    return m;
+}
+
+/* `ota`: the C policy (src/mik_ota_policy.cpp) as one object, for an app that
+ * talks to its own registry. */
+static int ota_module_init(JSContext* ctx, JSModuleDef* m) {
+    MIKValue ns(ctx, mik__load_module_ns(ctx, "mikro/ota", "native:mikro/ota_client", true));
+    if (JS_IsException(ns.get())) return -1;
+    MIKValue ota(ctx, JS_NewObject(ctx));
+    if (JS_IsException(ota.get())) return -1;
+    /* The order of interface Ota in runtime/ota/types.ts, which Object.keys(ota) follows. */
+    static const char* const names[] = {"reconcile", "applyOffer", "confirm", "revert", "bearer",
+                                        "registry",  "config",     "decline", "report", "settle"};
+    for (const char* name : names) {
+        MIKValue fn(ctx, ota_client_export(ctx, ns.get(), name));
+        if (JS_IsException(fn.get())) return -1;
+        if (JS_SetPropertyStr(ctx, ota.get(), name, fn.release()) < 0) return -1;
+    }
+    JS_SetModuleExport(ctx, m, "ota", ota.release());
+    return 0;
+}
+
+static JSModuleDef* ota_load(JSContext* ctx) {
+    JSModuleDef* m = JS_NewCModule(ctx, "mikro/ota", ota_module_init);
+    if (!m) return nullptr;
+    JS_AddModuleExport(ctx, m, "ota");
     return m;
 }
 
@@ -271,9 +302,11 @@ static JSModuleDef* mik_module_loader_inner(JSContext* ctx, const char* module_n
             JSModuleDef* (*load)(JSContext* ctx);
         } c_modules[] = {
             {"mikro/cbor", mik__cbor_load},
+            {"mikro/env", mik__env_load},
             {"mikro/http/helpers", mik__http_helpers_load},
             {"mikro/http/request", mik__http_request_load},
             {"mikro/observable/operators", mik__observable_operators_load},
+            {"mikro/ota", ota_load},
             {"mikro/ota/client", ota_client_load},
             {"mikro/test", mik__test_load},
             {"mikro/watchdog", mik__watchdog_load},

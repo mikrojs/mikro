@@ -159,14 +159,18 @@ TEST_CASE_FIXTURE(ModFixture, "relative imports and import.meta" *
 
 TEST_CASE_FIXTURE(ModFixture, "the mikro/env builtin reads the runtime env" *
                                   doctest::test_suite("modules-fs")) {
-    /* env reads import.meta inside get/has, so its bytecode must keep the
-     * filename (-s, not -ss, in compile-bytecode.sh). */
     MIK_SetEnvVar(rt, "GREETING", "salut");
     MIK_RebuildEnv(rt);
     CHECK(eval_main(ctx,
                     "import {env} from 'mikro/env'\n"
-                    "globalThis.__v = env.get('GREETING') + ',' + env.has('MISSING')\n") == "ok");
-    CHECK(read_global_string(ctx, "__v") == "salut,false");
+                    "let msg = 'no throw'\n"
+                    "try { env.require('MISSING') } catch (e) { msg = e.message }\n"
+                    "globalThis.__v = [env.get('GREETING'), env.get('MISSING') === undefined,\n"
+                    "  env.has('GREETING'), env.has('MISSING'), env.require('GREETING'), msg,\n"
+                    "  Object.keys(env)].join(',')\n") == "ok");
+    CHECK(read_global_string(ctx, "__v") ==
+          "salut,true,true,false,salut,Required environment variable \"MISSING\" is not set,"
+          "get,has,require");
 }
 
 TEST_CASE_FIXTURE(ModFixture, "module names are relative to the app dir" *

@@ -523,6 +523,65 @@ void MIK_RebuildEnv(MIKRuntime* mik_rt) {
     mik_rt->env_obj = mik__build_env_object(mik_rt->ctx);
 }
 
+/* mikro/env: C has no import.meta, so this reads the env object it is built from. */
+static JSValue mik__env_lookup(JSContext* ctx, JSValueConst key) {
+    JSValueConst env = MIK_GetRuntime(ctx)->env_obj;
+    if (JS_IsUndefined(env)) return JS_UNDEFINED;
+    JSAtom atom = JS_ValueToAtom(ctx, key);
+    if (atom == JS_ATOM_NULL) return JS_EXCEPTION;
+    JSValue value = JS_GetProperty(ctx, env, atom);
+    JS_FreeAtom(ctx, atom);
+    return value;
+}
+
+static JSValue mik__env_get(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+    return mik__env_lookup(ctx, argc > 0 ? argv[0] : JS_UNDEFINED);
+}
+
+static JSValue mik__env_has(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+    JSValueConst env = MIK_GetRuntime(ctx)->env_obj;
+    if (JS_IsUndefined(env)) return JS_FALSE;
+    JSAtom atom = JS_ValueToAtom(ctx, argc > 0 ? argv[0] : JS_UNDEFINED);
+    if (atom == JS_ATOM_NULL) return JS_EXCEPTION;
+    int has = JS_HasProperty(ctx, env, atom);
+    JS_FreeAtom(ctx, atom);
+    if (has < 0) return JS_EXCEPTION;
+    return JS_NewBool(ctx, has);
+}
+
+static JSValue mik__env_require(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+    JSValueConst key = argc > 0 ? argv[0] : JS_UNDEFINED;
+    JSValue value = mik__env_lookup(ctx, key);
+    if (!JS_IsUndefined(value)) return value;
+    const char* name = JS_ToCString(ctx, key);
+    if (!name) return JS_EXCEPTION;
+    JS_ThrowTypeError(ctx, "Required environment variable \"%s\" is not set", name);
+    JS_FreeCString(ctx, name);
+    return JS_EXCEPTION;
+}
+
+static int mik__env_module_init(JSContext* ctx, JSModuleDef* m) {
+    MIKValue env(ctx, JS_NewObject(ctx));
+    if (JS_IsException(env.get())) return -1;
+    /* Enumerable, as the methods of the TS object literal were. */
+    static const struct {
+        const char* name;
+        JSCFunction* fn;
+    } methods[] = {{"get", mik__env_get}, {"has", mik__env_has}, {"require", mik__env_require}};
+    for (const auto& method : methods) {
+        JSValue fn = JS_NewCFunction(ctx, method.fn, method.name, 1);
+        if (JS_SetPropertyStr(ctx, env.get(), method.name, fn) < 0) return -1;
+    }
+    return JS_SetModuleExport(ctx, m, "env", env.release());
+}
+
+JSModuleDef* mik__env_load(JSContext* ctx) {
+    JSModuleDef* m = JS_NewCModule(ctx, "mikro/env", mik__env_module_init);
+    if (!m) return nullptr;
+    JS_AddModuleExport(ctx, m, "env");
+    return m;
+}
+
 void MIK_RegisterVirtualModule(MIKRuntime* mik_rt, const char* name, const char* source,
                                size_t source_len) {
     mik_rt->virtual_modules[name] = std::string(source, source_len);

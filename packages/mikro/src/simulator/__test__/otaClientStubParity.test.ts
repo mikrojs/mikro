@@ -1,8 +1,8 @@
 /**
  * The sim's `native:mikro/ota_client` stub must export every name the firmware
- * module exports. ES imports resolve eagerly, so one missing name does not
- * degrade a feature — it stops `import {ota} from 'mikro/ota'` linking at all,
- * and the app never runs. That is how the whole policy surface went missing
+ * module exports. One missing name does not degrade a feature: `mikro/ota`
+ * and `mikro/ota/client` read them all when they initialise, so the import
+ * throws and the app never runs. That is how the whole policy surface went missing
  * from the stub when the client was ported to C++ without anything noticing.
  *
  * Compares the export names in the stub's embedded source against the ambient
@@ -34,23 +34,36 @@ function stubExports(): string[] {
   return [...template![1]!.matchAll(/export function (\w+)/g)].map((m) => m[1]!)
 }
 
+function otaModuleNames(): string[] {
+  const loader = readFileSync(
+    join(__dirname, '../../../..', '@mikrojs/native/src/modules.cpp'),
+    'utf-8',
+  )
+  const block = loader.match(/static int ota_module_init[\s\S]*?names\[\] = \{([^}]*)\}/)
+  expect(block, 'ota_module_init names[] not found in modules.cpp').not.toBeNull()
+  const names = [...block![1]!.matchAll(/"(\w+)"/g)].map((m) => m[1]!)
+  expect(names.length).toBeGreaterThan(0)
+  return names
+}
+
 describe('native:mikro/ota_client sim stub parity', () => {
   it('stub exports match the firmware module contract', () => {
     expect(stubExports().sort()).toEqual(declaredExports().sort())
   })
 
-  it('covers every name the mikro/ota facade imports', () => {
-    const facade = readFileSync(
-      join(__dirname, '../../../..', '@mikrojs/native/runtime/ota/ota.ts'),
+  it('covers every name the mikro/ota module reads', () => {
+    for (const name of otaModuleNames()) expect(stubExports()).toContain(name)
+  })
+
+  // mikro/ota is built in C, so nothing type-checks its object against `Ota`.
+  it('builds mikro/ota with the members of interface Ota, in order', () => {
+    const types = readFileSync(
+      join(__dirname, '../../../..', '@mikrojs/native/runtime/ota/types.ts'),
       'utf-8',
     )
-    const block = facade.match(/import \{([^{}]*)\} from 'native:mikro\/ota_client'/)
-    expect(block, 'ota.ts does not import from native:mikro/ota_client').not.toBeNull()
-    const imported = block![1]!
-      .split(',')
-      .map((name) => name.trim())
-      .filter((name) => name !== '')
-    expect(imported.length).toBeGreaterThan(0)
-    for (const name of imported) expect(stubExports()).toContain(name)
+    const block = types.match(/\nexport interface Ota \{([\s\S]*?)\n\}/)
+    expect(block, 'interface Ota not found in runtime/ota/types.ts').not.toBeNull()
+    const members = [...block![1]!.matchAll(/^ {2}(\w+)[(<]/gm)].map((m) => m[1]!)
+    expect(otaModuleNames()).toEqual(members)
   })
 })

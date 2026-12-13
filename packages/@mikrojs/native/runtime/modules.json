@@ -3,7 +3,7 @@
   "modules": [
     {"name": "abort", "public": false},
     {"name": "cbor", "bytecode": false},
-    {"name": "env"},
+    {"name": "env", "bytecode": false},
     {"name": "result"},
     {"name": "schema"},
     {"name": "fs"},
@@ -14,7 +14,7 @@
     {"name": "module"},
     {"name": "observable"},
     {"name": "observable/lazy", "public": false},
-    {"name": "ota", "native": "ota"},
+    {"name": "ota", "bytecode": false, "native": "ota"},
     {"name": "ota/client", "bytecode": false, "native": "ota_client"},
     {"name": "reader"},
     {"name": "sleep", "native": "sleep"},

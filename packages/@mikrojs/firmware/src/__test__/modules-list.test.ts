@@ -20,7 +20,6 @@ function run(list: string, ...args: string[]): string[] {
 
 const deviceBytecode = [
   'abort',
-  'env',
   'result',
   'schema',
   'fs',
@@ -31,7 +30,6 @@ const deviceBytecode = [
   'module',
   'observable',
   'observable/lazy',
-  'ota',
   'reader',
   'sleep',
   'sntp',
