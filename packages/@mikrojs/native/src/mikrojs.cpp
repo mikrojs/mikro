@@ -1092,7 +1092,10 @@ JSValue MIK_EvalModuleContent(JSContext* ctx, const char* filename, const char* 
         JS_Eval(ctx, eval_src, eval_len, filename, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
     free(pp_source);
     if (!JS_IsException(ret)) {
-        js_module_set_import_meta(ctx, ret, true, true);
+        if (js_module_set_import_meta(ctx, ret, true, true) < 0) {
+            JS_FreeValue(ctx, ret);
+            return JS_EXCEPTION;
+        }
         mik__check_pre_eval_headroom(ctx, filename);
         ret = JS_EvalFunction(ctx, ret);
     }
@@ -1191,7 +1194,10 @@ JSValue MIK_EvalModule(JSContext* ctx, const char* filename, bool is_main) {
             JS_FreeValue(ctx, ret);
             return JS_EXCEPTION;
         }
-        js_module_set_import_meta(ctx, ret, true, is_main);
+        if (js_module_set_import_meta(ctx, ret, true, is_main) < 0) {
+            JS_FreeValue(ctx, ret);
+            return JS_EXCEPTION;
+        }
 
         /* Record the entry's load cost before JS_EvalFunction. The entry
          * bypasses the module loader, so it needs its own profile entry.
@@ -1231,7 +1237,10 @@ JSValue MIK_EvalModule(JSContext* ctx, const char* filename, bool is_main) {
         if (JS_IsException(ret)) {
             return ret;
         }
-        js_module_set_import_meta(ctx, ret, true, is_main);
+        if (js_module_set_import_meta(ctx, ret, true, is_main) < 0) {
+            JS_FreeValue(ctx, ret);
+            return JS_EXCEPTION;
+        }
 
         if (profile) {
             mik__record_entry_profile(mik_rt, JS_GetRuntime(ctx), filename, malloc_before,

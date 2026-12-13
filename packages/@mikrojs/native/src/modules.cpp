@@ -65,7 +65,10 @@ static JSModuleDef* mik__load_bjs_module(JSContext* ctx, const char* module_name
      * failure path frees every unresolved module in the context — including
      * a partially-read parent an outer JS_ReadModule frame still holds. The
      * root resolve covers loader-returned modules. */
-    js_module_set_import_meta(ctx, func_val, true, false);
+    if (js_module_set_import_meta(ctx, func_val, true, false) < 0) {
+        JS_FreeValue(ctx, func_val);
+        return NULL;
+    }
     JSModuleDef* m = static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(func_val));
     JS_FreeValue(ctx, func_val);
     return m;
@@ -190,7 +193,10 @@ static JSModuleDef* mik_module_load_from_fs(JSContext* ctx, const char* module_n
         return NULL;
     }
 
-    js_module_set_import_meta(ctx, func_val, true, false);
+    if (js_module_set_import_meta(ctx, func_val, true, false) < 0) {
+        JS_FreeValue(ctx, func_val);
+        return NULL;
+    }
     /* the module is already referenced, so we must free it */
     m = static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(func_val));
     JS_FreeValue(ctx, func_val);
