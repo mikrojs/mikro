@@ -683,6 +683,10 @@ Napi::Value RuntimeWrap::EvalForRepl(const Napi::CallbackInfo& info) {
      * here (timers run on the outer loop) — for those the eval will appear
      * to hang then time out, matching device REPL semantics. */
     if (!JS_IsException(result) && JS_IsPromise(result)) {
+        /* A rejection is reported by the throw below. Mark the wrapper handled
+         * now: mik__execute_jobs flushes unhandled rejections, and would
+         * otherwise report it and stop the app before this loop sees it. */
+        JS_PromiseMarkAsHandled(ctx, result);
         const int MAX_PUMP_ITERATIONS = 1000;
         for (int i = 0; i < MAX_PUMP_ITERATIONS; i++) {
             JSPromiseStateEnum state = JS_PromiseState(ctx, result);

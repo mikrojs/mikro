@@ -90,11 +90,21 @@ describe('MikroRuntime', () => {
     for (const code of throws) {
       expect(() => runtime!.evalScript(code)).toThrow()
       expect(runtime.loopOnce()).toBe(0)
+      expect(() => runtime!.evalForRepl(code)).toThrow()
+      expect(runtime.loopOnce()).toBe(0)
     }
     expect(() => runtime!.evalScript(throws[3]!)).toThrow('outer')
-    // evalForRepl also leaves the async wrapper's rejection unhandled, so only
-    // the error text is checked here.
     expect(() => runtime!.evalForRepl(throws[3]!)).toThrow('outer')
+  })
+
+  // The rejected async wrapper used to be reported as unhandled on the next
+  // loop pass, which stopped the app after any REPL error.
+  it('keeps running after an error at the REPL', () => {
+    runtime = new MikroRuntime()
+    expect(() => runtime!.evalForRepl("throw new Error('boom')")).toThrow('boom')
+    expect(() => runtime!.evalForRepl('await Promise.reject(new Error("later"))')).toThrow('later')
+    expect(runtime.loopOnce()).toBe(0)
+    expect(runtime.evalForRepl('1 + 1')).toBe('2')
   })
 
   it('mikro/result prototype methods work end-to-end', () => {
