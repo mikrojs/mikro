@@ -1,4 +1,5 @@
 #include "mikrojs.h"
+#include "mikrojs/value.h"
 #include "quickjs.h"
 #include "unity.h"
 
@@ -11,9 +12,8 @@ static JSValue eval(const char* code) {
 
 static int32_t eval_int(const char* code) {
     int32_t num;
-    JSValue val = eval(code);
-    JS_ToInt32(ctx, &num, val);
-    JS_FreeValue(ctx, val);
+    MIKValue val(ctx, eval(code));
+    JS_ToInt32(ctx, &num, val.get());
     return num;
 }
 

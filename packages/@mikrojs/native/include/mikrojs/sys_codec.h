@@ -18,6 +18,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "mikrojs/nodiscard.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -29,7 +31,7 @@ size_t mik__kv_encode_str(const char* value, uint8_t* out, size_t out_len);
 
 /* Decode a bare CBOR text string into out (always NUL-terminated on success).
  * False when the value is not a text string or does not fit. */
-bool mik__kv_decode_str(const uint8_t* in, size_t in_len, char* out, size_t out_len);
+MIK_NODISCARD bool mik__kv_decode_str(const uint8_t* in, size_t in_len, char* out, size_t out_len);
 
 /* Encode `value` as a bare CBOR integer. */
 size_t mik__kv_encode_i32(int32_t value, uint8_t* out, size_t out_len);
@@ -50,7 +52,8 @@ bool mik__kv_decode_i32(const uint8_t* in, size_t in_len, int32_t* out);
 /* Parse the stored pair. False when the text is not a well-formed pair, which
  * callers read as "never named" rather than as an error. `out_name` is set to the
  * empty string when the name was cleared. */
-bool mik__device_name_parse(const char* json, int* out_rev, char* out_name, size_t name_len);
+MIK_NODISCARD bool mik__device_name_parse(const char* json, int* out_rev, char* out_name,
+                                          size_t name_len);
 
 /* Format a pair for storage. Pass NULL or "" as `name` to write `[rev]`.
  * Returns the length the text needs, which may exceed out_len. */

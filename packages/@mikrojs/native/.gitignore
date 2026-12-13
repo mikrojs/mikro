@@ -1,5 +1,6 @@
 build/
 build-asan/
 build-coverage/
+build-tidy/
 dist/
 compare-minifiers.html

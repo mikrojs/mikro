@@ -19,7 +19,7 @@ extern "C" {
  * deferred clean-heap install of a staged build. True when it installed a
  * build the platform should now start fresh: the ESP32 restarts the chip, a
  * port that restarts the app in place starts a new session. */
-bool MIK_OtaBootReconcile(void);
+MIK_NODISCARD bool MIK_OtaBootReconcile(void);
 
 /* Stage a streamed .tgz for install at the next boot with adopt semantics:
  * no trial, no rollback baseline, one install attempt. Backs
@@ -28,7 +28,7 @@ bool MIK_OtaBootReconcile(void);
  * upload still fails synchronously over serial, then marks it pending for the
  * boot reconcile's adopt install. Returns false with *err pointing at a static
  * reason string on failure. */
-bool MIK_OtaStageAdopt(const char* tgz_path, const char* checksum, const char** err);
+MIK_NODISCARD bool MIK_OtaStageAdopt(const char* tgz_path, const char* checksum, const char** err);
 
 /* Outcome of the last adopt-mode boot install, for MIK_CMD_DEPLOY_RESULT.
  * Kept separate from the reconcile record on purpose: that record reaches the

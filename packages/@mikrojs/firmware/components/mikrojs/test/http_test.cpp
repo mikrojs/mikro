@@ -5,6 +5,7 @@
 #include "freertos/semphr.h"
 #include "mik_http_internal.h"
 #include "mikrojs.h"
+#include "mikrojs/value.h"
 #include "private.h"
 #include "quickjs.h"
 #include "unity.h"
@@ -104,9 +105,9 @@ static void push_error(uint32_t id, const char* err_msg, bool cancelled = false)
  * Used when we need to extract a value before teardown so TEST_ASSERT can
  * run safely after cleanup. */
 static void read_global_string(const char* key, char* out, size_t out_len) {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue v = JS_GetPropertyStr(ctx, global, key);
-    const char* s = JS_ToCString(ctx, v);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, global.get(), key));
+    const char* s = JS_ToCString(ctx, v.get());
     if (s) {
         strncpy(out, s, out_len - 1);
         out[out_len - 1] = '\0';
@@ -114,26 +115,20 @@ static void read_global_string(const char* key, char* out, size_t out_len) {
     } else {
         out[0] = '\0';
     }
-    JS_FreeValue(ctx, v);
-    JS_FreeValue(ctx, global);
 }
 
 static int32_t read_global_int(const char* key) {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue v = JS_GetPropertyStr(ctx, global, key);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, global.get(), key));
     int32_t n = 0;
-    JS_ToInt32(ctx, &n, v);
-    JS_FreeValue(ctx, v);
-    JS_FreeValue(ctx, global);
+    JS_ToInt32(ctx, &n, v.get());
     return n;
 }
 
 static bool read_global_bool(const char* key) {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue v = JS_GetPropertyStr(ctx, global, key);
-    bool b = JS_ToBool(ctx, v);
-    JS_FreeValue(ctx, v);
-    JS_FreeValue(ctx, global);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, global.get(), key));
+    bool b = JS_ToBool(ctx, v.get());
     return b;
 }
 
@@ -228,12 +223,11 @@ TEST_CASE("headers message resolves headers promise with status and pairs", "[ht
     ensure_http_initialized();
 
     uint32_t id;
-    JSValue headers_promise = seed_pending(&id);
-
-    JSValue global = JS_GetGlobalObject(ctx);
-    JS_SetPropertyStr(ctx, global, "__hp", JS_DupValue(ctx, headers_promise));
-    JS_FreeValue(ctx, headers_promise);
-    JS_FreeValue(ctx, global);
+    {
+        MIKValue headers_promise(ctx, seed_pending(&id));
+        MIKValue global(ctx, JS_GetGlobalObject(ctx));
+        JS_SetPropertyStr(ctx, global.get(), "__hp", JS_DupValue(ctx, headers_promise.get()));
+    }
 
     eval_module(R"(
         globalThis.__status = -1;
@@ -350,12 +344,11 @@ TEST_CASE("error before headers resolves headers promise with failure", "[http]"
     ensure_http_initialized();
 
     uint32_t id;
-    JSValue headers_promise = seed_pending(&id);
-
-    JSValue global = JS_GetGlobalObject(ctx);
-    JS_SetPropertyStr(ctx, global, "__hp", JS_DupValue(ctx, headers_promise));
-    JS_FreeValue(ctx, headers_promise);
-    JS_FreeValue(ctx, global);
+    {
+        MIKValue headers_promise(ctx, seed_pending(&id));
+        MIKValue global(ctx, JS_GetGlobalObject(ctx));
+        JS_SetPropertyStr(ctx, global.get(), "__hp", JS_DupValue(ctx, headers_promise.get()));
+    }
 
     /* Native error is a {name, message} tag; the pre-headers error path
      * emits "Network" (or "Aborted" when cancelled). */
@@ -391,12 +384,11 @@ TEST_CASE("error before headers also resolves pending nextMessage", "[http]") {
     ensure_http_initialized();
 
     uint32_t id;
-    JSValue headers_promise = seed_pending(&id);
-
-    JSValue global = JS_GetGlobalObject(ctx);
-    JS_SetPropertyStr(ctx, global, "__hp", JS_DupValue(ctx, headers_promise));
-    JS_FreeValue(ctx, headers_promise);
-    JS_FreeValue(ctx, global);
+    {
+        MIKValue headers_promise(ctx, seed_pending(&id));
+        MIKValue global(ctx, JS_GetGlobalObject(ctx));
+        JS_SetPropertyStr(ctx, global.get(), "__hp", JS_DupValue(ctx, headers_promise.get()));
+    }
 
     /* Caller awaits nextMessage before awaiting headers — unusual but
      * defensible. Pre-headers error must resolve both, or the async

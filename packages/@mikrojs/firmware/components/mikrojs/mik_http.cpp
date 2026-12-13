@@ -14,6 +14,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "mik_http_internal.h"
+#include "mikrojs/value.h"
 #include "private.h"
 #include "utils.h"
 
@@ -619,15 +620,16 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
     if (argc > 1 && JS_IsObject(argv[1])) {
         JSValue opts = argv[1];
 
-        JSValue method_val = JS_GetPropertyStr(ctx, opts, "method");
-        if (JS_IsString(method_val)) {
-            const char* method_str = JS_ToCString(ctx, method_val);
-            if (method_str) {
-                req.method = mik__method_from_string(method_str);
-                JS_FreeCString(ctx, method_str);
+        {
+            MIKValue method_val(ctx, JS_GetPropertyStr(ctx, opts, "method"));
+            if (JS_IsString(method_val.get())) {
+                const char* method_str = JS_ToCString(ctx, method_val.get());
+                if (method_str) {
+                    req.method = mik__method_from_string(method_str);
+                    JS_FreeCString(ctx, method_str);
+                }
             }
         }
-        JS_FreeValue(ctx, method_val);
 
         JSValue body_val = JS_GetPropertyStr(ctx, opts, "body");
         if (!JS_IsUndefined(body_val) && !JS_IsNull(body_val)) {
@@ -663,12 +665,12 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
                 req.header_count = 0;
                 bool oom = false;
                 for (int64_t i = 0; i < len; i++) {
-                    JSValue pair = JS_GetPropertyUint32(ctx, headers_val, i);
-                    if (JS_IsArray(pair)) {
-                        JSValue k = JS_GetPropertyUint32(ctx, pair, 0);
-                        JSValue v = JS_GetPropertyUint32(ctx, pair, 1);
-                        const char* ks = JS_ToCString(ctx, k);
-                        const char* vs = JS_ToCString(ctx, v);
+                    MIKValue pair(ctx, JS_GetPropertyUint32(ctx, headers_val, i));
+                    if (JS_IsArray(pair.get())) {
+                        MIKValue k(ctx, JS_GetPropertyUint32(ctx, pair.get(), 0));
+                        MIKValue v(ctx, JS_GetPropertyUint32(ctx, pair.get(), 1));
+                        const char* ks = JS_ToCString(ctx, k.get());
+                        const char* vs = JS_ToCString(ctx, v.get());
                         if (ks && vs) {
                             char* k_dup = strdup(ks);
                             char* v_dup = strdup(vs);
@@ -684,10 +686,7 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
                         }
                         if (ks) JS_FreeCString(ctx, ks);
                         if (vs) JS_FreeCString(ctx, vs);
-                        JS_FreeValue(ctx, k);
-                        JS_FreeValue(ctx, v);
                     }
-                    JS_FreeValue(ctx, pair);
                     if (oom) break;
                 }
                 if (oom) {

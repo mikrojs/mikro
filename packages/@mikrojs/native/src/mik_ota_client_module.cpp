@@ -21,6 +21,7 @@
 #include "mikrojs/ota_slots.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 using mikrojs::MIKOtaCheckOptions;
 using mikrojs::MIKOtaCheckResult;
@@ -145,20 +146,18 @@ JSValue result_to_js(JSContext* ctx, const MIKOtaCheckResult& result) {
 // ── option marshalling ───────────────────────────────────────────────────────
 
 uint32_t opt_u32(JSContext* ctx, JSValue options, const char* key, uint32_t fallback) {
-    JSValue value = JS_GetPropertyStr(ctx, options, key);
+    MIKValue value(ctx, JS_GetPropertyStr(ctx, options, key));
     uint32_t out = fallback;
-    if (JS_IsNumber(value)) {
+    if (JS_IsNumber(value.get())) {
         int64_t raw = 0;
-        if (JS_ToInt64(ctx, &raw, value) == 0 && raw >= 0) out = (uint32_t)raw;
+        if (JS_ToInt64(ctx, &raw, value.get()) == 0 && raw >= 0) out = (uint32_t)raw;
     }
-    JS_FreeValue(ctx, value);
     return out;
 }
 
 bool opt_bool(JSContext* ctx, JSValue options, const char* key, bool fallback) {
-    JSValue value = JS_GetPropertyStr(ctx, options, key);
-    bool out = JS_IsUndefined(value) ? fallback : JS_ToBool(ctx, value);
-    JS_FreeValue(ctx, value);
+    MIKValue value(ctx, JS_GetPropertyStr(ctx, options, key));
+    bool out = JS_IsUndefined(value.get()) ? fallback : JS_ToBool(ctx, value.get());
     return out;
 }
 
@@ -270,12 +269,12 @@ JSValue mik__ota_client_watch(JSContext* ctx, JSValue this_val, int argc, JSValu
             opt_u32(ctx, argv[0], "retryAfterFailureMs", options.retry_after_failure_ms);
         options.jitter = opt_bool(ctx, argv[0], "jitter", options.jitter);
 
-        JSValue before_check = JS_GetPropertyStr(ctx, argv[0], "beforeCheck");
-        if (JS_IsFunction(ctx, before_check)) {
-            state->hooks = std::make_unique<MIKOtaJsHooks>(ctx, before_check);
-            options.hooks = state->hooks.get();
-        } else {
-            JS_FreeValue(ctx, before_check);
+        {
+            MIKValue before_check(ctx, JS_GetPropertyStr(ctx, argv[0], "beforeCheck"));
+            if (JS_IsFunction(ctx, before_check.get())) {
+                state->hooks = std::make_unique<MIKOtaJsHooks>(ctx, before_check.release());
+                options.hooks = state->hooks.get();
+            }
         }
 
         JS_FreeValue(ctx, state->on_config);
@@ -286,18 +285,17 @@ JSValue mik__ota_client_watch(JSContext* ctx, JSValue this_val, int argc, JSValu
              * a change the running app can read yet. */
             options.on_round = [state](const MIKOtaCheckResult& result) {
                 if (!result.config_updated) return;
-                JSValue config = state->config->Read(state->ctx);
-                if (JS_IsException(config)) {
+                MIKValue config(state->ctx, state->config->Read(state->ctx));
+                if (JS_IsException(config.get())) {
                     /* Nothing to hand over: a build with no readable manifest
                      * and no stored document has no config to report. */
                     JS_FreeValue(state->ctx, JS_GetException(state->ctx));
                     return;
                 }
-                JSValue ignored =
-                    JS_Call(state->ctx, state->on_config, JS_UNDEFINED, 1, &config);
-                if (JS_IsException(ignored)) mik_dump_error(state->ctx);
-                JS_FreeValue(state->ctx, ignored);
-                JS_FreeValue(state->ctx, config);
+                JSValueConst args[] = {config.get()};
+                MIKValue ignored(state->ctx,
+                                 JS_Call(state->ctx, state->on_config, JS_UNDEFINED, 1, args));
+                if (JS_IsException(ignored.get())) mik_dump_error(state->ctx);
             };
         } else {
             JS_FreeValue(ctx, state->on_config);
@@ -549,19 +547,18 @@ JSValue download_fulfilled(JSContext* ctx, JSValue, int argc, JSValue* argv) {
     bool downloaded = false;
     std::string message = "download failed";
     if (argc > 0 && JS_IsObject(argv[0])) {
-        JSValue ok = JS_GetPropertyStr(ctx, argv[0], "ok");
-        downloaded = JS_ToBool(ctx, ok);
-        JS_FreeValue(ctx, ok);
+        {
+            MIKValue ok(ctx, JS_GetPropertyStr(ctx, argv[0], "ok"));
+            downloaded = JS_ToBool(ctx, ok.get());
+        }
         if (!downloaded) {
-            JSValue error = JS_GetPropertyStr(ctx, argv[0], "error");
-            JSValue msg = JS_GetPropertyStr(ctx, error, "message");
-            const char* text = JS_ToCString(ctx, msg);
+            MIKValue error(ctx, JS_GetPropertyStr(ctx, argv[0], "error"));
+            MIKValue msg(ctx, JS_GetPropertyStr(ctx, error.get(), "message"));
+            const char* text = JS_ToCString(ctx, msg.get());
             if (text) {
                 message = text;
                 JS_FreeCString(ctx, text);
             }
-            JS_FreeValue(ctx, msg);
-            JS_FreeValue(ctx, error);
         }
     }
     settle_apply(ctx, downloaded, message);
@@ -604,11 +601,10 @@ JSValue ota_apply_offer(JSContext* ctx, JSValue, int argc, JSValue* argv) {
         options.trial_boots =
             (int)opt_u32(ctx, argv[2], "trialBoots", (uint32_t)options.trial_boots);
         options.require_confirm = opt_bool(ctx, argv[2], "requireConfirm", options.require_confirm);
-        JSValue install = JS_GetPropertyStr(ctx, argv[2], "install");
-        const char* mode = JS_IsString(install) ? JS_ToCString(ctx, install) : nullptr;
+        MIKValue install(ctx, JS_GetPropertyStr(ctx, argv[2], "install"));
+        const char* mode = JS_IsString(install.get()) ? JS_ToCString(ctx, install.get()) : nullptr;
         options.install_now = mode && strcmp(mode, "now") == 0;
         if (mode) JS_FreeCString(ctx, mode);
-        JS_FreeValue(ctx, install);
     }
 
     MIKOtaApplyOutcome outcome = MIKOtaApplyOutcome::kStaged;
@@ -642,16 +638,17 @@ JSValue ota_apply_offer(JSContext* ctx, JSValue, int argc, JSValue* argv) {
     }
 
     JSValue update = make_update_object(ctx, state->apply.session.update->resume_offset());
-    JSValue returned = JS_Call(ctx, argv[1], JS_UNDEFINED, 1, &update);
+    MIKValue returned(ctx, JS_Call(ctx, argv[1], JS_UNDEFINED, 1, &update));
     JS_FreeValue(ctx, update);
 
-    if (JS_IsException(returned)) {
-        JSValue exc = JS_GetException(ctx);
-        const char* text = JS_ToCString(ctx, exc);
-        std::string message = text ? text : "download threw";
-        if (text) JS_FreeCString(ctx, text);
-        JS_FreeValue(ctx, exc);
-        JS_FreeValue(ctx, returned);
+    if (JS_IsException(returned.get())) {
+        std::string message;
+        {
+            MIKValue exc(ctx, JS_GetException(ctx));
+            const char* text = JS_ToCString(ctx, exc.get());
+            message = text ? text : "download threw";
+            if (text) JS_FreeCString(ctx, text);
+        }
         settle_apply(ctx, false, message);
         return promise;
     }
@@ -659,24 +656,19 @@ JSValue ota_apply_offer(JSContext* ctx, JSValue, int argc, JSValue* argv) {
     /* The callback may hand back a plain Result rather than a promise — or
      * nothing, which is not a Result but must not throw on the way to being
      * reported as a failed download. */
-    JSValue then = JS_IsObject(returned) ? JS_GetPropertyStr(ctx, returned, "then") : JS_UNDEFINED;
+    JSValue then =
+        JS_IsObject(returned.get()) ? JS_GetPropertyStr(ctx, returned.get(), "then") : JS_UNDEFINED;
     if (!JS_IsFunction(ctx, then)) {
         JS_FreeValue(ctx, then);
-        JSValue args[1] = {returned};
-        JSValue ignored = download_fulfilled(ctx, JS_UNDEFINED, 1, args);
-        JS_FreeValue(ctx, ignored);
-        JS_FreeValue(ctx, returned);
+        JSValueConst args[1] = {returned.get()};
+        MIKValue ignored(ctx, download_fulfilled(ctx, JS_UNDEFINED, 1, args));
         return promise;
     }
-    JSValue on_ok = JS_NewCFunction(ctx, download_fulfilled, "onFulfilled", 1);
-    JSValue on_err = JS_NewCFunction(ctx, download_rejected, "onRejected", 1);
-    JSValue chain_args[2] = {on_ok, on_err};
-    JSValue chained = JS_Call(ctx, then, returned, 2, chain_args);
-    JS_FreeValue(ctx, chained);
-    JS_FreeValue(ctx, on_ok);
-    JS_FreeValue(ctx, on_err);
+    MIKValue on_ok(ctx, JS_NewCFunction(ctx, download_fulfilled, "onFulfilled", 1));
+    MIKValue on_err(ctx, JS_NewCFunction(ctx, download_rejected, "onRejected", 1));
+    JSValueConst chain_args[2] = {on_ok.get(), on_err.get()};
+    MIKValue chained(ctx, JS_Call(ctx, then, returned.get(), 2, chain_args));
     JS_FreeValue(ctx, then);
-    JS_FreeValue(ctx, returned);
     return promise;
 }
 
@@ -693,17 +685,10 @@ JSValue ota_apply_offer(JSContext* ctx, JSValue, int argc, JSValue* argv) {
 bool take_config_field(JSContext* ctx, JSValue obj, const char* key, char* out, size_t out_len,
                        bool* out_present) {
     *out_present = false;
-    JSValue value = JS_GetPropertyStr(ctx, obj, key);
-    if (JS_IsUndefined(value) || JS_IsNull(value)) {
-        JS_FreeValue(ctx, value);
-        return true;
-    }
-    if (!JS_IsString(value)) {
-        JS_FreeValue(ctx, value);
-        return false;
-    }
-    const char* text = JS_ToCString(ctx, value);
-    JS_FreeValue(ctx, value);
+    MIKValue value(ctx, JS_GetPropertyStr(ctx, obj, key));
+    if (JS_IsUndefined(value.get()) || JS_IsNull(value.get())) return true;
+    if (!JS_IsString(value.get())) return false;
+    const char* text = JS_ToCString(ctx, value.get());
     if (!text) return false;
     bool fits = strlen(text) < out_len;
     if (fits) {
@@ -732,20 +717,18 @@ bool config_from_js(JSContext* ctx, JSValue raw, MIKOtaStoredConfig* out, JSValu
     bool has_rev = false;
     if (!take_config_field(ctx, raw, "rev", out->rev, sizeof(out->rev), &has_rev)) return false;
 
-    JSValue doc = JS_GetPropertyStr(ctx, raw, "doc");
-    if (JS_IsUndefined(doc) || JS_IsNull(doc)) {
+    MIKValue doc(ctx, JS_GetPropertyStr(ctx, raw, "doc"));
+    if (JS_IsUndefined(doc.get()) || JS_IsNull(doc.get())) {
         /* An absent document is the clear, not a malformed config. */
-        JS_FreeValue(ctx, doc);
         return true;
     }
     /* The document is spread over the manifest defaults, top level only.
      * Anything that is not a plain object has no keys to spread, so storing one
      * would read back as an empty overlay rather than as the error it is. */
-    if (!JS_IsObject(doc) || JS_IsArray(doc) || JS_IsFunction(ctx, doc)) {
-        JS_FreeValue(ctx, doc);
+    if (!JS_IsObject(doc.get()) || JS_IsArray(doc.get()) || JS_IsFunction(ctx, doc.get())) {
         return false;
     }
-    *out_doc = doc;
+    *out_doc = doc.release();
     return true;
 }
 
@@ -979,37 +962,39 @@ JSValue ota_settle(JSContext* ctx, JSValue, int argc, JSValue* argv) {
          * and never "clear it"; junk in the pair is treated the same way. The
          * adopt is unconditional — the registry only sends the key when its
          * rev should win. */
-        JSValue pair = JS_GetPropertyStr(ctx, raw, "name");
-        if (JS_IsArray(pair)) {
-            JSValue rev_val = JS_GetPropertyUint32(ctx, pair, 0);
-            /* A rev is a non-negative int32, as the wire carries it; a
-             * fractional or oversized number is junk, not a truncation. */
-            double rev_num = -1;
-            bool rev_ok = JS_IsNumber(rev_val) && JS_ToFloat64(ctx, &rev_num, rev_val) == 0 &&
-                          rev_num >= 0 && rev_num <= 2147483647.0 &&
-                          rev_num == (double)(int32_t)rev_num;
-            int32_t rev = rev_ok ? (int32_t)rev_num : -1;
-            JS_FreeValue(ctx, rev_val);
-            if (rev_ok && state->env && state->env->set_device_name) {
-                JSValue name_val = JS_GetPropertyUint32(ctx, pair, 1);
-                const char* name = JS_IsString(name_val) ? JS_ToCString(ctx, name_val) : nullptr;
-                state->env->set_device_name(state->env->opaque, rev,
-                                            name && name[0] ? name : nullptr);
-                renamed = true;
-                if (name) JS_FreeCString(ctx, name);
-                JS_FreeValue(ctx, name_val);
+        {
+            MIKValue pair(ctx, JS_GetPropertyStr(ctx, raw, "name"));
+            if (JS_IsArray(pair.get())) {
+                JSValue rev_val = JS_GetPropertyUint32(ctx, pair.get(), 0);
+                /* A rev is a non-negative int32, as the wire carries it; a
+                 * fractional or oversized number is junk, not a truncation. */
+                double rev_num = -1;
+                bool rev_ok = JS_IsNumber(rev_val) && JS_ToFloat64(ctx, &rev_num, rev_val) == 0 &&
+                              rev_num >= 0 && rev_num <= 2147483647.0 &&
+                              rev_num == (double)(int32_t)rev_num;
+                int32_t rev = rev_ok ? (int32_t)rev_num : -1;
+                JS_FreeValue(ctx, rev_val);
+                if (rev_ok && state->env && state->env->set_device_name) {
+                    MIKValue name_val(ctx, JS_GetPropertyUint32(ctx, pair.get(), 1));
+                    const char* name =
+                        JS_IsString(name_val.get()) ? JS_ToCString(ctx, name_val.get()) : nullptr;
+                    state->env->set_device_name(state->env->opaque, rev,
+                                                name && name[0] ? name : nullptr);
+                    renamed = true;
+                    if (name) JS_FreeCString(ctx, name);
+                }
             }
         }
-        JS_FreeValue(ctx, pair);
 
         /* The config document goes through the applyConfig path unchanged, so
          * the two entrances cannot diverge on validation or placement. */
-        JSValue cfg_raw = JS_GetPropertyStr(ctx, raw, "config");
-        if (!JS_IsUndefined(cfg_raw) && !JS_IsNull(cfg_raw)) {
-            JSValue args[2] = {cfg_raw, argc > 1 ? argv[1] : JS_UNDEFINED};
-            JS_SetPropertyStr(ctx, out, "config", ota_apply_config(ctx, JS_UNDEFINED, 2, args));
+        {
+            MIKValue cfg_raw(ctx, JS_GetPropertyStr(ctx, raw, "config"));
+            if (!JS_IsUndefined(cfg_raw.get()) && !JS_IsNull(cfg_raw.get())) {
+                JSValueConst args[2] = {cfg_raw.get(), argc > 1 ? argv[1] : JS_UNDEFINED};
+                JS_SetPropertyStr(ctx, out, "config", ota_apply_config(ctx, JS_UNDEFINED, 2, args));
+            }
         }
-        JS_FreeValue(ctx, cfg_raw);
 
         /* The offer fields are top-level in the response, so the whole body
          * goes to the offer parser. */

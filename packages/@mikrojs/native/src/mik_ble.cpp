@@ -22,6 +22,7 @@
 #include "mikrojs/errors.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 
@@ -370,10 +371,11 @@ static int mik__ble_build_gatt_table(JSContext* ctx, JSValue services_val,
         return MIK_ERR_BLE_GATT_REGISTRATION_FAILED;
     }
 
-    JSValue len_val = JS_GetPropertyStr(ctx, services_val, "length");
     uint32_t service_count = 0;
-    JS_ToUint32(ctx, &service_count, len_val);
-    JS_FreeValue(ctx, len_val);
+    {
+        MIKValue len_val(ctx, JS_GetPropertyStr(ctx, services_val, "length"));
+        JS_ToUint32(ctx, &service_count, len_val.get());
+    }
 
     if (service_count == 0) {
         /* Empty services — treat as broadcaster mode, no GATT registration. */
@@ -390,14 +392,12 @@ static int mik__ble_build_gatt_table(JSContext* ctx, JSValue services_val,
     uint8_t next_global_idx = 0;
 
     for (uint32_t i = 0; i < service_count; i++) {
-        JSValue svc_val = JS_GetPropertyUint32(ctx, services_val, i);
+        MIKValue svc_val(ctx, JS_GetPropertyUint32(ctx, services_val, i));
 
         /* Service UUID */
-        JSValue svc_uuid_val = JS_GetPropertyStr(ctx, svc_val, "uuid");
-        const char* svc_uuid_cstr = JS_ToCString(ctx, svc_uuid_val);
+        MIKValue svc_uuid_val(ctx, JS_GetPropertyStr(ctx, svc_val.get(), "uuid"));
+        const char* svc_uuid_cstr = JS_ToCString(ctx, svc_uuid_val.get());
         if (!svc_uuid_cstr) {
-            JS_FreeValue(ctx, svc_uuid_val);
-            JS_FreeValue(ctx, svc_val);
             mik__ble_free_gatt_table(ctx, table);
             return MIK_ERR_BLE_INVALID_UUID;
         }
@@ -406,43 +406,35 @@ static int mik__ble_build_gatt_table(JSContext* ctx, JSValue services_val,
         service.uuid_str = svc_uuid_cstr;
         if (mik__ble_parse_uuid(svc_uuid_cstr, &service.uuid) != 0) {
             JS_FreeCString(ctx, svc_uuid_cstr);
-            JS_FreeValue(ctx, svc_uuid_val);
-            JS_FreeValue(ctx, svc_val);
             mik__ble_free_gatt_table(ctx, table);
             return MIK_ERR_BLE_INVALID_UUID;
         }
         JS_FreeCString(ctx, svc_uuid_cstr);
-        JS_FreeValue(ctx, svc_uuid_val);
 
         /* Characteristics array */
-        JSValue chars_val = JS_GetPropertyStr(ctx, svc_val, "characteristics");
-        JSValue chars_len_val = JS_GetPropertyStr(ctx, chars_val, "length");
+        MIKValue chars_val(ctx, JS_GetPropertyStr(ctx, svc_val.get(), "characteristics"));
         uint32_t char_count = 0;
-        JS_ToUint32(ctx, &char_count, chars_len_val);
-        JS_FreeValue(ctx, chars_len_val);
+        {
+            MIKValue chars_len_val(ctx, JS_GetPropertyStr(ctx, chars_val.get(), "length"));
+            JS_ToUint32(ctx, &char_count, chars_len_val.get());
+        }
 
         service.chars.reserve(char_count);
         service.chr_defs.reserve(char_count + 1);
 
         for (uint32_t j = 0; j < char_count; j++) {
-            JSValue char_val = JS_GetPropertyUint32(ctx, chars_val, j);
+            MIKValue char_val(ctx, JS_GetPropertyUint32(ctx, chars_val.get(), j));
 
             /* Char UUID */
-            JSValue char_uuid_val = JS_GetPropertyStr(ctx, char_val, "uuid");
-            const char* char_uuid_cstr = JS_ToCString(ctx, char_uuid_val);
+            MIKValue char_uuid_val(ctx, JS_GetPropertyStr(ctx, char_val.get(), "uuid"));
+            const char* char_uuid_cstr = JS_ToCString(ctx, char_uuid_val.get());
             if (!char_uuid_cstr) {
-                JS_FreeValue(ctx, char_uuid_val);
-                JS_FreeValue(ctx, char_val);
-                JS_FreeValue(ctx, chars_val);
-                JS_FreeValue(ctx, svc_val);
                 mik__ble_free_gatt_table(ctx, table);
                 return MIK_ERR_BLE_INVALID_UUID;
             }
 
             if (next_global_idx >= MIK_BLE_MAX_CHARS) {
-                JS_FreeValue(ctx, char_val);
-                JS_FreeValue(ctx, chars_val);
-                JS_FreeValue(ctx, svc_val);
+                JS_FreeCString(ctx, char_uuid_cstr);
                 mik__ble_free_gatt_table(ctx, table);
                 return MIK_ERR_BLE_GATT_REGISTRATION_FAILED;
             }
@@ -455,43 +447,37 @@ static int mik__ble_build_gatt_table(JSContext* ctx, JSValue services_val,
 
             if (mik__ble_parse_uuid(char_uuid_cstr, &chr.uuid) != 0) {
                 JS_FreeCString(ctx, char_uuid_cstr);
-                JS_FreeValue(ctx, char_uuid_val);
-                JS_FreeValue(ctx, char_val);
-                JS_FreeValue(ctx, chars_val);
-                JS_FreeValue(ctx, svc_val);
                 mik__ble_free_gatt_table(ctx, table);
                 return MIK_ERR_BLE_INVALID_UUID;
             }
             JS_FreeCString(ctx, char_uuid_cstr);
-            JS_FreeValue(ctx, char_uuid_val);
 
             /* Properties bitmask */
-            JSValue props_val = JS_GetPropertyStr(ctx, char_val, "properties");
-            uint32_t props = 0;
-            JS_ToUint32(ctx, &props, props_val);
-            chr.properties = static_cast<uint8_t>(props);
-            JS_FreeValue(ctx, props_val);
+            {
+                MIKValue props_val(ctx, JS_GetPropertyStr(ctx, char_val.get(), "properties"));
+                uint32_t props = 0;
+                JS_ToUint32(ctx, &props, props_val.get());
+                chr.properties = static_cast<uint8_t>(props);
+            }
 
             /* Initial value (optional) */
-            JSValue value_val = JS_GetPropertyStr(ctx, char_val, "value");
-            if (!JS_IsUndefined(value_val) && !JS_IsNull(value_val)) {
-                size_t vlen = 0;
-                const uint8_t* vbuf = JS_GetUint8Array(ctx, &vlen, value_val);
-                if (vbuf && vlen > 0) {
-                    chr.value.assign(vbuf, vbuf + vlen);
+            {
+                MIKValue value_val(ctx, JS_GetPropertyStr(ctx, char_val.get(), "value"));
+                if (!JS_IsUndefined(value_val.get()) && !JS_IsNull(value_val.get())) {
+                    size_t vlen = 0;
+                    const uint8_t* vbuf = JS_GetUint8Array(ctx, &vlen, value_val.get());
+                    if (vbuf && vlen > 0) {
+                        chr.value.assign(vbuf, vbuf + vlen);
+                    }
                 }
             }
-            JS_FreeValue(ctx, value_val);
 
             /* onWrite handler (optional). Dup so we can call it later
              * from the loop consumer. Freed in mik__ble_free_gatt_table. */
-            JSValue on_write_val = JS_GetPropertyStr(ctx, char_val, "onWrite");
-            if (JS_IsFunction(ctx, on_write_val)) {
-                chr.on_write = JS_DupValue(ctx, on_write_val);
+            MIKValue on_write_val(ctx, JS_GetPropertyStr(ctx, char_val.get(), "onWrite"));
+            if (JS_IsFunction(ctx, on_write_val.get())) {
+                chr.on_write = JS_DupValue(ctx, on_write_val.get());
             }
-            JS_FreeValue(ctx, on_write_val);
-
-            JS_FreeValue(ctx, char_val);
         }
 
         /* Now build chr_defs pointing into service.chars. The chars vector
@@ -513,9 +499,6 @@ static int mik__ble_build_gatt_table(JSContext* ctx, JSValue services_val,
         svc_def.uuid = &service.uuid.u;
         svc_def.characteristics = service.chr_defs.data();
         table->svc_defs.push_back(svc_def);
-
-        JS_FreeValue(ctx, chars_val);
-        JS_FreeValue(ctx, svc_val);
     }
 
     table->svc_defs.push_back({}); /* zero terminator */
@@ -998,16 +981,14 @@ static JSValue mik__ble_advertise(JSContext* ctx, JSValue this_val, int argc, JS
      * transfers to s_gatt_table on successful first-time registration. */
     MIKBleGattTable* new_table = nullptr;
     if (JS_IsObject(opts)) {
-        JSValue services_val = JS_GetPropertyStr(ctx, opts, "services");
-        if (JS_IsArray(services_val)) {
-            int build_err = mik__ble_build_gatt_table(ctx, services_val, &new_table);
+        MIKValue services_val(ctx, JS_GetPropertyStr(ctx, opts, "services"));
+        if (JS_IsArray(services_val.get())) {
+            int build_err = mik__ble_build_gatt_table(ctx, services_val.get(), &new_table);
             if (build_err != 0) {
-                JS_FreeValue(ctx, services_val);
                 return mik__result_err_named(ctx, mik__ble_code_to_name(build_err),
                                              "failed to build GATT service table");
             }
         }
-        JS_FreeValue(ctx, services_val);
     }
 
     int init_err = mik__ble_ensure_initialized(new_table);
@@ -1036,36 +1017,38 @@ static JSValue mik__ble_advertise(JSContext* ctx, JSValue this_val, int argc, JS
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
 
     bool connectable = false;
+    /* Manual: set inside the opts block, and fields.mfg_data points into mfr_val. */
     JSValue mfr_val = JS_UNDEFINED;
     JSValue iv_val = JS_UNDEFINED;
-    JSValue min_val = JS_UNDEFINED;
-    JSValue max_val = JS_UNDEFINED;
 
     if (JS_IsObject(opts)) {
-        JSValue conn_val = JS_GetPropertyStr(ctx, opts, "connectable");
-        if (!JS_IsUndefined(conn_val)) {
-            connectable = JS_ToBool(ctx, conn_val);
-        }
-        JS_FreeValue(ctx, conn_val);
-
-        JSValue name_val = JS_GetPropertyStr(ctx, opts, "name");
-        if (JS_IsString(name_val)) {
-            const char* name_str = JS_ToCString(ctx, name_val);
-            if (name_str) {
-                strncpy(s_device_name, name_str, sizeof(s_device_name) - 1);
-                s_device_name[sizeof(s_device_name) - 1] = '\0';
-                ble_svc_gap_device_name_set(s_device_name);
-                JS_FreeCString(ctx, name_str);
+        {
+            MIKValue conn_val(ctx, JS_GetPropertyStr(ctx, opts, "connectable"));
+            if (!JS_IsUndefined(conn_val.get())) {
+                connectable = JS_ToBool(ctx, conn_val.get());
             }
         }
-        JS_FreeValue(ctx, name_val);
 
-        JSValue tx_val = JS_GetPropertyStr(ctx, opts, "includeTxPower");
-        if (JS_ToBool(ctx, tx_val)) {
-            fields.tx_pwr_lvl_is_present = 1;
-            fields.tx_pwr_lvl = BLE_HS_ADV_TX_PWR_LVL_AUTO;
+        {
+            MIKValue name_val(ctx, JS_GetPropertyStr(ctx, opts, "name"));
+            if (JS_IsString(name_val.get())) {
+                const char* name_str = JS_ToCString(ctx, name_val.get());
+                if (name_str) {
+                    strncpy(s_device_name, name_str, sizeof(s_device_name) - 1);
+                    s_device_name[sizeof(s_device_name) - 1] = '\0';
+                    ble_svc_gap_device_name_set(s_device_name);
+                    JS_FreeCString(ctx, name_str);
+                }
+            }
         }
-        JS_FreeValue(ctx, tx_val);
+
+        {
+            MIKValue tx_val(ctx, JS_GetPropertyStr(ctx, opts, "includeTxPower"));
+            if (JS_ToBool(ctx, tx_val.get())) {
+                fields.tx_pwr_lvl_is_present = 1;
+                fields.tx_pwr_lvl = BLE_HS_ADV_TX_PWR_LVL_AUTO;
+            }
+        }
 
         mfr_val = JS_GetPropertyStr(ctx, opts, "manufacturerData");
         if (!JS_IsUndefined(mfr_val) && !JS_IsNull(mfr_val)) {
@@ -1101,17 +1084,15 @@ static JSValue mik__ble_advertise(JSContext* ctx, JSValue this_val, int argc, JS
     adv_params.disc_mode = BLE_GAP_DISC_MODE_GEN;
 
     if (JS_IsObject(iv_val)) {
-        min_val = JS_GetPropertyStr(ctx, iv_val, "min");
-        max_val = JS_GetPropertyStr(ctx, iv_val, "max");
+        MIKValue min_val(ctx, JS_GetPropertyStr(ctx, iv_val, "min"));
+        MIKValue max_val(ctx, JS_GetPropertyStr(ctx, iv_val, "max"));
         double min_ms = 0;
         double max_ms = 0;
-        if (JS_ToFloat64(ctx, &min_ms, min_val) == 0 &&
-            JS_ToFloat64(ctx, &max_ms, max_val) == 0) {
+        if (JS_ToFloat64(ctx, &min_ms, min_val.get()) == 0 &&
+            JS_ToFloat64(ctx, &max_ms, max_val.get()) == 0) {
             adv_params.itvl_min = static_cast<uint16_t>(min_ms / 0.625);
             adv_params.itvl_max = static_cast<uint16_t>(max_ms / 0.625);
         }
-        JS_FreeValue(ctx, min_val);
-        JS_FreeValue(ctx, max_val);
     }
     JS_FreeValue(ctx, iv_val);
 
@@ -1514,38 +1495,38 @@ void mik__ble_consume(JSContext* ctx) {
     while (xQueueReceive(s_ble_event_queue, &evt, 0) == pdTRUE) {
         switch (evt.type) {
             case MIK_BLE_EVT_CONNECT: {
-                JSValue info =
-                    mik__ble_build_conn_info(ctx, evt.conn_handle, evt.peer_addr, evt.mtu);
+                MIKValue info(ctx, mik__ble_build_conn_info(ctx, evt.conn_handle,
+                                                            evt.peer_addr, evt.mtu));
+                JSValueConst arg = info.get();
                 for (auto& listener : s_on_connect) {
-                    mik_call_handler(ctx, listener, 1, &info);
+                    mik_call_handler(ctx, listener, 1, &arg);
                 }
-                JS_FreeValue(ctx, info);
                 break;
             }
             case MIK_BLE_EVT_DISCONNECT: {
-                JSValue info =
-                    mik__ble_build_conn_info(ctx, evt.conn_handle, evt.peer_addr, evt.mtu);
+                MIKValue info(ctx, mik__ble_build_conn_info(ctx, evt.conn_handle,
+                                                            evt.peer_addr, evt.mtu));
+                JSValueConst arg = info.get();
                 for (auto& listener : s_on_disconnect) {
-                    mik_call_handler(ctx, listener, 1, &info);
+                    mik_call_handler(ctx, listener, 1, &arg);
                 }
-                JS_FreeValue(ctx, info);
                 break;
             }
             case MIK_BLE_EVT_MTU: {
-                JSValue info = mik__ble_build_mtu_info(ctx, evt.conn_handle, evt.mtu);
+                MIKValue info(ctx, mik__ble_build_mtu_info(ctx, evt.conn_handle, evt.mtu));
+                JSValueConst arg = info.get();
                 for (auto& listener : s_on_mtu) {
-                    mik_call_handler(ctx, listener, 1, &info);
+                    mik_call_handler(ctx, listener, 1, &arg);
                 }
-                JS_FreeValue(ctx, info);
                 break;
             }
             case MIK_BLE_EVT_WRITE: {
                 MIKBleChar* chr = mik__ble_find_char_by_handle(evt.attr_handle);
                 if (chr && !JS_IsUndefined(chr->on_write)) {
-                    JSValue buf =
-                        JS_NewUint8ArrayCopy(ctx, evt.write_data, evt.write_data_len);
-                    mik_call_handler(ctx, chr->on_write, 1, &buf);
-                    JS_FreeValue(ctx, buf);
+                    MIKValue buf(ctx,
+                                 JS_NewUint8ArrayCopy(ctx, evt.write_data, evt.write_data_len));
+                    JSValueConst arg = buf.get();
+                    mik_call_handler(ctx, chr->on_write, 1, &arg);
                 }
                 mik__ble_pool_free(evt.write_data);
                 break;

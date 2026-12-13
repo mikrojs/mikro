@@ -9,6 +9,7 @@
 #include "mikrojs/mik_color.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 /* ── Options ─────────────────────────────────────────────────────── */
 
@@ -110,36 +111,33 @@ static bool try_custom_inspect(JSContext* ctx, JSValue value, InspectOpts& opts,
     bool used = false;
 
     if (opts.cache->inspect_symbol != JS_ATOM_NULL) {
-        JSValue custom_fn = JS_GetProperty(ctx, value, opts.cache->inspect_symbol);
-        if (JS_IsException(custom_fn)) drain_exception(ctx);
+        MIKValue custom_fn(ctx, JS_GetProperty(ctx, value, opts.cache->inspect_symbol));
+        if (JS_IsException(custom_fn.get())) drain_exception(ctx);
 
-        if (JS_IsFunction(ctx, custom_fn)) {
+        if (JS_IsFunction(ctx, custom_fn.get())) {
             /* Set up callback state and create the inspect helper */
             InspectOpts* prev_opts = s_inspect_opts;
             s_inspect_opts = &opts;
 
-            JSValue inspect_fn =
-                JS_NewCFunction(ctx, mik__custom_inspect_cb, "inspect", 1);
-            JSValue args[2] = {JS_NewInt32(ctx, depth), inspect_fn};
-            JSValue result = JS_Call(ctx, custom_fn, value, 2, args);
-            JS_FreeValue(ctx, inspect_fn);
+            MIKValue inspect_fn(ctx,
+                                JS_NewCFunction(ctx, mik__custom_inspect_cb, "inspect", 1));
+            JSValue args[2] = {JS_NewInt32(ctx, depth), inspect_fn.get()};
+            MIKValue result(ctx, JS_Call(ctx, custom_fn.get(), value, 2, args));
             JS_FreeValue(ctx, args[0]);
 
             s_inspect_opts = prev_opts;
 
-            if (JS_IsException(result)) drain_exception(ctx);
+            if (JS_IsException(result.get())) drain_exception(ctx);
 
-            if (JS_IsString(result)) {
-                const char* str = JS_ToCString(ctx, result);
+            if (JS_IsString(result.get())) {
+                const char* str = JS_ToCString(ctx, result.get());
                 if (str) {
                     out = str;
                     JS_FreeCString(ctx, str);
                     used = true;
                 }
             }
-            JS_FreeValue(ctx, result);
         }
-        JS_FreeValue(ctx, custom_fn);
     }
 
     return used;
@@ -195,14 +193,14 @@ static std::string escape_string(const char* str, size_t len) {
 
 /* Tag from the engine's Object.prototype.toString, "Foo" out of "[object Foo]" */
 static std::string to_string_type(JSContext* ctx, JSValue value) {
-    JSValue result = JS_ToObjectString(ctx, value);
+    MIKValue result(ctx, JS_ToObjectString(ctx, value));
 
     std::string type;
-    if (JS_IsException(result)) {
+    if (JS_IsException(result.get())) {
         /* A throwing Symbol.toStringTag getter or proxy trap */
         drain_exception(ctx);
     } else {
-        const char* str = JS_ToCString(ctx, result);
+        const char* str = JS_ToCString(ctx, result.get());
         if (str) {
             /* Extract "Foo" from "[object Foo]" */
             std::string_view sv(str);
@@ -215,7 +213,6 @@ static std::string to_string_type(JSContext* ctx, JSValue value) {
         }
     }
 
-    JS_FreeValue(ctx, result);
     return type;
 }
 
@@ -239,13 +236,13 @@ static std::string get_object_type(JSContext* ctx, JSValue value, const MIKInspe
         return to_string_type(ctx, value);
     }
 
-    JSValue tag = JS_GetProperty(ctx, value, cache.to_string_tag);
+    MIKValue tag(ctx, JS_GetProperty(ctx, value, cache.to_string_tag));
     std::string type;
-    if (JS_IsException(tag)) {
+    if (JS_IsException(tag.get())) {
         /* A throwing Symbol.toStringTag getter or proxy trap */
         drain_exception(ctx);
-    } else if (JS_IsString(tag)) {
-        const char* str = JS_ToCString(ctx, tag);
+    } else if (JS_IsString(tag.get())) {
+        const char* str = JS_ToCString(ctx, tag.get());
         if (str) {
             /* An empty tag gives "[object ]", which to_string_type keeps whole */
             type = str[0] ? str : "[object ]";
@@ -256,7 +253,6 @@ static std::string get_object_type(JSContext* ctx, JSValue value, const MIKInspe
     } else {
         type = builtin;
     }
-    JS_FreeValue(ctx, tag);
     return type;
 }
 
@@ -278,13 +274,12 @@ static std::string inspect_array_items(JSContext* ctx, JSValue arr, uint32_t len
     std::string out;
     for (uint32_t i = 0; i < len; i++) {
         if (i > 0) out += ", ";
-        JSValue item = JS_GetPropertyUint32(ctx, arr, i);
-        if (JS_IsException(item)) {
+        MIKValue item(ctx, JS_GetPropertyUint32(ctx, arr, i));
+        if (JS_IsException(item.get())) {
             out += getter_threw(ctx, opts);
         } else {
-            out += indent_continuation(inspect_value(ctx, item, opts, depth));
+            out += indent_continuation(inspect_value(ctx, item.get(), opts, depth));
         }
-        JS_FreeValue(ctx, item);
     }
     return out;
 }
@@ -334,15 +329,14 @@ static std::string inspect_properties(JSContext* ctx, JSValue obj, const JSPrope
             if (!first) out += ", ";
             first = false;
 
-            JSValue val = JS_GetProperty(ctx, obj, ptab[i].atom);
+            MIKValue val(ctx, JS_GetProperty(ctx, obj, ptab[i].atom));
             out += quote_key(key);
             out += ": ";
-            if (JS_IsException(val)) {
+            if (JS_IsException(val.get())) {
                 out += getter_threw(ctx, opts);
             } else {
-                out += indent_continuation(inspect_value(ctx, val, opts, depth));
+                out += indent_continuation(inspect_value(ctx, val.get(), opts, depth));
             }
-            JS_FreeValue(ctx, val);
         }
 
         JS_FreeCString(ctx, key);
@@ -385,24 +379,24 @@ static std::string inspect_string(JSContext* ctx, JSValue value, InspectOpts& op
 }
 
 static std::string inspect_function(JSContext* ctx, JSValue value, InspectOpts& opts) {
-    JSValue name_val = JS_GetPropertyStr(ctx, value, "name");
-    if (JS_IsException(name_val)) drain_exception(ctx);
-    const char* name = JS_IsException(name_val) ? nullptr : JS_ToCString(ctx, name_val);
+    MIKValue name_val(ctx, JS_GetPropertyStr(ctx, value, "name"));
+    if (JS_IsException(name_val.get())) drain_exception(ctx);
+    const char* name =
+        JS_IsException(name_val.get()) ? nullptr : JS_ToCString(ctx, name_val.get());
     std::string result;
 
     /* Check for Symbol.toStringTag */
     std::string func_type = "Function";
     if (opts.cache->to_string_tag != JS_ATOM_NULL) {
-        JSValue tag_val = JS_GetProperty(ctx, value, opts.cache->to_string_tag);
-        if (JS_IsException(tag_val)) drain_exception(ctx);
-        if (JS_IsString(tag_val)) {
-            const char* tag = JS_ToCString(ctx, tag_val);
+        MIKValue tag_val(ctx, JS_GetProperty(ctx, value, opts.cache->to_string_tag));
+        if (JS_IsException(tag_val.get())) drain_exception(ctx);
+        if (JS_IsString(tag_val.get())) {
+            const char* tag = JS_ToCString(ctx, tag_val.get());
             if (tag) {
                 func_type = tag;
                 JS_FreeCString(ctx, tag);
             }
         }
-        JS_FreeValue(ctx, tag_val);
     }
 
     if (name && name[0]) {
@@ -412,26 +406,24 @@ static std::string inspect_function(JSContext* ctx, JSValue value, InspectOpts& 
     }
 
     if (name) JS_FreeCString(ctx, name);
-    JS_FreeValue(ctx, name_val);
 
     return stylize(result, MIK_TOKEN_FUNCTION, opts);
 }
 
 static std::string inspect_symbol(JSContext* ctx, JSValue value, InspectOpts& opts) {
     /* ToString throws on symbols; read the boxed description getter instead */
-    JSValue desc_val = JS_GetPropertyStr(ctx, value, "description");
+    MIKValue desc_val(ctx, JS_GetPropertyStr(ctx, value, "description"));
     std::string result = "Symbol(";
-    if (JS_IsString(desc_val)) {
-        const char* desc = JS_ToCString(ctx, desc_val);
+    if (JS_IsString(desc_val.get())) {
+        const char* desc = JS_ToCString(ctx, desc_val.get());
         if (desc) {
             result += desc;
             JS_FreeCString(ctx, desc);
         }
-    } else if (JS_IsException(desc_val)) {
+    } else if (JS_IsException(desc_val.get())) {
         JS_FreeValue(ctx, JS_GetException(ctx));
     }
     result += ")";
-    JS_FreeValue(ctx, desc_val);
     return stylize(result, MIK_TOKEN_SYMBOL, opts);
 }
 
@@ -448,29 +440,23 @@ static std::string inspect_bigint(JSContext* ctx, JSValue value, InspectOpts& op
 }
 
 static std::string inspect_date(JSContext* ctx, JSValue value, InspectOpts& opts) {
-    JSValue to_json = JS_GetPropertyStr(ctx, value, "toJSON");
-    if (JS_IsException(to_json)) drain_exception(ctx);
-    if (JS_IsFunction(ctx, to_json)) {
-        JSValue json_val = JS_Call(ctx, to_json, value, 0, nullptr);
-        JS_FreeValue(ctx, to_json);
-        if (JS_IsException(json_val)) {
+    MIKValue to_json(ctx, JS_GetPropertyStr(ctx, value, "toJSON"));
+    if (JS_IsException(to_json.get())) drain_exception(ctx);
+    if (JS_IsFunction(ctx, to_json.get())) {
+        MIKValue json_val(ctx, JS_Call(ctx, to_json.get(), value, 0, nullptr));
+        if (JS_IsException(json_val.get())) {
             drain_exception(ctx);
-            JS_FreeValue(ctx, json_val);
             return "Invalid Date";
         }
-        if (JS_IsNull(json_val) || JS_IsUndefined(json_val)) {
-            JS_FreeValue(ctx, json_val);
+        if (JS_IsNull(json_val.get()) || JS_IsUndefined(json_val.get())) {
             return "Invalid Date";
         }
-        const char* str = JS_ToCString(ctx, json_val);
-        JS_FreeValue(ctx, json_val);
+        const char* str = JS_ToCString(ctx, json_val.get());
         if (str) {
             std::string result(str);
             JS_FreeCString(ctx, str);
             return stylize(result, MIK_TOKEN_DATE, opts);
         }
-    } else {
-        JS_FreeValue(ctx, to_json);
     }
     return "Invalid Date";
 }
@@ -503,25 +489,25 @@ static std::string indent_continuation(const std::string& s) {
  * The chain is what a log line exists for, so it renders past the depth
  * limit; the caller keeps the parent on the seen list to bound cycles. */
 static std::string inspect_cause(JSContext* ctx, JSValue value, InspectOpts& opts, int depth) {
-    JSValue cause = JS_GetPropertyStr(ctx, value, "cause");
-    if (JS_IsException(cause)) {
+    MIKValue cause(ctx, JS_GetPropertyStr(ctx, value, "cause"));
+    if (JS_IsException(cause.get())) {
         drain_exception(ctx);
         return "";
     }
     /* Same cap as mik__report_uncaught; bounds recursion on the JS task stack */
     static const int MAX_CAUSE_LEVEL = 4;
     std::string out;
-    if (!JS_IsUndefined(cause)) {
+    if (!JS_IsUndefined(cause.get())) {
         out = "\n  [cause]: ";
         if (opts.cause_level >= MAX_CAUSE_LEVEL) {
             out += TRUNCATOR;
         } else {
             opts.cause_level++;
-            out += indent_continuation(inspect_value(ctx, cause, opts, depth < 1 ? 1 : depth));
+            out += indent_continuation(
+                inspect_value(ctx, cause.get(), opts, depth < 1 ? 1 : depth));
             opts.cause_level--;
         }
     }
-    JS_FreeValue(ctx, cause);
     return out;
 }
 
@@ -654,54 +640,40 @@ static std::string inspect_map(JSContext* ctx, JSValue value, InspectOpts& opts,
     opts.seen.push_back(JS_VALUE_GET_PTR(value));
 
     /* Get entries via entries() iterator */
-    JSValue entries_fn = JS_GetPropertyStr(ctx, value, "entries");
-    JSValue iterator = JS_Call(ctx, entries_fn, value, 0, nullptr);
-    JS_FreeValue(ctx, entries_fn);
+    MIKValue entries_fn(ctx, JS_GetPropertyStr(ctx, value, "entries"));
+    MIKValue iterator(ctx, JS_Call(ctx, entries_fn.get(), value, 0, nullptr));
 
-    if (JS_IsException(iterator)) {
+    if (JS_IsException(iterator.get())) {
         drain_exception(ctx);
-        JS_FreeValue(ctx, iterator);
         opts.seen.pop_back();
         return "Map{}";
     }
 
-    JSValue next_fn = JS_GetPropertyStr(ctx, iterator, "next");
+    MIKValue next_fn(ctx, JS_GetPropertyStr(ctx, iterator.get(), "next"));
 
     std::string items;
     bool first = true;
     for (int i = 0; i < size; i++) {
-        JSValue step = JS_Call(ctx, next_fn, iterator, 0, nullptr);
-        if (JS_IsException(step)) {
+        MIKValue step(ctx, JS_Call(ctx, next_fn.get(), iterator.get(), 0, nullptr));
+        if (JS_IsException(step.get())) {
             drain_exception(ctx);
-            JS_FreeValue(ctx, step);
             break;
         }
-        JSValue done = JS_GetPropertyStr(ctx, step, "done");
-        if (JS_ToBool(ctx, done)) {
-            JS_FreeValue(ctx, done);
-            JS_FreeValue(ctx, step);
-            break;
+        {
+            MIKValue done(ctx, JS_GetPropertyStr(ctx, step.get(), "done"));
+            if (JS_ToBool(ctx, done.get())) break;
         }
-        JS_FreeValue(ctx, done);
 
-        JSValue entry = JS_GetPropertyStr(ctx, step, "value");
-        JSValue key = JS_GetPropertyUint32(ctx, entry, 0);
-        JSValue val = JS_GetPropertyUint32(ctx, entry, 1);
+        MIKValue entry(ctx, JS_GetPropertyStr(ctx, step.get(), "value"));
+        MIKValue key(ctx, JS_GetPropertyUint32(ctx, entry.get(), 0));
+        MIKValue val(ctx, JS_GetPropertyUint32(ctx, entry.get(), 1));
 
         if (!first) items += ", ";
         first = false;
-        items += indent_continuation(inspect_value(ctx, key, opts, depth));
+        items += indent_continuation(inspect_value(ctx, key.get(), opts, depth));
         items += " => ";
-        items += indent_continuation(inspect_value(ctx, val, opts, depth));
-
-        JS_FreeValue(ctx, key);
-        JS_FreeValue(ctx, val);
-        JS_FreeValue(ctx, entry);
-        JS_FreeValue(ctx, step);
+        items += indent_continuation(inspect_value(ctx, val.get(), opts, depth));
     }
-
-    JS_FreeValue(ctx, next_fn);
-    JS_FreeValue(ctx, iterator);
 
     opts.seen.pop_back();
 
@@ -724,44 +696,33 @@ static std::string inspect_set(JSContext* ctx, JSValue value, InspectOpts& opts,
     opts.seen.push_back(JS_VALUE_GET_PTR(value));
 
     std::string items;
-    JSValue values_fn = JS_GetPropertyStr(ctx, value, "values");
-    JSValue iterator = JS_Call(ctx, values_fn, value, 0, nullptr);
-    JS_FreeValue(ctx, values_fn);
+    MIKValue values_fn(ctx, JS_GetPropertyStr(ctx, value, "values"));
+    MIKValue iterator(ctx, JS_Call(ctx, values_fn.get(), value, 0, nullptr));
 
-    if (JS_IsException(iterator)) {
+    if (JS_IsException(iterator.get())) {
         drain_exception(ctx);
-        JS_FreeValue(ctx, iterator);
         opts.seen.pop_back();
         return "Set{}";
     }
 
-    JSValue next_fn = JS_GetPropertyStr(ctx, iterator, "next");
+    MIKValue next_fn(ctx, JS_GetPropertyStr(ctx, iterator.get(), "next"));
     bool first = true;
     for (int i = 0; i < size; i++) {
-        JSValue step = JS_Call(ctx, next_fn, iterator, 0, nullptr);
-        if (JS_IsException(step)) {
+        MIKValue step(ctx, JS_Call(ctx, next_fn.get(), iterator.get(), 0, nullptr));
+        if (JS_IsException(step.get())) {
             drain_exception(ctx);
-            JS_FreeValue(ctx, step);
             break;
         }
-        JSValue done = JS_GetPropertyStr(ctx, step, "done");
-        if (JS_ToBool(ctx, done)) {
-            JS_FreeValue(ctx, done);
-            JS_FreeValue(ctx, step);
-            break;
+        {
+            MIKValue done(ctx, JS_GetPropertyStr(ctx, step.get(), "done"));
+            if (JS_ToBool(ctx, done.get())) break;
         }
-        JS_FreeValue(ctx, done);
 
-        JSValue val = JS_GetPropertyStr(ctx, step, "value");
+        MIKValue val(ctx, JS_GetPropertyStr(ctx, step.get(), "value"));
         if (!first) items += ", ";
         first = false;
-        items += indent_continuation(inspect_value(ctx, val, opts, depth));
-        JS_FreeValue(ctx, val);
-        JS_FreeValue(ctx, step);
+        items += indent_continuation(inspect_value(ctx, val.get(), opts, depth));
     }
-
-    JS_FreeValue(ctx, next_fn);
-    JS_FreeValue(ctx, iterator);
 
     opts.seen.pop_back();
 
@@ -773,32 +734,29 @@ static std::string inspect_typed_array(JSContext* ctx, JSValue value, const std:
     size_t byte_length;
     size_t byte_offset;
     size_t bytes_per_element;
-    JSValue buffer = JS_GetTypedArrayBuffer(ctx, value, &byte_offset, &byte_length, &bytes_per_element);
-    if (JS_IsException(buffer)) drain_exception(ctx);
-    JS_FreeValue(ctx, buffer);
+    MIKValue buffer(ctx, JS_GetTypedArrayBuffer(ctx, value, &byte_offset, &byte_length,
+                                                &bytes_per_element));
+    if (JS_IsException(buffer.get())) drain_exception(ctx);
 
-    JSValue len_val = JS_GetPropertyStr(ctx, value, "length");
+    MIKValue len_val(ctx, JS_GetPropertyStr(ctx, value, "length"));
     uint32_t len = 0;
-    if (JS_IsException(len_val)) {
+    if (JS_IsException(len_val.get())) {
         drain_exception(ctx);
     } else {
-        JS_ToUint32(ctx, &len, len_val);
+        JS_ToUint32(ctx, &len, len_val.get());
     }
-    JS_FreeValue(ctx, len_val);
 
     if (len == 0) return type_name + "[]";
 
     std::string items;
     for (uint32_t i = 0; i < len; i++) {
         if (i > 0) items += ", ";
-        JSValue elem = JS_GetPropertyUint32(ctx, value, i);
-        if (JS_IsException(elem)) {
-            JS_FreeValue(ctx, elem);
+        MIKValue elem(ctx, JS_GetPropertyUint32(ctx, value, i));
+        if (JS_IsException(elem.get())) {
             items += getter_threw(ctx, opts);
             continue;
         }
-        const char* str = JS_ToCString(ctx, elem);
-        JS_FreeValue(ctx, elem);
+        const char* str = JS_ToCString(ctx, elem.get());
         items += stylize(str ? str : "0", MIK_TOKEN_NUMBER, opts);
         if (str) JS_FreeCString(ctx, str);
     }
@@ -991,24 +949,21 @@ static JSValue mik__inspect_js(JSContext* ctx, JSValue this_val, int argc, JSVal
     bool show_hidden = false;
 
     if (argc >= 2 && JS_IsObject(argv[1])) {
-        JSValue d = JS_GetPropertyStr(ctx, argv[1], "depth");
-        if (JS_IsException(d)) drain_exception(ctx);
-        if (JS_IsNumber(d)) {
+        MIKValue d(ctx, JS_GetPropertyStr(ctx, argv[1], "depth"));
+        if (JS_IsException(d.get())) drain_exception(ctx);
+        if (JS_IsNumber(d.get())) {
             int32_t d32;
-            JS_ToInt32(ctx, &d32, d);
+            JS_ToInt32(ctx, &d32, d.get());
             depth = d32;
         }
-        JS_FreeValue(ctx, d);
 
-        JSValue c = JS_GetPropertyStr(ctx, argv[1], "colors");
-        if (JS_IsException(c)) drain_exception(ctx);
-        else if (!JS_IsUndefined(c)) colors = JS_ToBool(ctx, c);
-        JS_FreeValue(ctx, c);
+        MIKValue c(ctx, JS_GetPropertyStr(ctx, argv[1], "colors"));
+        if (JS_IsException(c.get())) drain_exception(ctx);
+        else if (!JS_IsUndefined(c.get())) colors = JS_ToBool(ctx, c.get());
 
-        JSValue h = JS_GetPropertyStr(ctx, argv[1], "showHidden");
-        if (JS_IsException(h)) drain_exception(ctx);
-        else if (!JS_IsUndefined(h)) show_hidden = JS_ToBool(ctx, h);
-        JS_FreeValue(ctx, h);
+        MIKValue h(ctx, JS_GetPropertyStr(ctx, argv[1], "showHidden"));
+        if (JS_IsException(h.get())) drain_exception(ctx);
+        else if (!JS_IsUndefined(h.get())) show_hidden = JS_ToBool(ctx, h.get());
     }
 
     std::string result = mik_inspect(ctx, argv[0], depth, colors, show_hidden);
@@ -1024,22 +979,17 @@ int mik__inspect_module_init(JSContext* ctx, JSModuleDef* m) {
 void mik__inspect_register(JSContext* ctx) {
     MIKInspectCache& cache = MIK_GetRuntime(ctx)->inspect_cache;
     /* is_global makes this the registered symbol Symbol.for returns */
-    JSValue sym = JS_NewSymbol(ctx, "mikrojs.inspect", true);
-    if (!JS_IsException(sym)) cache.inspect_symbol = JS_ValueToAtom(ctx, sym);
-    JS_FreeValue(ctx, sym);
+    MIKValue sym(ctx, JS_NewSymbol(ctx, "mikrojs.inspect", true));
+    if (!JS_IsException(sym.get())) cache.inspect_symbol = JS_ValueToAtom(ctx, sym.get());
 
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue symbol_ctor = JS_GetPropertyStr(ctx, global, "Symbol");
-    JSValue tag_sym = JS_GetPropertyStr(ctx, symbol_ctor, "toStringTag");
-    if (JS_IsSymbol(tag_sym)) cache.to_string_tag = JS_ValueToAtom(ctx, tag_sym);
-    JS_FreeValue(ctx, tag_sym);
-    JS_FreeValue(ctx, symbol_ctor);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue symbol_ctor(ctx, JS_GetPropertyStr(ctx, global.get(), "Symbol"));
+    MIKValue tag_sym(ctx, JS_GetPropertyStr(ctx, symbol_ctor.get(), "toStringTag"));
+    if (JS_IsSymbol(tag_sym.get())) cache.to_string_tag = JS_ValueToAtom(ctx, tag_sym.get());
 
-    JSValue object_ctor = JS_GetPropertyStr(ctx, global, "Object");
-    cache.object_proto = JS_GetPropertyStr(ctx, object_ctor, "prototype");
+    MIKValue object_ctor(ctx, JS_GetPropertyStr(ctx, global.get(), "Object"));
+    cache.object_proto = JS_GetPropertyStr(ctx, object_ctor.get(), "prototype");
     cache.object_class_id = JS_GetClassID(cache.object_proto);
-    JS_FreeValue(ctx, object_ctor);
-    JS_FreeValue(ctx, global);
 
     JSModuleDef* m = JS_NewCModule(ctx, "mikro/inspect", mik__inspect_module_init);
     if (m) {

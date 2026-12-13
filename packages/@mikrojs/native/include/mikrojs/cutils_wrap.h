@@ -1,21 +1,15 @@
 /* C++ compatible wrapper for QuickJS cutils.h.
  *
  * cutils.h contains inline functions with implicit void* → typed pointer
- * conversions that are valid in C but errors in C++/Clang.
- *
- * - On GCC: -fpermissive downgrades these to warnings, so we can include
- *   cutils.h directly.
- * - On Clang: we provide standalone declarations that map to wrapper
- *   functions in cutils_compat.c.
- * - In C: just include cutils.h directly.
+ * conversions that are valid in C but errors in C++. C includes cutils.h
+ * directly; C++ gets standalone declarations that map to wrapper functions
+ * in cutils_compat.c, so no compiler needs -fpermissive.
  */
 #pragma once
 
-#if !defined(__cplusplus) || (defined(__GNUC__) && !defined(__clang__))
-/* C code, or GCC C++ (where -fpermissive handles the void* casts) */
+#if !defined(__cplusplus)
 #include <cutils.h>
 #else
-/* Clang C++ — cannot include cutils.h inline functions, use wrappers */
 
 #include <stdint.h>
 #include <stddef.h>
@@ -29,7 +23,7 @@ typedef struct DynBuf {
     uint8_t *buf;
     size_t size;
     size_t allocated_size;
-    int error;
+    bool error;
     DynBufReallocFunc *realloc_func;
     void *opaque;
 } DynBuf;

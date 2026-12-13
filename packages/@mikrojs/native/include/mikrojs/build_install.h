@@ -7,6 +7,8 @@
 
 #include <stdbool.h>
 
+#include "mikrojs/nodiscard.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -25,12 +27,14 @@ bool mik__sha256_file(const char* path, char out[65]);
 
 /* Streaming gunzip -> untar of `tgz` into `dest_dir`, verifying the gzip
  * trailer. Allocates a 32 KB inflate window plus ~16 KB while it runs. */
-bool mik__unpack_tgz(const char* tgz, const char* dest_dir, const char** err, MIKBuildErr* kind);
+MIK_NODISCARD bool mik__unpack_tgz(const char* tgz, const char* dest_dir, const char** err,
+                                   MIKBuildErr* kind);
 
 /* Unpack `tgz` into the staging dir under `fs_base` and promote it to the app
  * dir (MIK_APP_DIR). The archive must hold package.json at its root.
  * An interrupted swap is rolled back by MIK_DeployRecover at the next boot. */
-bool mik__install_build(const char* fs_base, const char* tgz, const char** err, MIKBuildErr* kind);
+MIK_NODISCARD bool mik__install_build(const char* fs_base, const char* tgz, const char** err,
+                                      MIKBuildErr* kind);
 
 #ifdef __cplusplus
 }

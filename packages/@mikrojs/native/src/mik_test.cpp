@@ -10,6 +10,7 @@
 #include <mikrojs/platform.h>
 #include <mikrojs/private.h>
 #include <mikrojs/utils.h>
+#include <mikrojs/value.h>
 #include <quickjs.h>
 
 namespace {
@@ -155,9 +156,9 @@ bool to_string(JSContext* ctx, JSValueConst v, std::string& out) {
 /* JSON.stringify(v): "undefined" for an undefined result, String(v) when
  * stringify throws (a cyclic value). */
 std::string json_or_string(JSContext* ctx, JSValueConst v) {
-    JSValue json = JS_JSONStringify(ctx, v, JS_UNDEFINED, JS_UNDEFINED);
+    MIKValue json(ctx, JS_JSONStringify(ctx, v, JS_UNDEFINED, JS_UNDEFINED));
     std::string out;
-    if (JS_IsException(json)) {
+    if (JS_IsException(json.get())) {
         drop_exception(ctx);
         if (!to_string(ctx, v, out)) {
             drop_exception(ctx);
@@ -165,9 +166,8 @@ std::string json_or_string(JSContext* ctx, JSValueConst v) {
         }
         return out;
     }
-    if (JS_IsUndefined(json)) return "undefined";
-    if (!to_string(ctx, json, out)) drop_exception(ctx);
-    JS_FreeValue(ctx, json);
+    if (JS_IsUndefined(json.get())) return "undefined";
+    if (!to_string(ctx, json.get(), out)) drop_exception(ctx);
     return out;
 }
 
@@ -189,22 +189,20 @@ std::string format_thrown(JSContext* ctx, JSValueConst e) {
     const MIKResultAtoms& atoms = MIK_GetRuntime(ctx)->result_atoms;
     std::string out;
     if (JS_IsError(e)) {
-        JSValue msg = JS_GetProperty(ctx, e, atoms.message);
-        if (!to_string(ctx, msg, out)) drop_exception(ctx);
-        JS_FreeValue(ctx, msg);
+        MIKValue msg(ctx, JS_GetProperty(ctx, e, atoms.message));
+        if (!to_string(ctx, msg.get(), out)) drop_exception(ctx);
         return out;
     }
     if (JS_IsObject(e)) {
-        JSValue name_v = JS_GetProperty(ctx, e, atoms.name);
-        if (JS_IsException(name_v)) drop_exception(ctx);
-        JSValue msg_v = JS_GetProperty(ctx, e, atoms.message);
-        if (JS_IsException(msg_v)) drop_exception(ctx);
+        MIKValue name_v(ctx, JS_GetProperty(ctx, e, atoms.name));
+        if (JS_IsException(name_v.get())) drop_exception(ctx);
+        MIKValue msg_v(ctx, JS_GetProperty(ctx, e, atoms.message));
+        if (JS_IsException(msg_v.get())) drop_exception(ctx);
         std::string name;
         std::string msg;
-        bool has_name = JS_IsString(name_v) && to_string(ctx, name_v, name) && !name.empty();
-        bool has_msg = JS_IsString(msg_v) && to_string(ctx, msg_v, msg) && !msg.empty();
-        JS_FreeValue(ctx, name_v);
-        JS_FreeValue(ctx, msg_v);
+        bool has_name =
+            JS_IsString(name_v.get()) && to_string(ctx, name_v.get(), name) && !name.empty();
+        bool has_msg = JS_IsString(msg_v.get()) && to_string(ctx, msg_v.get(), msg) && !msg.empty();
         if (has_name && has_msg) return name + ": " + msg;
         if (has_msg) return msg;
         if (has_name) return name;
@@ -220,14 +218,15 @@ std::string fmt_value(JSContext* ctx, JSValueConst v) {
     if (JS_IsNull(v)) return "null";
     if (JS_IsString(v)) return json_or_string(ctx, v);
     if (JS_GetTypedArrayType(v) == JS_TYPED_ARRAY_UINT8) {
-        JSValue sep = JS_NewString(ctx, ", ");
+        MIKValue sep(ctx, JS_NewString(ctx, ", "));
+        JSValueConst args[] = {sep.get()};
         JSAtom join = JS_NewAtom(ctx, "join");
-        JSValue joined = JS_Invoke(ctx, v, join, 1, &sep);
+        MIKValue joined(ctx, JS_Invoke(ctx, v, join, 1, args));
         JS_FreeAtom(ctx, join);
-        JS_FreeValue(ctx, sep);
         std::string body;
-        if (JS_IsException(joined) || !to_string(ctx, joined, body)) drop_exception(ctx);
-        JS_FreeValue(ctx, joined);
+        if (JS_IsException(joined.get()) || !to_string(ctx, joined.get(), body)) {
+            drop_exception(ctx);
+        }
         return "Uint8Array[" + body + "]";
     }
     return json_or_string(ctx, v);
@@ -302,27 +301,23 @@ struct Event {
 
 void emit(JSContext* ctx, Event& ev) {
     const std::string& json = ev.done();
-    JSValue g = JS_GetGlobalObject(ctx);
-    JSValue fn = JS_GetPropertyStr(ctx, g, "__testEmit");
+    MIKValue g(ctx, JS_GetGlobalObject(ctx));
+    MIKValue fn(ctx, JS_GetPropertyStr(ctx, g.get(), "__testEmit"));
     JSValue r;
-    if (JS_IsFunction(ctx, fn)) {
-        JSValue s = JS_NewStringLen(ctx, json.data(), json.size());
-        r = JS_Call(ctx, fn, JS_UNDEFINED, 1, &s);
-        JS_FreeValue(ctx, s);
+    if (JS_IsFunction(ctx, fn.get())) {
+        MIKValue s(ctx, JS_NewStringLen(ctx, json.data(), json.size()));
+        JSValueConst args[] = {s.get()};
+        r = JS_Call(ctx, fn.get(), JS_UNDEFINED, 1, args);
     } else {
-        JSValue console = JS_GetPropertyStr(ctx, g, "console");
-        JSValue log = JS_GetPropertyStr(ctx, console, "log");
+        MIKValue console(ctx, JS_GetPropertyStr(ctx, g.get(), "console"));
+        MIKValue log(ctx, JS_GetPropertyStr(ctx, console.get(), "log"));
         std::string line = "__TEST__" + json;
-        JSValue s = JS_NewStringLen(ctx, line.data(), line.size());
-        r = JS_Call(ctx, log, console, 1, &s);
-        JS_FreeValue(ctx, s);
-        JS_FreeValue(ctx, log);
-        JS_FreeValue(ctx, console);
+        MIKValue s(ctx, JS_NewStringLen(ctx, line.data(), line.size()));
+        JSValueConst args[] = {s.get()};
+        r = JS_Call(ctx, log.get(), console.get(), 1, args);
     }
     if (JS_IsException(r)) drop_exception(ctx);
     JS_FreeValue(ctx, r);
-    JS_FreeValue(ctx, fn);
-    JS_FreeValue(ctx, g);
 }
 
 /* ── Registration ───────────────────────────────────────────────── */
@@ -348,10 +343,9 @@ JSValue run_suite_fn(JSContext* ctx, Registry* reg, int flags, std::string name,
     reg->suites.push_back(std::move(s));
     int prev = reg->current;
     reg->current = static_cast<int>(reg->suites.size()) - 1;
-    JSValue r = JS_Call(ctx, fn, JS_UNDEFINED, argc, argv);
+    MIKValue r(ctx, JS_Call(ctx, fn, JS_UNDEFINED, argc, argv));
     reg->current = prev;
-    if (JS_IsException(r)) return r;
-    JS_FreeValue(ctx, r);
+    if (JS_IsException(r.get())) return r.release();
     return JS_UNDEFINED;
 }
 
@@ -368,15 +362,14 @@ JSValue push_test(JSContext* ctx, Registry* reg, int flags, std::string name, JS
     t.todo = (flags & F_TODO) != 0;
     t.timeout_ms = DEFAULT_TEST_TIMEOUT_MS;
     if (JS_IsObject(options)) {
-        JSValue timeout = JS_GetPropertyStr(ctx, options, "timeout");
-        if (JS_IsException(timeout)) {
+        MIKValue timeout(ctx, JS_GetPropertyStr(ctx, options, "timeout"));
+        if (JS_IsException(timeout.get())) {
             JS_FreeValue(ctx, t.fn);
             return JS_EXCEPTION;
         }
         /* Any number counts, negative included: a bad value should fail the
          * test at once, not wait out the default. */
-        if (JS_IsNumber(timeout)) JS_ToInt64(ctx, &t.timeout_ms, timeout);
-        JS_FreeValue(ctx, timeout);
+        if (JS_IsNumber(timeout.get())) JS_ToInt64(ctx, &t.timeout_ms, timeout.get());
     }
     reg->suites[static_cast<size_t>(reg->current)].tests.push_back(std::move(t));
     return JS_UNDEFINED;
@@ -425,14 +418,10 @@ bool interpolate_name(JSContext* ctx, const std::string& tmpl, JSValueConst valu
     if (!to_string(ctx, value, sv)) return false;
     replace_all(out, "%s", sv);
     if (JS_IsObject(value) && !JS_IsFunction(ctx, value)) {
-        JSValue json = JS_JSONStringify(ctx, value, JS_UNDEFINED, JS_UNDEFINED);
-        if (JS_IsException(json)) return false;
+        MIKValue json(ctx, JS_JSONStringify(ctx, value, JS_UNDEFINED, JS_UNDEFINED));
+        if (JS_IsException(json.get())) return false;
         std::string js = "undefined";
-        if (!JS_IsUndefined(json) && !to_string(ctx, json, js)) {
-            JS_FreeValue(ctx, json);
-            return false;
-        }
-        JS_FreeValue(ctx, json);
+        if (!JS_IsUndefined(json.get()) && !to_string(ctx, json.get(), js)) return false;
         replace_all(out, "%o", js);
     }
     return true;
@@ -463,36 +452,29 @@ JSValue each_bound_cb(JSContext* ctx, JSValueConst this_val, int argc, JSValueCo
     std::string tmpl;
     if (!to_string(ctx, argc > 0 ? argv[0] : JS_UNDEFINED, tmpl)) return JS_EXCEPTION;
     JSValueConst fn = argc > 1 ? argv[1] : JS_UNDEFINED;
-    JSValue len_v = JS_GetPropertyStr(ctx, cases, "length");
     uint32_t len = 0;
-    if (JS_IsException(len_v) || JS_ToUint32(ctx, &len, len_v) < 0) {
-        JS_FreeValue(ctx, len_v);
-        return JS_EXCEPTION;
-    }
-    JS_FreeValue(ctx, len_v);
-    for (uint32_t i = 0; i < len; i++) {
-        JSValue value = JS_GetPropertyUint32(ctx, cases, i);
-        if (JS_IsException(value)) return JS_EXCEPTION;
-        std::string name;
-        if (!interpolate_name(ctx, tmpl, value, i, name)) {
-            JS_FreeValue(ctx, value);
+    {
+        MIKValue len_v(ctx, JS_GetPropertyStr(ctx, cases, "length"));
+        if (JS_IsException(len_v.get()) || JS_ToUint32(ctx, &len, len_v.get()) < 0) {
             return JS_EXCEPTION;
         }
+    }
+    for (uint32_t i = 0; i < len; i++) {
+        MIKValue value(ctx, JS_GetPropertyUint32(ctx, cases, i));
+        if (JS_IsException(value.get())) return JS_EXCEPTION;
+        std::string name;
+        if (!interpolate_name(ctx, tmpl, value.get(), i, name)) return JS_EXCEPTION;
         JSValue r;
         if (is_test) {
-            JSValue index = JS_NewUint32(ctx, i);
-            JSValue data[3] = {fn, value, index};
-            JSValue wrapper = JS_NewCFunctionData(ctx, each_wrapper_cb, 0, 0, 3, data);
-            JS_FreeValue(ctx, index);
-            r = push_test(ctx, reg, flags, std::move(name), wrapper, JS_UNDEFINED);
-            JS_FreeValue(ctx, wrapper);
+            MIKValue index(ctx, JS_NewUint32(ctx, i));
+            JSValue data[3] = {fn, value.get(), index.get()};
+            MIKValue wrapper(ctx, JS_NewCFunctionData(ctx, each_wrapper_cb, 0, 0, 3, data));
+            r = push_test(ctx, reg, flags, std::move(name), wrapper.get(), JS_UNDEFINED);
         } else {
-            JSValue index = JS_NewUint32(ctx, i);
-            JSValue args[2] = {value, index};
+            MIKValue index(ctx, JS_NewUint32(ctx, i));
+            JSValue args[2] = {value.get(), index.get()};
             r = run_suite_fn(ctx, reg, flags, name, fn, 2, args);
-            JS_FreeValue(ctx, index);
         }
-        JS_FreeValue(ctx, value);
         if (JS_IsException(r)) return r;
     }
     return JS_UNDEFINED;
@@ -555,13 +537,11 @@ JSValue fail(JSContext* ctx, JSValueConst message, const std::string& detail) {
         text += ": ";
     }
     text += detail;
-    JSValue g = JS_GetGlobalObject(ctx);
-    JSValue error_ctor = JS_GetPropertyStr(ctx, g, "Error");
-    JS_FreeValue(ctx, g);
-    JSValue msg = JS_NewStringLen(ctx, text.data(), text.size());
-    JSValue err = JS_CallConstructor(ctx, error_ctor, 1, &msg);
-    JS_FreeValue(ctx, msg);
-    JS_FreeValue(ctx, error_ctor);
+    MIKValue g(ctx, JS_GetGlobalObject(ctx));
+    MIKValue error_ctor(ctx, JS_GetPropertyStr(ctx, g.get(), "Error"));
+    MIKValue msg(ctx, JS_NewStringLen(ctx, text.data(), text.size()));
+    JSValueConst args[] = {msg.get()};
+    JSValue err = JS_CallConstructor(ctx, error_ctor.get(), 1, args);
     if (JS_IsException(err)) return err;
     JS_SetPropertyStr(ctx, err, "name", JS_NewString(ctx, "AssertError"));
     return JS_Throw(ctx, err);
@@ -577,14 +557,11 @@ JSValue as_error(JSContext* ctx, JSValue e) {
     std::string text;
     if (!to_string(ctx, e, text)) drop_exception(ctx);
     JS_FreeValue(ctx, e);
-    JSValue g = JS_GetGlobalObject(ctx);
-    JSValue error_ctor = JS_GetPropertyStr(ctx, g, "Error");
-    JS_FreeValue(ctx, g);
-    JSValue msg = JS_NewStringLen(ctx, text.data(), text.size());
-    JSValue err = JS_CallConstructor(ctx, error_ctor, 1, &msg);
-    JS_FreeValue(ctx, msg);
-    JS_FreeValue(ctx, error_ctor);
-    return err;
+    MIKValue g(ctx, JS_GetGlobalObject(ctx));
+    MIKValue error_ctor(ctx, JS_GetPropertyStr(ctx, g.get(), "Error"));
+    MIKValue msg(ctx, JS_NewStringLen(ctx, text.data(), text.size()));
+    JSValueConst args[] = {msg.get()};
+    return JS_CallConstructor(ctx, error_ctor.get(), 1, args);
 }
 
 JSValue assert_equal(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
@@ -615,32 +592,26 @@ JSValue assert_truthy(JSContext* ctx, JSValueConst this_val, int argc, JSValueCo
 /* Deep equality is JSON equality, as documented. */
 JSValue assert_deep_equal(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     (void)this_val;
-    JSValue a = JS_JSONStringify(ctx, arg(argc, argv, 0), JS_UNDEFINED, JS_UNDEFINED);
-    if (JS_IsException(a)) return a;
-    JSValue b = JS_JSONStringify(ctx, arg(argc, argv, 1), JS_UNDEFINED, JS_UNDEFINED);
-    if (JS_IsException(b)) {
-        JS_FreeValue(ctx, a);
-        return b;
-    }
-    bool same = JS_IsUndefined(a) && JS_IsUndefined(b);
+    MIKValue a(ctx, JS_JSONStringify(ctx, arg(argc, argv, 0), JS_UNDEFINED, JS_UNDEFINED));
+    if (JS_IsException(a.get())) return a.release();
+    MIKValue b(ctx, JS_JSONStringify(ctx, arg(argc, argv, 1), JS_UNDEFINED, JS_UNDEFINED));
+    if (JS_IsException(b.get())) return b.release();
+    bool same = JS_IsUndefined(a.get()) && JS_IsUndefined(b.get());
     std::string sa = "undefined";
     std::string sb = "undefined";
     if (!same) {
-        if (!JS_IsUndefined(a) && !to_string(ctx, a, sa)) drop_exception(ctx);
-        if (!JS_IsUndefined(b) && !to_string(ctx, b, sb)) drop_exception(ctx);
-        same = !JS_IsUndefined(a) && !JS_IsUndefined(b) && sa == sb;
+        if (!JS_IsUndefined(a.get()) && !to_string(ctx, a.get(), sa)) drop_exception(ctx);
+        if (!JS_IsUndefined(b.get()) && !to_string(ctx, b.get(), sb)) drop_exception(ctx);
+        same = !JS_IsUndefined(a.get()) && !JS_IsUndefined(b.get()) && sa == sb;
     }
-    JS_FreeValue(ctx, a);
-    JS_FreeValue(ctx, b);
     if (same) return JS_UNDEFINED;
     return fail(ctx, arg(argc, argv, 2), "expected " + sb + ", got " + sa);
 }
 
 JSValue assert_throws(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     (void)this_val;
-    JSValue r = JS_Call(ctx, arg(argc, argv, 0), JS_UNDEFINED, 0, nullptr);
-    if (JS_IsException(r)) return as_error(ctx, JS_GetException(ctx));
-    JS_FreeValue(ctx, r);
+    MIKValue r(ctx, JS_Call(ctx, arg(argc, argv, 0), JS_UNDEFINED, 0, nullptr));
+    if (JS_IsException(r.get())) return as_error(ctx, JS_GetException(ctx));
     return fail(ctx, arg(argc, argv, 1), "expected function to throw");
 }
 
@@ -664,30 +635,23 @@ JSValue promise_resolve(JSContext* ctx, JSValueConst promise_ctor, JSValue v);
  * with an AssertError when the promise fulfils. */
 JSValue assert_rejects(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     (void)this_val;
-    JSValue g = JS_GetGlobalObject(ctx);
-    JSValue promise_ctor = JS_GetPropertyStr(ctx, g, "Promise");
-    JS_FreeValue(ctx, g);
+    MIKValue g(ctx, JS_GetGlobalObject(ctx));
+    MIKValue promise_ctor(ctx, JS_GetPropertyStr(ctx, g.get(), "Promise"));
     JSValue r = JS_Call(ctx, arg(argc, argv, 0), JS_UNDEFINED, 0, nullptr);
     if (JS_IsException(r)) {
         /* A synchronous throw is a rejection too. */
         JSValue err = as_error(ctx, JS_GetException(ctx));
-        JSValue p = promise_resolve(ctx, promise_ctor, err);
-        JS_FreeValue(ctx, promise_ctor);
-        return p;
+        return promise_resolve(ctx, promise_ctor.get(), err);
     }
-    JSValue p = promise_resolve(ctx, promise_ctor, r);
-    JS_FreeValue(ctx, promise_ctor);
-    if (JS_IsException(p)) return p;
+    MIKValue p(ctx, promise_resolve(ctx, promise_ctor.get(), r));
+    if (JS_IsException(p.get())) return p.release();
     JSValueConst message = arg(argc, argv, 1);
-    JSValue on_ok = JS_NewCFunctionData(ctx, rejects_fulfilled, 1, 0, 1, &message);
-    JSValue on_err = JS_NewCFunction(ctx, rejects_rejected, "rejected", 1);
-    JSValue handlers[2] = {on_ok, on_err};
+    MIKValue on_ok(ctx, JS_NewCFunctionData(ctx, rejects_fulfilled, 1, 0, 1, &message));
+    MIKValue on_err(ctx, JS_NewCFunction(ctx, rejects_rejected, "rejected", 1));
+    JSValue handlers[2] = {on_ok.get(), on_err.get()};
     JSAtom then = JS_NewAtom(ctx, "then");
-    JSValue derived = JS_Invoke(ctx, p, then, 2, handlers);
+    JSValue derived = JS_Invoke(ctx, p.get(), then, 2, handlers);
     JS_FreeAtom(ctx, then);
-    JS_FreeValue(ctx, on_ok);
-    JS_FreeValue(ctx, on_err);
-    JS_FreeValue(ctx, p);
     return derived;
 }
 
@@ -707,10 +671,9 @@ JSValue assert_instance(JSContext* ctx, JSValueConst this_val, int argc, JSValue
     int is = JS_IsInstanceOf(ctx, value, ctor);
     if (is < 0) return JS_EXCEPTION;
     if (is) return JS_UNDEFINED;
-    JSValue name_v = JS_GetPropertyStr(ctx, ctor, "name");
+    MIKValue name_v(ctx, JS_GetPropertyStr(ctx, ctor, "name"));
     std::string name;
-    if (JS_IsException(name_v) || !to_string(ctx, name_v, name)) drop_exception(ctx);
-    JS_FreeValue(ctx, name_v);
+    if (JS_IsException(name_v.get()) || !to_string(ctx, name_v.get(), name)) drop_exception(ctx);
     return fail(ctx, arg(argc, argv, 2),
                 "expected instanceof " + name + ", got " + fmt_value(ctx, value));
 }
@@ -721,20 +684,17 @@ JSValue assert_result(JSContext* ctx, JSValueConst this_val, int argc, JSValueCo
     (void)this_val;
     JSValueConst r = arg(argc, argv, 0);
     const MIKResultAtoms& atoms = MIK_GetRuntime(ctx)->result_atoms;
-    JSValue ok_v = JS_GetProperty(ctx, r, atoms.ok);
-    if (JS_IsException(ok_v)) return ok_v;
-    bool ok = JS_ToBool(ctx, ok_v) > 0;
-    JS_FreeValue(ctx, ok_v);
+    MIKValue ok_v(ctx, JS_GetProperty(ctx, r, atoms.ok));
+    if (JS_IsException(ok_v.get())) return ok_v.release();
+    bool ok = JS_ToBool(ctx, ok_v.get()) > 0;
     if (ok != (magic == 1)) return JS_UNDEFINED;
     if (magic == 0) {
-        JSValue error = JS_GetProperty(ctx, r, atoms.error);
-        std::string detail = "expected ok result, got error: " + format_thrown(ctx, error);
-        JS_FreeValue(ctx, error);
+        MIKValue error(ctx, JS_GetProperty(ctx, r, atoms.error));
+        std::string detail = "expected ok result, got error: " + format_thrown(ctx, error.get());
         return fail(ctx, arg(argc, argv, 1), detail);
     }
-    JSValue value = JS_GetProperty(ctx, r, atoms.value);
-    std::string detail = "expected error result, got ok: " + fmt_value(ctx, value);
-    JS_FreeValue(ctx, value);
+    MIKValue value(ctx, JS_GetProperty(ctx, r, atoms.value));
+    std::string detail = "expected error result, got ok: " + fmt_value(ctx, value.get());
     return fail(ctx, arg(argc, argv, 1), detail);
 }
 
@@ -773,25 +733,20 @@ JSValue step_cb(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* a
  * handlers carrying the registry and the current test's sequence number.
  * Consumes v. */
 void settle(JSContext* ctx, JSValueConst reg_obj, Registry* reg, JSValue v, Step ok, Step err) {
-    JSValue p = promise_resolve(ctx, reg->promise_ctor, v);
-    if (JS_IsException(p)) {
+    MIKValue p(ctx, promise_resolve(ctx, reg->promise_ctor, v));
+    if (JS_IsException(p.get())) {
         mik_dump_error(ctx);
         return;
     }
-    JSValue seq = JS_NewUint32(ctx, reg->seq);
-    JSValue data[2] = {reg_obj, seq};
-    JSValue on_ok = JS_NewCFunctionData(ctx, step_cb, 1, ok, 2, data);
-    JSValue on_err = JS_NewCFunctionData(ctx, step_cb, 1, err, 2, data);
-    JS_FreeValue(ctx, seq);
-    JSValue handlers[2] = {on_ok, on_err};
+    MIKValue seq(ctx, JS_NewUint32(ctx, reg->seq));
+    JSValue data[2] = {reg_obj, seq.get()};
+    MIKValue on_ok(ctx, JS_NewCFunctionData(ctx, step_cb, 1, ok, 2, data));
+    MIKValue on_err(ctx, JS_NewCFunctionData(ctx, step_cb, 1, err, 2, data));
+    JSValue handlers[2] = {on_ok.get(), on_err.get()};
     JSAtom then = JS_NewAtom(ctx, "then");
-    JSValue derived = JS_Invoke(ctx, p, then, 2, handlers);
+    MIKValue derived(ctx, JS_Invoke(ctx, p.get(), then, 2, handlers));
     JS_FreeAtom(ctx, then);
-    if (JS_IsException(derived)) mik_dump_error(ctx);
-    JS_FreeValue(ctx, derived);
-    JS_FreeValue(ctx, on_ok);
-    JS_FreeValue(ctx, on_err);
-    JS_FreeValue(ctx, p);
+    if (JS_IsException(derived.get())) mik_dump_error(ctx);
 }
 
 /* Call fn() and settle on its result; a synchronous throw settles as a
@@ -874,23 +829,20 @@ int32_t pending_http(JSContext* ctx) {
     JSModuleDef* m = JS_FindLoadedModule(ctx, name);
     JS_FreeAtom(ctx, name);
     if (!m) return 0;
-    JSValue ns = JS_GetModuleNamespace(ctx, m);
-    if (JS_IsException(ns)) {
+    MIKValue ns(ctx, JS_GetModuleNamespace(ctx, m));
+    if (JS_IsException(ns.get())) {
         drop_exception(ctx);
         return 0;
     }
-    JSValue fn = JS_GetPropertyStr(ctx, ns, "pendingCount");
-    JS_FreeValue(ctx, ns);
+    MIKValue fn(ctx, JS_GetPropertyStr(ctx, ns.get(), "pendingCount"));
     int32_t n = 0;
-    if (JS_IsFunction(ctx, fn)) {
-        JSValue r = JS_Call(ctx, fn, JS_UNDEFINED, 0, nullptr);
-        if (JS_IsException(r) || JS_ToInt32(ctx, &n, r) < 0) {
+    if (JS_IsFunction(ctx, fn.get())) {
+        MIKValue r(ctx, JS_Call(ctx, fn.get(), JS_UNDEFINED, 0, nullptr));
+        if (JS_IsException(r.get()) || JS_ToInt32(ctx, &n, r.get()) < 0) {
             drop_exception(ctx);
             n = 0;
         }
-        JS_FreeValue(ctx, r);
     }
-    JS_FreeValue(ctx, fn);
     return n;
 }
 
@@ -998,15 +950,12 @@ void run_finish(JSContext* ctx, Registry* reg) {
 
     /* Tell a supervisor this file is complete so it can swap in the next
      * runtime. Absent outside the test harness. */
-    JSValue g = JS_GetGlobalObject(ctx);
-    JSValue done = JS_GetPropertyStr(ctx, g, "__testFileDone");
-    JS_FreeValue(ctx, g);
-    if (JS_IsFunction(ctx, done)) {
-        JSValue r = JS_Call(ctx, done, JS_UNDEFINED, 0, nullptr);
-        if (JS_IsException(r)) mik_dump_error(ctx);
-        JS_FreeValue(ctx, r);
+    MIKValue g(ctx, JS_GetGlobalObject(ctx));
+    MIKValue done(ctx, JS_GetPropertyStr(ctx, g.get(), "__testFileDone"));
+    if (JS_IsFunction(ctx, done.get())) {
+        MIKValue r(ctx, JS_Call(ctx, done.get(), JS_UNDEFINED, 0, nullptr));
+        if (JS_IsException(r.get())) mik_dump_error(ctx);
     }
-    JS_FreeValue(ctx, done);
 }
 
 void test_step(JSContext* ctx, JSValueConst reg_obj, Registry* reg);
@@ -1295,9 +1244,8 @@ int test_module_init(JSContext* ctx, JSModuleDef* m) {
     if (JS_IsException(reg_obj)) return -1;
     auto* reg = new Registry();
     JS_SetOpaque(reg_obj, reg);
-    JSValue g = JS_GetGlobalObject(ctx);
-    reg->promise_ctor = JS_GetPropertyStr(ctx, g, "Promise");
-    JS_FreeValue(ctx, g);
+    MIKValue g(ctx, JS_GetGlobalObject(ctx));
+    reg->promise_ctor = JS_GetPropertyStr(ctx, g.get(), "Promise");
 
     JS_SetModuleExport(ctx, m, "describe", make_family(ctx, describe_cb, 2, reg_obj, 0, false));
     JS_SetModuleExport(ctx, m, "test", make_family(ctx, test_cb, 2, reg_obj, EACH_TEST, true));
@@ -1308,13 +1256,11 @@ int test_module_init(JSContext* ctx, JSModuleDef* m) {
     JS_SetModuleExport(ctx, m, "assert", make_assert(ctx));
 
     /* Auto-run once the importing file's evaluation has completed. */
-    JSValue seq = JS_NewUint32(ctx, 0);
-    JSValue data[2] = {reg_obj, seq};
-    JSValue run_fn = JS_NewCFunctionData(ctx, step_cb, 0, STEP_RUN, 2, data);
-    JS_FreeValue(ctx, seq);
-    MIK_Timer_Schedule(mik_rt->timers, ctx, run_fn, 0, nullptr, 0, false,
+    MIKValue seq(ctx, JS_NewUint32(ctx, 0));
+    JSValue data[2] = {reg_obj, seq.get()};
+    MIKValue run_fn(ctx, JS_NewCFunctionData(ctx, step_cb, 0, STEP_RUN, 2, data));
+    MIK_Timer_Schedule(mik_rt->timers, ctx, run_fn.get(), 0, nullptr, 0, false,
                        MIK_GetPlatform()->get_boot_us());
-    JS_FreeValue(ctx, run_fn);
     JS_FreeValue(ctx, reg_obj);
     return 0;
 }

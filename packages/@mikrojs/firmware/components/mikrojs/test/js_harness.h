@@ -9,6 +9,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mikrojs.h"
+#include "mikrojs/value.h"
 #include "private.h"
 #include "quickjs.h"
 #include "unity.h"
@@ -26,9 +27,8 @@ inline void setup() {
     if (rt) MIK_FreeRuntime(rt);
     rt = MIK_NewRuntime();
     ctx = MIK_GetJSContext(rt);
-    JSValue global = JS_GetGlobalObject(ctx);
-    JS_SetPropertyStr(ctx, global, "TEST_GPIO", JS_NewInt32(ctx, TEST_GPIO));
-    JS_FreeValue(ctx, global);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    JS_SetPropertyStr(ctx, global.get(), "TEST_GPIO", JS_NewInt32(ctx, TEST_GPIO));
 }
 
 inline void teardown() {
@@ -45,22 +45,19 @@ inline void run(const char* code) {
     /* A throw while the module runs rejects its promise instead of raising here. */
     bool rejected = JS_PromiseState(ctx, ret) == JS_PROMISE_REJECTED;
     if (rejected) {
-        JSValue reason = JS_PromiseResult(ctx, ret);
-        mik_dump_error1(ctx, reason);
-        JS_FreeValue(ctx, reason);
+        MIKValue reason(ctx, JS_PromiseResult(ctx, ret));
+        mik_dump_error1(ctx, reason.get());
     }
     JS_FreeValue(ctx, ret);
     TEST_ASSERT_FALSE_MESSAGE(rejected, "module rejected");
 }
 
 inline std::string out() {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue v = JS_GetPropertyStr(ctx, global, "out");
-    const char* s = JS_ToCString(ctx, v);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, global.get(), "out"));
+    const char* s = JS_ToCString(ctx, v.get());
     std::string result = s ? s : "";
     JS_FreeCString(ctx, s);
-    JS_FreeValue(ctx, v);
-    JS_FreeValue(ctx, global);
     return result;
 }
 

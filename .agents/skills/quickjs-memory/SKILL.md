@@ -219,6 +219,29 @@ Use `JS_UNDEFINED` as the sentinel for "no value stored". Check with `JS_IsUndef
 
 ---
 
+## Scope-bound ownership: MIKValue
+
+C++ code holds a value that lives in one scope in `MIKValue` (`mikrojs/value.h`). It owns one reference and frees it when the scope ends, so an early return cannot leak it.
+
+```cpp
+MIKValue name(ctx, JS_GetPropertyStr(ctx, opts, "name"));   // owns the reference
+const char* str = JS_ToCString(ctx, name.get());            // get() borrows
+if (!str) return JS_EXCEPTION;                              // name is freed here
+JS_FreeCString(ctx, str);
+
+MIKValue obj(ctx, JS_NewObject(ctx));
+if (fail) return JS_EXCEPTION;                              // obj is freed here
+return obj.release();                                       // the caller owns it now
+```
+
+- `get()` borrows. Use it for `JS_Call`, `JS_ToCString`, `JS_GetPropertyStr` and every other API that does not consume.
+- `release()` gives the reference away. Use it to pass the value to an API that consumes it (`JS_SetPropertyStr`, `JS_DefinePropertyValue*`, `JS_Throw`, `MIK_SettlePromise` argv) or to return it. Do not call `JS_FreeValue` on the owner or on the released value afterwards.
+- `MIKValue` cannot be copied, moved or reassigned. Keep a plain `JSValue` with a `/* Manual: <reason>. */` comment when the value is stored in a struct, its address is passed, it is assigned inside a later block, it is a consumed parameter, or it is in a finalizer or teardown.
+- To free a value early (before user JS runs, before recursion, before a heap measurement), put the owner in an inner `{ }` block.
+- Unity tests on the device: no owner may be alive at a `TEST_ASSERT*`/`TEST_FAIL*` or at `teardown()`. A failed assertion leaves the test with `longjmp`, so the destructor does not run, and `teardown()` frees the runtime first. Put owners in a `{ }` block that ends before the assertion.
+
+---
+
 ## Top 10 Pitfalls
 
 1. **Forgetting to free `JS_GetPropertyStr` results** — every get creates a new ref

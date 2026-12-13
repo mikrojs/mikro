@@ -10,6 +10,7 @@
 #include "mikrojs/platform.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 static JSValue mik__sys_eval_script(JSContext* ctx, JSValue this_val, int argc, JSValue* argv) {
     const char* str;
@@ -241,20 +242,16 @@ static JSValue mik__sys_app(JSContext* ctx) {
     DynBuf dbuf;
     mik_dbuf_init(ctx, &dbuf);
     if (mik__load_file(ctx, &dbuf, path) == 0 && dbuf_putc(&dbuf, '\0') == 0) {
-        JSValue pkg = JS_ParseJSON(ctx, (const char*)dbuf.buf, dbuf.size - 1, "package.json");
-        if (JS_IsException(pkg)) {
+        MIKValue pkg(ctx,
+                     JS_ParseJSON(ctx, (const char*)dbuf.buf, dbuf.size - 1, "package.json"));
+        if (JS_IsException(pkg.get())) {
             JS_FreeValue(ctx, JS_GetException(ctx));
-        } else if (JS_IsObject(pkg)) {
+        } else if (JS_IsObject(pkg.get())) {
             for (const char* key : {"name", "version"}) {
-                JSValue v = JS_GetPropertyStr(ctx, pkg, key);
-                if (JS_IsString(v)) {
-                    JS_SetPropertyStr(ctx, obj, key, v);
-                } else {
-                    JS_FreeValue(ctx, v);
-                }
+                MIKValue v(ctx, JS_GetPropertyStr(ctx, pkg.get(), key));
+                if (JS_IsString(v.get())) JS_SetPropertyStr(ctx, obj, key, v.release());
             }
         }
-        JS_FreeValue(ctx, pkg);
     }
     dbuf_free(&dbuf);
     return obj;

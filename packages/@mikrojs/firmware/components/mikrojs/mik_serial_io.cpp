@@ -155,8 +155,8 @@ void mik__console_init(void) {
 #if SOC_USB_SERIAL_JTAG_SUPPORTED
     s_usj_installed = mik__usj_install_with_default_config();
     if (s_usj_installed) {
-        MIK_ClaimGpio(USB_INT_PHY0_DM_GPIO_NUM, "console");
-        MIK_ClaimGpio(USB_INT_PHY0_DP_GPIO_NUM, "console");
+        (void)MIK_ClaimGpio(USB_INT_PHY0_DM_GPIO_NUM, "console");
+        (void)MIK_ClaimGpio(USB_INT_PHY0_DP_GPIO_NUM, "console");
     }
 #endif
 
@@ -187,8 +187,8 @@ void mik__console_init(void) {
     if (uart_driver_install(UART_NUM_0, 4096, 0, 0, NULL, ESP_INTR_FLAG_IRAM) == ESP_OK) {
         uart_set_select_notif_callback(UART_NUM_0, mik__uart0_rx_notify);
         s_uart_installed = true;
-        MIK_ClaimGpio(U0TXD_GPIO_NUM, "console");
-        MIK_ClaimGpio(U0RXD_GPIO_NUM, "console");
+        (void)MIK_ClaimGpio(U0TXD_GPIO_NUM, "console");
+        (void)MIK_ClaimGpio(U0RXD_GPIO_NUM, "console");
     }
 #endif
 }
@@ -486,7 +486,8 @@ bool mik__nvs_env_delete(const char* key) {
         nvs_commit(handle);
         nvs_close(handle);
     }
-    mik__nvs_set_secret_flag(key, false);
+    /* A stale flag on an absent key is harmless: mik__nvs_env_set rewrites it. */
+    (void)mik__nvs_set_secret_flag(key, false);
     return existed;
 }
 

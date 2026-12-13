@@ -1,0 +1,29 @@
+---
+# Checks for our own C++ in packages/@mikrojs/native/src and test, run on the
+# host build with `pn tidy:lib`. The addon and the firmware component are not
+# in the host compile database, so they are not checked. QuickJS is a system
+# include, and nanocbor and test/doctest.h fall outside HeaderFilterRegex, so
+# none of them is reported.
+Checks: >
+  -*,
+  bugprone-*,
+  performance-*,
+  -bugprone-reserved-identifier,
+  -bugprone-easily-swappable-parameters,
+  -performance-enum-size,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -bugprone-exception-escape,
+  -bugprone-switch-missing-default-case
+# Why each check is off:
+# reserved-identifier: mik__ and MIK__ are the internal naming convention.
+# easily-swappable-parameters: flags nearly every QuickJS-shaped signature.
+# enum-size: a narrower enum base type is a size decision, not a lint.
+# narrowing-conversions: flags the deliberate int64/size_t to double of JS numbers.
+# implicit-widening-of-multiplication-result: flags constants like 100 * 1000.
+# multi-level-implicit-pointer-conversion: flags free() of a char** array.
+# exception-escape: the firmware builds with -fno-exceptions; only host tools throw.
+# switch-missing-default-case: flags protocol switches with a fallback after them.
+HeaderFilterRegex: 'packages/@mikrojs/(native/(include|src)|firmware/components/mikrojs)/'
+WarningsAsErrors: '*'

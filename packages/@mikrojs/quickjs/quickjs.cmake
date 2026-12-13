@@ -111,12 +111,4 @@ if(NOT ESP_PLATFORM)
     target_include_directories(quickjs SYSTEM PUBLIC "${QUICKJS_INCLUDE_DIR}")
     target_compile_options(quickjs PRIVATE ${QUICKJS_COMPILE_OPTIONS})
     target_compile_definitions(quickjs PRIVATE ${QUICKJS_COMPILE_DEFINITIONS})
-
-    # cutils.h has inline functions with C-style void* implicit conversions that are
-    # errors in C++. -fpermissive (GCC) downgrades them to warnings, then SYSTEM suppresses.
-    # Clang doesn't need this since QuickJS headers are SYSTEM includes; MSVC doesn't
-    # ship the flag and is silent on these anyway.
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        target_compile_options(quickjs INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive>)
-    endif()
 endif()

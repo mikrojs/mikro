@@ -10,6 +10,7 @@
 #include "mikrojs/mikrojs.h"
 #include "mikrojs/platform.h"
 #include "mikrojs/private.h"
+#include "mikrojs/value.h"
 
 JSValue mik_new_error(JSContext* ctx, int err) {
     JSValue obj = JS_NewError(ctx);
@@ -74,14 +75,10 @@ void mik__print_line(const char* fmt, ...) {
 }
 
 JSAtom mik__async_iterator_atom(JSContext* ctx) {
-    JSValue g = JS_GetGlobalObject(ctx);
-    JSValue sym_ctor = JS_GetPropertyStr(ctx, g, "Symbol");
-    JSValue sym = JS_GetPropertyStr(ctx, sym_ctor, "asyncIterator");
-    JSAtom atom = JS_ValueToAtom(ctx, sym);
-    JS_FreeValue(ctx, sym);
-    JS_FreeValue(ctx, sym_ctor);
-    JS_FreeValue(ctx, g);
-    return atom;
+    MIKValue g(ctx, JS_GetGlobalObject(ctx));
+    MIKValue sym_ctor(ctx, JS_GetPropertyStr(ctx, g.get(), "Symbol"));
+    MIKValue sym(ctx, JS_GetPropertyStr(ctx, sym_ctor.get(), "asyncIterator"));
+    return JS_ValueToAtom(ctx, sym.get());
 }
 
 void mik__warn_after_end(bool* warned, const char* owner, int id, const char* call,
@@ -144,45 +141,41 @@ int mik__options_arg(JSContext* ctx, int argc, JSValueConst* argv, int index, bo
 int mik__int_option(JSContext* ctx, JSValueConst options, const char* name, bool required,
                     int32_t* out) {
     if (JS_IsUndefined(options)) return required ? mik__to_int_arg(ctx, options, name, out) : 0;
-    JSValue v = JS_GetPropertyStr(ctx, options, name);
-    if (JS_IsException(v)) return -1;
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, options, name));
+    if (JS_IsException(v.get())) return -1;
     int rc = 0;
-    if (required || !JS_IsUndefined(v)) rc = mik__to_int_arg(ctx, v, name, out);
-    JS_FreeValue(ctx, v);
+    if (required || !JS_IsUndefined(v.get())) rc = mik__to_int_arg(ctx, v.get(), name, out);
     return rc;
 }
 
 int mik__number_option(JSContext* ctx, JSValueConst options, const char* name, bool required,
                        double* out) {
     if (JS_IsUndefined(options)) return required ? mik__to_number_arg(ctx, options, name, out) : 0;
-    JSValue v = JS_GetPropertyStr(ctx, options, name);
-    if (JS_IsException(v)) return -1;
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, options, name));
+    if (JS_IsException(v.get())) return -1;
     int rc = 0;
-    if (required || !JS_IsUndefined(v)) rc = mik__to_number_arg(ctx, v, name, out);
-    JS_FreeValue(ctx, v);
+    if (required || !JS_IsUndefined(v.get())) rc = mik__to_number_arg(ctx, v.get(), name, out);
     return rc;
 }
 
 int mik__bool_option(JSContext* ctx, JSValueConst options, const char* name, bool* out) {
     if (JS_IsUndefined(options)) return 0;
-    JSValue v = JS_GetPropertyStr(ctx, options, name);
-    if (JS_IsException(v)) return -1;
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, options, name));
+    if (JS_IsException(v.get())) return -1;
     int rc = 0;
-    if (JS_IsBool(v)) {
-        *out = JS_ToBool(ctx, v);
-    } else if (!JS_IsUndefined(v)) {
+    if (JS_IsBool(v.get())) {
+        *out = JS_ToBool(ctx, v.get());
+    } else if (!JS_IsUndefined(v.get())) {
         JS_ThrowTypeError(ctx, "%s must be a boolean", name);
         rc = -1;
     }
-    JS_FreeValue(ctx, v);
     return rc;
 }
 
 void mik_dump_error(JSContext* ctx) {
     mik__watchdog_report_blocking(MIK_GetRuntime(ctx));
-    JSValue exception_val = JS_GetException(ctx);
-    mik_dump_error1(ctx, exception_val);
-    JS_FreeValue(ctx, exception_val);
+    MIKValue exception_val(ctx, JS_GetException(ctx));
+    mik_dump_error1(ctx, exception_val.get());
 }
 
 void mik_dump_error1(JSContext* ctx, JSValue exception_val) {
@@ -195,11 +188,10 @@ void mik_dump_error1(JSContext* ctx, JSValue exception_val) {
     int is_error = JS_IsError(exception_val);
     mik_dump_obj(ctx, stderr, exception_val);
     if (is_error) {
-        JSValue val = JS_GetPropertyStr(ctx, exception_val, "stack");
-        if (!JS_IsUndefined(val)) {
-            mik_dump_obj(ctx, stderr, val);
+        MIKValue val(ctx, JS_GetPropertyStr(ctx, exception_val, "stack"));
+        if (!JS_IsUndefined(val.get())) {
+            mik_dump_obj(ctx, stderr, val.get());
         }
-        JS_FreeValue(ctx, val);
     }
     fflush(stderr);
 }
@@ -311,17 +303,15 @@ static void* mik__buf_realloc(JSRuntime* rt, void* opaque, void* ptr, size_t siz
 JSValue MIK_NewUint8Array(JSContext* ctx, uint8_t* data, size_t size) {
     /* JS_NewUint8Array leaks `data` when the ArrayBuffer object cannot be
      * allocated. Once JS_NewArrayBuffer succeeds, the buffer owns `data`. */
-    JSValue ab = JS_NewArrayBuffer(ctx, data, size, 0, mik__buf_realloc, NULL, false);
-    if (JS_IsException(ab)) {
+    MIKValue ab(ctx, JS_NewArrayBuffer(ctx, data, size, 0, mik__buf_realloc, NULL, false));
+    if (JS_IsException(ab.get())) {
         js_free(ctx, data);
-        return ab;
+        return JS_EXCEPTION;
     }
     /* Before quickjs-ng 0.17.0, JS_NewTypedArray reads argv[1] and argv[2]
      * whatever argc says, so pass all three. */
-    JSValueConst args[3] = {ab, JS_UNDEFINED, JS_UNDEFINED};
-    JSValue u8 = JS_NewTypedArray(ctx, 3, args, JS_TYPED_ARRAY_UINT8);
-    JS_FreeValue(ctx, ab);
-    return u8;
+    JSValueConst args[3] = {ab.get(), JS_UNDEFINED, JS_UNDEFINED};
+    return JS_NewTypedArray(ctx, 3, args, JS_TYPED_ARRAY_UINT8);
 }
 
 void mik_dbuf_init(JSContext* ctx, DynBuf* s) {

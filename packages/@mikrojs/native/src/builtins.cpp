@@ -5,6 +5,7 @@
 #include "mikrojs/platform.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 typedef struct {
     const char* name;
@@ -24,9 +25,9 @@ static JSModuleDef* mik__deserialize_builtin(JSContext* ctx, const char* name,
     platform->log(MIK_LOG_DEBUG, "mikrojs", "Loading builtin '%s' (%u bytes, bc_version=%u, data_ptr=%p)", name,
              data_size, data_size > 0 ? data[0] : 0, (void*)data);
 
-    JSValue obj = JS_ReadObject(ctx, data, data_size, JS_READ_OBJ_BYTECODE);
+    MIKValue obj(ctx, JS_ReadObject(ctx, data, data_size, JS_READ_OBJ_BYTECODE));
 
-    if (JS_IsException(obj)) {
+    if (JS_IsException(obj.get())) {
         /* Peek the exception for the log, then re-throw it so the caller
          * can still propagate the real error (e.g. "Maximum call stack
          * size exceeded") instead of a generic "not available" message. */
@@ -40,10 +41,9 @@ static JSModuleDef* mik__deserialize_builtin(JSContext* ctx, const char* name,
         return NULL;
     }
 
-    if (JS_VALUE_GET_TAG(obj) != JS_TAG_MODULE) {
+    if (JS_VALUE_GET_TAG(obj.get()) != JS_TAG_MODULE) {
         platform->log(MIK_LOG_ERROR, "mikrojs", "Builtin '%s' bytecode is not a module (tag=%d)", name,
-                 JS_VALUE_GET_TAG(obj));
-        JS_FreeValue(ctx, obj);
+                 JS_VALUE_GET_TAG(obj.get()));
         return NULL;
     }
 
@@ -54,15 +54,11 @@ static JSModuleDef* mik__deserialize_builtin(JSContext* ctx, const char* name,
      * partially-read module an outer JS_ReadModule frame still holds.
      * The root resolve covers loader-returned modules; direct consumers
      * (the abort lazy-loader) resolve before evaluating. */
-    if (js_module_set_import_meta(ctx, obj, false, false) < 0) {
-        JS_FreeValue(ctx, obj);
+    if (js_module_set_import_meta(ctx, obj.get(), false, false) < 0) {
         return NULL;
     }
 
-    JSModuleDef* m = static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(obj));
-    JS_FreeValue(ctx, obj);
-
-    return m;
+    return static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(obj.get()));
 }
 
 JSModuleDef* mik__load_builtin(JSContext* ctx, const char* name) {

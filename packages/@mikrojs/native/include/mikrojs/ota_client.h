@@ -66,9 +66,9 @@ enum class MIKOtaHookState {
 class MIKOtaRoundHooks {
 public:
     virtual ~MIKOtaRoundHooks() = default;
-    virtual bool BeginBeforeCheck() = 0;
+    [[nodiscard]] virtual bool BeginBeforeCheck() = 0;
     virtual MIKOtaHookState PollBeforeCheck() = 0;
-    virtual bool BeginTeardown() = 0;
+    [[nodiscard]] virtual bool BeginTeardown() = 0;
     virtual MIKOtaHookState PollTeardown() = 0;
 };
 
@@ -180,7 +180,7 @@ public:
 
     /* Start the free-running loop. Returns false, with no loop started, on an
      * un-enrolled device. At most one watch per client. */
-    bool Watch(const MIKOtaWatchOptions& options);
+    [[nodiscard]] bool Watch(const MIKOtaWatchOptions& options);
 
     /* No further rounds, and the pending delay is cancelled. A round in flight
      * still completes, but a build it stages no longer auto-restarts — it stays
@@ -236,11 +236,11 @@ private:
     static void DataThunk(void* user_data, const uint8_t* data, size_t len);
     static void DoneThunk(void* user_data, int status, const char* error_msg);
 
-    bool Enrollment(std::string* out_url, std::string* out_bearer) const;
+    [[nodiscard]] bool Enrollment(std::string* out_url, std::string* out_bearer) const;
     void StartRound();
     void BeginCheckIn();
     void OnCheckInSettled();
-    bool BeginDownload();
+    [[nodiscard]] bool BeginDownload();
     void OnDownloadSettled();
     void FinishRound(NextRound next);
     void Finalize(NextRound next);
@@ -329,8 +329,8 @@ bool mik__ota_is_private_http(const std::string& url);
  * offer; a url that is present but unusable also warns on the console, the way
  * the TypeScript parseOffer did, because that case is a registry misconfiguring
  * itself rather than a device with nothing to do. */
-bool mik__ota_parse_offer_js(JSContext* ctx, JSValueConst raw, bool allow_insecure,
-                             MIKOtaOffer* out_offer);
+[[nodiscard]] bool mik__ota_parse_offer_js(JSContext* ctx, JSValueConst raw, bool allow_insecure,
+                                           MIKOtaOffer* out_offer);
 
 /* The check-in report, CBOR-encoded. The shape is a contract with the
  * registry's /api/v1/checkin; optional keys are omitted, never sent as null. */

@@ -5,6 +5,7 @@
 #include "freertos/semphr.h"
 #include "mik_http_server_internal.h"
 #include "mikrojs.h"
+#include "mikrojs/value.h"
 #include "private.h"
 #include "quickjs.h"
 #include "unity.h"
@@ -57,9 +58,9 @@ static void fake_server_start() { mik__hs(rt)->server = reinterpret_cast<httpd_h
 static void fake_server_stop() { mik__hs(rt)->server = nullptr; }
 
 static void read_global_string(const char* key, char* out, size_t out_len) {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue v = JS_GetPropertyStr(ctx, global, key);
-    const char* s = JS_ToCString(ctx, v);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, global.get(), key));
+    const char* s = JS_ToCString(ctx, v.get());
     if (s) {
         strncpy(out, s, out_len - 1);
         out[out_len - 1] = '\0';
@@ -67,16 +68,12 @@ static void read_global_string(const char* key, char* out, size_t out_len) {
     } else {
         out[0] = '\0';
     }
-    JS_FreeValue(ctx, v);
-    JS_FreeValue(ctx, global);
 }
 
 static bool read_global_bool(const char* key) {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue v = JS_GetPropertyStr(ctx, global, key);
-    bool b = JS_ToBool(ctx, v);
-    JS_FreeValue(ctx, v);
-    JS_FreeValue(ctx, global);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, global.get(), key));
+    bool b = JS_ToBool(ctx, v.get());
     return b;
 }
 

@@ -16,6 +16,7 @@
  * facade, which keeps this module free of any Result coupling. */
 
 #include <cmath>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -24,6 +25,7 @@
 
 #include "mikrojs/mikrojs.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 namespace {
 
@@ -68,14 +70,13 @@ struct NodeKind {
 
 NodeKind KindOf(JSContext* ctx, JSValueConst schema) {
     NodeKind out;
-    JSValue kv = JS_GetPropertyStr(ctx, schema, "kind");
-    const char* text = JS_ToCString(ctx, kv);
+    MIKValue kv(ctx, JS_GetPropertyStr(ctx, schema, "kind"));
+    const char* text = JS_ToCString(ctx, kv.get());
     if (text) {
         out.raw = text;
         out.kind = ParseKind(text);
         JS_FreeCString(ctx, text);
     }
-    JS_FreeValue(ctx, kv);
     return out;
 }
 
@@ -134,15 +135,14 @@ const char* TypeOf(JSContext* ctx, JSValueConst value) {
 /* JSON.stringify, as the literal messages use it. Undefined and functions
  * stringify to nothing, which a template literal renders as "undefined". */
 std::string JsonText(JSContext* ctx, JSValueConst value) {
-    JSValue json = JS_JSONStringify(ctx, value, JS_UNDEFINED, JS_UNDEFINED);
-    if (JS_IsException(json)) {
+    MIKValue json(ctx, JS_JSONStringify(ctx, value, JS_UNDEFINED, JS_UNDEFINED));
+    if (JS_IsException(json.get())) {
         JS_FreeValue(ctx, JS_GetException(ctx));
         return "undefined";
     }
-    const char* text = JS_ToCString(ctx, json);
+    const char* text = JS_ToCString(ctx, json.get());
     std::string out = text ? text : "undefined";
     if (text) JS_FreeCString(ctx, text);
-    JS_FreeValue(ctx, json);
     return out;
 }
 
@@ -151,28 +151,23 @@ std::string JsonText(JSContext* ctx, JSValueConst value) {
 /* An absent or non-numeric annotation means unconstrained, matching the
  * `!== undefined` guards in core.ts. */
 bool NumberAnnotation(JSContext* ctx, JSValueConst schema, const char* key, double* out) {
-    JSValue v = JS_GetPropertyStr(ctx, schema, key);
-    bool present = JS_IsNumber(v) && JS_ToFloat64(ctx, out, v) == 0;
-    JS_FreeValue(ctx, v);
-    return present;
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, schema, key));
+    return JS_IsNumber(v.get()) && JS_ToFloat64(ctx, out, v.get()) == 0;
 }
 
 bool IsTrue(JSContext* ctx, JSValueConst schema, const char* key) {
-    JSValue v = JS_GetPropertyStr(ctx, schema, key);
-    bool yes = JS_IsBool(v) && JS_ToBool(ctx, v) == 1;
-    JS_FreeValue(ctx, v);
-    return yes;
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, schema, key));
+    return JS_IsBool(v.get()) && JS_ToBool(ctx, v.get()) == 1;
 }
 
 /* A number the way JS renders it in a template literal. Deferred to the engine
  * rather than reimplemented: ECMAScript's Number::toString is shortest-
  * round-trip with its own exponent thresholds, and %g gets 10 wrong (1e+01). */
 std::string NumText(JSContext* ctx, double v) {
-    JSValue num = JS_NewFloat64(ctx, v);
-    const char* text = JS_ToCString(ctx, num);
+    MIKValue num(ctx, JS_NewFloat64(ctx, v));
+    const char* text = JS_ToCString(ctx, num.get());
     std::string out = text ? text : "";
     if (text) JS_FreeCString(ctx, text);
-    JS_FreeValue(ctx, num);
     return out;
 }
 
@@ -218,8 +213,8 @@ bool ValidateNode(JSContext* ctx, JSValueConst schema, JSValueConst value, const
  * absent; a required field that is absent is the error, not a bad value. */
 bool ValidateObjectFields(JSContext* ctx, JSValueConst schema, JSValueConst value,
                           const std::string& path, Failure* fail) {
-    JSValue shape = JS_GetPropertyStr(ctx, schema, "shape");
-    OwnKeys keys(ctx, shape);
+    MIKValue shape(ctx, JS_GetPropertyStr(ctx, schema, "shape"));
+    OwnKeys keys(ctx, shape.get());
     bool ok = true;
     for (uint32_t i = 0; ok && i < keys.len; i++) {
         JSAtom key = keys.tab[i].atom;
@@ -227,26 +222,22 @@ bool ValidateObjectFields(JSContext* ctx, JSValueConst schema, JSValueConst valu
         std::string field_path = path + "." + (key_text ? key_text : "");
         if (key_text) JS_FreeCString(ctx, key_text);
 
-        JSValue field = JS_GetProperty(ctx, shape, key);
-        NodeKind fk = KindOf(ctx, field);
+        MIKValue field(ctx, JS_GetProperty(ctx, shape.get(), key));
+        NodeKind fk = KindOf(ctx, field.get());
         bool present = HasOwn(ctx, value, key);
 
         if (fk.kind == Kind::Optional) {
             if (present) {
-                JSValue held = JS_GetProperty(ctx, value, key);
-                ok = ValidateNode(ctx, field, held, field_path, fail);
-                JS_FreeValue(ctx, held);
+                MIKValue held(ctx, JS_GetProperty(ctx, value, key));
+                ok = ValidateNode(ctx, field.get(), held.get(), field_path, fail);
             }
         } else if (!present) {
             ok = Fail(fail, field_path, "missing required field");
         } else {
-            JSValue held = JS_GetProperty(ctx, value, key);
-            ok = ValidateNode(ctx, field, held, field_path, fail);
-            JS_FreeValue(ctx, held);
+            MIKValue held(ctx, JS_GetProperty(ctx, value, key));
+            ok = ValidateNode(ctx, field.get(), held.get(), field_path, fail);
         }
-        JS_FreeValue(ctx, field);
     }
-    JS_FreeValue(ctx, shape);
     return ok;
 }
 
@@ -255,41 +246,36 @@ bool ValidateTaggedUnion(JSContext* ctx, JSValueConst schema, JSValueConst value
     if (!JS_IsObject(value) || JS_IsNull(value) || JS_IsArray(value)) {
         return Fail(fail, path, "expected object, got %s", TypeOf(ctx, value));
     }
-    JSValue key_val = JS_GetPropertyStr(ctx, schema, "key");
-    const char* key_text = JS_ToCString(ctx, key_val);
-    std::string key_name = key_text ? key_text : "";
-    if (key_text) JS_FreeCString(ctx, key_text);
-    JS_FreeValue(ctx, key_val);
+    std::string key_name;
+    {
+        MIKValue key_val(ctx, JS_GetPropertyStr(ctx, schema, "key"));
+        const char* key_text = JS_ToCString(ctx, key_val.get());
+        if (key_text) {
+            key_name = key_text;
+            JS_FreeCString(ctx, key_text);
+        }
+    }
 
     std::string tag_path = path + "." + key_name;
     /* Plain read, matching core.ts: an inherited member here is not a hole,
      * it fails the primitive check below. */
-    JSValue tag = JS_GetPropertyStr(ctx, value, key_name.c_str());
-    if (JS_IsUndefined(tag)) {
-        JS_FreeValue(ctx, tag);
-        return Fail(fail, tag_path, "missing discriminator field");
-    }
-    if (!JS_IsString(tag) && !JS_IsNumber(tag) && !JS_IsBool(tag)) {
-        std::string got = TypeOf(ctx, tag);
-        JS_FreeValue(ctx, tag);
-        return Fail(fail, tag_path, "expected primitive discriminator, got %s", got.c_str());
+    MIKValue tag(ctx, JS_GetPropertyStr(ctx, value, key_name.c_str()));
+    if (JS_IsUndefined(tag.get())) return Fail(fail, tag_path, "missing discriminator field");
+    if (!JS_IsString(tag.get()) && !JS_IsNumber(tag.get()) && !JS_IsBool(tag.get())) {
+        return Fail(fail, tag_path, "expected primitive discriminator, got %s",
+                    TypeOf(ctx, tag.get()));
     }
 
-    JSValue branches = JS_GetPropertyStr(ctx, schema, "branches");
-    JSAtom tag_atom = JS_ValueToAtom(ctx, tag);
-    bool known = tag_atom != JS_ATOM_NULL && HasOwn(ctx, branches, tag_atom);
+    MIKValue branches(ctx, JS_GetPropertyStr(ctx, schema, "branches"));
+    JSAtom tag_atom = JS_ValueToAtom(ctx, tag.get());
     bool ok;
-    if (!known) {
-        std::string text = JsonText(ctx, tag);
-        ok = Fail(fail, tag_path, "unknown tag %s", text.c_str());
+    if (tag_atom == JS_ATOM_NULL || !HasOwn(ctx, branches.get(), tag_atom)) {
+        ok = Fail(fail, tag_path, "unknown tag %s", JsonText(ctx, tag.get()).c_str());
     } else {
-        JSValue branch = JS_GetProperty(ctx, branches, tag_atom);
-        ok = ValidateNode(ctx, branch, value, path, fail);
-        JS_FreeValue(ctx, branch);
+        MIKValue branch(ctx, JS_GetProperty(ctx, branches.get(), tag_atom));
+        ok = ValidateNode(ctx, branch.get(), value, path, fail);
     }
     if (tag_atom != JS_ATOM_NULL) JS_FreeAtom(ctx, tag_atom);
-    JS_FreeValue(ctx, branches);
-    JS_FreeValue(ctx, tag);
     return ok;
 }
 
@@ -345,15 +331,13 @@ bool ValidateNode(JSContext* ctx, JSValueConst schema, JSValueConst value, const
             return true;
 
         case Kind::Literal: {
-            JSValue expected = JS_GetPropertyStr(ctx, schema, "value");
-            bool same = JS_IsStrictEqual(ctx, value, expected);
+            MIKValue expected(ctx, JS_GetPropertyStr(ctx, schema, "value"));
             bool ok = true;
-            if (!same) {
-                std::string want = JsonText(ctx, expected);
+            if (!JS_IsStrictEqual(ctx, value, expected.get())) {
+                std::string want = JsonText(ctx, expected.get());
                 std::string got = JsonText(ctx, value);
                 ok = Fail(fail, path, "expected %s, got %s", want.c_str(), got.c_str());
             }
-            JS_FreeValue(ctx, expected);
             return ok;
         }
 
@@ -370,14 +354,13 @@ bool ValidateNode(JSContext* ctx, JSValueConst schema, JSValueConst value, const
             if (NumberAnnotation(ctx, schema, "maxItems", &bound) && (double)len > bound) {
                 return FailBound(fail, path, "more than %s items", NumText(ctx, bound).c_str());
             }
-            JSValue element = JS_GetPropertyStr(ctx, schema, "element");
+            MIKValue element(ctx, JS_GetPropertyStr(ctx, schema, "element"));
             bool ok = true;
             for (int64_t i = 0; ok && i < len; i++) {
-                JSValue item = JS_GetPropertyInt64(ctx, value, i);
-                ok = ValidateNode(ctx, element, item, path + "[" + std::to_string(i) + "]", fail);
-                JS_FreeValue(ctx, item);
+                MIKValue item(ctx, JS_GetPropertyInt64(ctx, value, i));
+                ok = ValidateNode(ctx, element.get(), item.get(),
+                                  path + "[" + std::to_string(i) + "]", fail);
             }
-            JS_FreeValue(ctx, element);
             return ok;
         }
 
@@ -391,40 +374,35 @@ bool ValidateNode(JSContext* ctx, JSValueConst schema, JSValueConst value, const
             if (!JS_IsArray(value)) {
                 return Fail(fail, path, "expected array, got %s", TypeOf(ctx, value));
             }
-            JSValue elements = JS_GetPropertyStr(ctx, schema, "elements");
+            MIKValue elements(ctx, JS_GetPropertyStr(ctx, schema, "elements"));
             int64_t want = 0;
             int64_t got = 0;
-            JS_GetLength(ctx, elements, &want);
+            JS_GetLength(ctx, elements.get(), &want);
             JS_GetLength(ctx, value, &got);
             if (want != got) {
-                JS_FreeValue(ctx, elements);
                 return Fail(fail, path, "expected %lld elements, got %lld", (long long)want,
                             (long long)got);
             }
             bool ok = true;
             for (int64_t i = 0; ok && i < want; i++) {
-                JSValue node = JS_GetPropertyInt64(ctx, elements, i);
-                JSValue item = JS_GetPropertyInt64(ctx, value, i);
-                ok = ValidateNode(ctx, node, item, path + "[" + std::to_string(i) + "]", fail);
-                JS_FreeValue(ctx, item);
-                JS_FreeValue(ctx, node);
+                MIKValue node(ctx, JS_GetPropertyInt64(ctx, elements.get(), i));
+                MIKValue item(ctx, JS_GetPropertyInt64(ctx, value, i));
+                ok = ValidateNode(ctx, node.get(), item.get(), path + "[" + std::to_string(i) + "]",
+                                  fail);
             }
-            JS_FreeValue(ctx, elements);
             return ok;
         }
 
         case Kind::Optional: {
             if (JS_IsUndefined(value)) return true;
-            JSValue inner = JS_GetPropertyStr(ctx, schema, "inner");
-            bool ok = ValidateNode(ctx, inner, value, path, fail);
-            JS_FreeValue(ctx, inner);
-            return ok;
+            MIKValue inner(ctx, JS_GetPropertyStr(ctx, schema, "inner"));
+            return ValidateNode(ctx, inner.get(), value, path, fail);
         }
 
         case Kind::Union: {
-            JSValue members = JS_GetPropertyStr(ctx, schema, "members");
+            MIKValue members(ctx, JS_GetPropertyStr(ctx, schema, "members"));
             int64_t len = 0;
-            JS_GetLength(ctx, members, &len);
+            JS_GetLength(ctx, members.get(), &len);
             /* A union accepts what ANY member accepts, bounds included: in
              * union([number({max: 10}), number({min: 100})]), 150 matches the
              * first member's shape, breaks its bound, and the second member
@@ -435,16 +413,14 @@ bool ValidateNode(JSContext* ctx, JSValueConst schema, JSValueConst value, const
             bool have_range = false;
             Failure out_of_range;
             for (int64_t i = 0; !matched && i < len; i++) {
-                JSValue member = JS_GetPropertyInt64(ctx, members, i);
+                MIKValue member(ctx, JS_GetPropertyInt64(ctx, members.get(), i));
                 Failure member_fail;
-                matched = ValidateNode(ctx, member, value, path, &member_fail);
+                matched = ValidateNode(ctx, member.get(), value, path, &member_fail);
                 if (!matched && member_fail.bound && !have_range) {
                     out_of_range = member_fail;
                     have_range = true;
                 }
-                JS_FreeValue(ctx, member);
             }
-            JS_FreeValue(ctx, members);
             if (matched) return true;
             if (have_range) {
                 *fail = out_of_range;
@@ -510,41 +486,34 @@ JSValue ApplyDefaults(JSContext* ctx, JSValueConst schema, JSValueConst value) {
                 (!JS_IsObject(value) || JS_IsNull(value) || JS_IsArray(value))) {
                 return JS_DupValue(ctx, value);
             }
-            JSValue shape = JS_GetPropertyStr(ctx, schema, "shape");
+            MIKValue shape(ctx, JS_GetPropertyStr(ctx, schema, "shape"));
             JSValue out = JS_NewObject(ctx);
-            OwnKeys keys(ctx, shape);
+            OwnKeys keys(ctx, shape.get());
             for (uint32_t i = 0; i < keys.len; i++) {
                 JSAtom key = keys.tab[i].atom;
-                JSValue field = JS_GetProperty(ctx, shape, key);
+                MIKValue field(ctx, JS_GetProperty(ctx, shape.get(), key));
                 bool present = !JS_IsUndefined(value) && HasOwn(ctx, value, key);
-                JSValue raw = present ? JS_GetProperty(ctx, value, key) : JS_UNDEFINED;
+                MIKValue raw(ctx, present ? JS_GetProperty(ctx, value, key) : JS_UNDEFINED);
 
-                NodeKind fk = KindOf(ctx, field);
+                NodeKind fk = KindOf(ctx, field.get());
                 if (fk.kind == Kind::Optional) {
-                    if (!JS_IsUndefined(raw)) {
-                        JS_DefinePropertyValue(ctx, out, key, JS_DupValue(ctx, raw),
-                                               JS_PROP_C_W_E);
+                    if (!JS_IsUndefined(raw.get())) {
+                        JS_DefinePropertyValue(ctx, out, key, raw.release(), JS_PROP_C_W_E);
                     }
                 } else {
-                    JSValue child = ApplyDefaults(ctx, field, raw);
-                    if (!JS_IsUndefined(child)) {
-                        JS_DefinePropertyValue(ctx, out, key, child, JS_PROP_C_W_E);
-                    } else {
-                        JS_FreeValue(ctx, child);
+                    MIKValue child(ctx, ApplyDefaults(ctx, field.get(), raw.get()));
+                    if (!JS_IsUndefined(child.get())) {
+                        JS_DefinePropertyValue(ctx, out, key, child.release(), JS_PROP_C_W_E);
                     }
                 }
-                JS_FreeValue(ctx, raw);
-                JS_FreeValue(ctx, field);
             }
-            JS_FreeValue(ctx, shape);
             return out;
         }
 
         case Kind::Array: {
             if (!JS_IsUndefined(value)) return JS_DupValue(ctx, value);
-            JSValue fallback = JS_GetPropertyStr(ctx, schema, "default");
-            if (!JS_IsUndefined(fallback)) return fallback;
-            JS_FreeValue(ctx, fallback);
+            MIKValue fallback(ctx, JS_GetPropertyStr(ctx, schema, "default"));
+            if (!JS_IsUndefined(fallback.get())) return fallback.release();
             return JS_NewArray(ctx);
         }
 
@@ -562,12 +531,9 @@ JSValue ApplyDefaults(JSContext* ctx, JSValueConst schema, JSValueConst value) {
 JSValue js_apply_defaults(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
     JSValueConst schema = argc > 0 ? argv[0] : JS_UNDEFINED;
     JSValueConst value = argc > 1 ? argv[1] : JS_UNDEFINED;
-    JSValue out = ApplyDefaults(ctx, schema, value);
-    if (JS_HasException(ctx)) {
-        JS_FreeValue(ctx, out);
-        return JS_EXCEPTION;
-    }
-    return out;
+    MIKValue out(ctx, ApplyDefaults(ctx, schema, value));
+    if (JS_HasException(ctx)) return JS_EXCEPTION;
+    return out.release();
 }
 
 /* ── Constructors ───────────────────────────────────────────────────── */
@@ -579,10 +545,8 @@ const char* const kAnnotationKeys[] = {"title",  "description", "mask",     "min
                                        "minItems",  "maxItems", "format",   "unit"};
 
 bool HasDefault(JSContext* ctx, JSValueConst node) {
-    JSValue d = JS_GetPropertyStr(ctx, node, "default");
-    bool present = !JS_IsUndefined(d);
-    JS_FreeValue(ctx, d);
-    return present;
+    MIKValue d(ctx, JS_GetPropertyStr(ctx, node, "default"));
+    return !JS_IsUndefined(d.get());
 }
 
 /* Defaults below a wholesale unit never fill, so they are rejected where they
@@ -598,27 +562,23 @@ bool RejectInnerDefaults(JSContext* ctx, JSValueConst node, const std::string& p
     }
     NodeKind nk = KindOf(ctx, node);
     if (nk.kind == Kind::Object) {
-        JSValue shape = JS_GetPropertyStr(ctx, node, "shape");
-        OwnKeys keys(ctx, shape);
+        MIKValue shape(ctx, JS_GetPropertyStr(ctx, node, "shape"));
+        OwnKeys keys(ctx, shape.get());
         bool ok = true;
         for (uint32_t i = 0; ok && i < keys.len; i++) {
             const char* key_text = JS_AtomToCString(ctx, keys.tab[i].atom);
             std::string child_path = path + "." + (key_text ? key_text : "");
             if (key_text) JS_FreeCString(ctx, key_text);
-            JSValue field = JS_GetProperty(ctx, shape, keys.tab[i].atom);
-            ok = RejectInnerDefaults(ctx, field, child_path, unit, self);
-            JS_FreeValue(ctx, field);
+            MIKValue field(ctx, JS_GetProperty(ctx, shape.get(), keys.tab[i].atom));
+            ok = RejectInnerDefaults(ctx, field.get(), child_path, unit, self);
         }
-        JS_FreeValue(ctx, shape);
         return ok;
     }
     if (nk.kind == Kind::Optional) {
         /* optional() rejects an inner default itself, so this only reaches
          * what it wraps without reporting the same node twice. */
-        JSValue inner = JS_GetPropertyStr(ctx, node, "inner");
-        bool ok = RejectInnerDefaults(ctx, inner, path, unit, self);
-        JS_FreeValue(ctx, inner);
-        return ok;
+        MIKValue inner(ctx, JS_GetPropertyStr(ctx, node, "inner"));
+        return RejectInnerDefaults(ctx, inner.get(), path, unit, self);
     }
     return true;
 }
@@ -629,22 +589,16 @@ JSValue Annotate(JSContext* ctx, JSValue node, JSValueConst options) {
     if (JS_IsUndefined(options) || JS_IsNull(options)) return node;
 
     for (const char* key : kAnnotationKeys) {
-        JSValue v = JS_GetPropertyStr(ctx, options, key);
-        if (JS_IsUndefined(v)) {
-            JS_FreeValue(ctx, v);
-            continue;
-        }
-        JS_DefinePropertyValueStr(ctx, node, key, v, JS_PROP_C_W_E);
+        MIKValue v(ctx, JS_GetPropertyStr(ctx, options, key));
+        if (JS_IsUndefined(v.get())) continue;
+        JS_DefinePropertyValueStr(ctx, node, key, v.release(), JS_PROP_C_W_E);
     }
 
-    JSValue fallback = JS_GetPropertyStr(ctx, options, "default");
-    if (JS_IsUndefined(fallback)) {
-        JS_FreeValue(ctx, fallback);
-        return node;
-    }
+    MIKValue fallback(ctx, JS_GetPropertyStr(ctx, options, "default"));
+    if (JS_IsUndefined(fallback.get())) return node;
     Failure fail;
-    bool ok = ValidateNode(ctx, node, fallback, "", &fail);
-    JS_DefinePropertyValueStr(ctx, node, "default", fallback, JS_PROP_C_W_E);
+    bool ok = ValidateNode(ctx, node, fallback.get(), "", &fail);
+    JS_DefinePropertyValueStr(ctx, node, "default", fallback.release(), JS_PROP_C_W_E);
     if (!ok) {
         JS_FreeValue(ctx, node);
         JS_ThrowTypeError(ctx, "schema default does not match the schema: %s",
@@ -697,15 +651,9 @@ JSValue js_array(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
 
 JSValue js_object(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
     JSValueConst options = ArgAt(argc, argv, 1);
-    if (JS_IsObject(options)) {
-        JSValue fallback = JS_GetPropertyStr(ctx, options, "default");
-        bool has = !JS_IsUndefined(fallback);
-        JS_FreeValue(ctx, fallback);
-        if (has) {
-            return JS_ThrowTypeError(
-                ctx, "an object's defaults compose from its fields; declare defaults on the "
-                     "fields");
-        }
+    if (JS_IsObject(options) && HasDefault(ctx, options)) {
+        return JS_ThrowTypeError(
+            ctx, "an object's defaults compose from its fields; declare defaults on the fields");
     }
     JSValue node = NewNode(ctx, "object");
     JS_DefinePropertyValueStr(ctx, node, "shape", JS_DupValue(ctx, ArgAt(argc, argv, 0)),
@@ -717,13 +665,13 @@ JSValue js_tuple(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
     JSValueConst elements = ArgAt(argc, argv, 0);
     int64_t len = 0;
     JS_GetLength(ctx, elements, &len);
-    for (int64_t i = 0; i < len; i++) {
-        JSValue item = JS_GetPropertyInt64(ctx, elements, i);
-        bool ok = RejectInnerDefaults(ctx, item, "[" + std::to_string(i) + "]", "a tuple",
-                                      "the tuple");
-        JS_FreeValue(ctx, item);
-        if (!ok) return JS_EXCEPTION;
+    bool ok = true;
+    for (int64_t i = 0; ok && i < len; i++) {
+        MIKValue item(ctx, JS_GetPropertyInt64(ctx, elements, i));
+        ok = RejectInnerDefaults(ctx, item.get(), "[" + std::to_string(i) + "]", "a tuple",
+                                 "the tuple");
     }
+    if (!ok) return JS_EXCEPTION;
     JSValue node = NewNode(ctx, "tuple");
     JS_DefinePropertyValueStr(ctx, node, "elements", JS_DupValue(ctx, elements), JS_PROP_C_W_E);
     return Annotate(ctx, node, ArgAt(argc, argv, 1));
@@ -743,13 +691,13 @@ JSValue js_union(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
     JSValueConst members = ArgAt(argc, argv, 0);
     int64_t len = 0;
     JS_GetLength(ctx, members, &len);
-    for (int64_t i = 0; i < len; i++) {
-        JSValue item = JS_GetPropertyInt64(ctx, members, i);
-        bool ok =
-            RejectInnerDefaults(ctx, item, "[" + std::to_string(i) + "]", "a union", "the union");
-        JS_FreeValue(ctx, item);
-        if (!ok) return JS_EXCEPTION;
+    bool ok = true;
+    for (int64_t i = 0; ok && i < len; i++) {
+        MIKValue item(ctx, JS_GetPropertyInt64(ctx, members, i));
+        ok = RejectInnerDefaults(ctx, item.get(), "[" + std::to_string(i) + "]", "a union",
+                                 "the union");
     }
+    if (!ok) return JS_EXCEPTION;
     JSValue node = NewNode(ctx, "union");
     JS_DefinePropertyValueStr(ctx, node, "members", JS_DupValue(ctx, members), JS_PROP_C_W_E);
     return Annotate(ctx, node, ArgAt(argc, argv, 1));
@@ -763,19 +711,15 @@ JSValue js_enum_of(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
     JS_GetLength(ctx, entries, &len);
     JSValue members = JS_NewArray(ctx);
     for (int64_t i = 0; i < len; i++) {
-        JSValue entry = JS_GetPropertyInt64(ctx, entries, i);
+        MIKValue entry(ctx, JS_GetPropertyInt64(ctx, entries, i));
         JSValue node = NewNode(ctx, "literal");
-        JSValue value = JS_GetPropertyStr(ctx, entry, "value");
-        JS_DefinePropertyValueStr(ctx, node, "value", value, JS_PROP_C_W_E);
+        JS_DefinePropertyValueStr(ctx, node, "value", JS_GetPropertyStr(ctx, entry.get(), "value"),
+                                  JS_PROP_C_W_E);
         for (const char* key : {"title", "description"}) {
-            JSValue v = JS_GetPropertyStr(ctx, entry, key);
-            if (JS_IsUndefined(v)) {
-                JS_FreeValue(ctx, v);
-                continue;
-            }
-            JS_DefinePropertyValueStr(ctx, node, key, v, JS_PROP_C_W_E);
+            MIKValue v(ctx, JS_GetPropertyStr(ctx, entry.get(), key));
+            if (JS_IsUndefined(v.get())) continue;
+            JS_DefinePropertyValueStr(ctx, node, key, v.release(), JS_PROP_C_W_E);
         }
-        JS_FreeValue(ctx, entry);
         JS_SetPropertyInt64(ctx, members, i, node);
     }
     JSValue out = NewNode(ctx, "union");
@@ -788,15 +732,15 @@ JSValue js_tagged_union(JSContext* ctx, JSValueConst, int argc, JSValueConst* ar
     JSValueConst branches = ArgAt(argc, argv, 1);
     {
         OwnKeys tags(ctx, branches);
-        for (uint32_t i = 0; i < tags.len; i++) {
+        bool ok = true;
+        for (uint32_t i = 0; ok && i < tags.len; i++) {
             const char* tag_text = JS_AtomToCString(ctx, tags.tab[i].atom);
             std::string tag_path = std::string(".") + (tag_text ? tag_text : "");
             if (tag_text) JS_FreeCString(ctx, tag_text);
-            JSValue branch = JS_GetProperty(ctx, branches, tags.tab[i].atom);
-            bool ok = RejectInnerDefaults(ctx, branch, tag_path, "a taggedUnion", "the union");
-            JS_FreeValue(ctx, branch);
-            if (!ok) return JS_EXCEPTION;
+            MIKValue branch(ctx, JS_GetProperty(ctx, branches, tags.tab[i].atom));
+            ok = RejectInnerDefaults(ctx, branch.get(), tag_path, "a taggedUnion", "the union");
         }
+        if (!ok) return JS_EXCEPTION;
     }
     JSValue node = NewNode(ctx, "taggedUnion");
     JS_DefinePropertyValueStr(ctx, node, "key", JS_DupValue(ctx, key), JS_PROP_C_W_E);

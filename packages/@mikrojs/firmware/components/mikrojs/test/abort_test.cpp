@@ -1,4 +1,5 @@
 #include "mikrojs.h"
+#include "mikrojs/value.h"
 #include "quickjs.h"
 #include "unity.h"
 
@@ -17,10 +18,8 @@ static JSValue eval(const char* code) {
 }
 
 static const char* eval_str(const char* code) {
-    JSValue val = eval(code);
-    const char* s = JS_ToCString(ctx, val);
-    JS_FreeValue(ctx, val);
-    return s;
+    MIKValue val(ctx, eval(code));
+    return JS_ToCString(ctx, val.get());
 }
 
 /* ── AbortController/AbortSignal API tests ───────────────────────── */

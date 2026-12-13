@@ -6,6 +6,7 @@
 #include "mikrojs/mikrojs.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 /* Init callback for bjson-backed modules: sets the default export from private value */
 static int mik__bjson_module_init(JSContext* ctx, JSModuleDef* m) {
@@ -26,19 +27,17 @@ static JSModuleDef* mik__load_bjson_module(JSContext* ctx, const char* module_na
         JS_ThrowTypeError(ctx, "Failed to resolve module specifier '%s'", module_name);
         return NULL;
     }
-    JSValue val = JS_ReadObject(ctx, dbuf.buf, dbuf.size, 0);
+    MIKValue val(ctx, JS_ReadObject(ctx, dbuf.buf, dbuf.size, 0));
     dbuf_free(&dbuf);
-    if (JS_IsException(val)) {
-        JS_FreeValue(ctx, val);
+    if (JS_IsException(val.get())) {
         return NULL;
     }
     JSModuleDef* m = JS_NewCModule(ctx, module_name, mik__bjson_module_init);
     if (!m) {
-        JS_FreeValue(ctx, val);
         return NULL;
     }
     JS_AddModuleExport(ctx, m, "default");
-    JS_SetModulePrivateValue(ctx, m, val);
+    JS_SetModulePrivateValue(ctx, m, val.release());
     return m;
 }
 
@@ -55,23 +54,19 @@ static JSModuleDef* mik__load_bjs_module(JSContext* ctx, const char* module_name
         JS_ThrowTypeError(ctx, "Failed to resolve module specifier '%s'", module_name);
         return NULL;
     }
-    JSValue func_val = JS_ReadObject(ctx, dbuf.buf, dbuf.size, JS_READ_OBJ_BYTECODE);
+    MIKValue func_val(ctx, JS_ReadObject(ctx, dbuf.buf, dbuf.size, JS_READ_OBJ_BYTECODE));
     dbuf_free(&dbuf);
-    if (JS_IsException(func_val)) {
-        JS_FreeValue(ctx, func_val);
+    if (JS_IsException(func_val.get())) {
         return NULL;
     }
     /* No JS_ResolveModule here: this runs inside the module loader, and its
      * failure path frees every unresolved module in the context — including
      * a partially-read parent an outer JS_ReadModule frame still holds. The
      * root resolve covers loader-returned modules. */
-    if (js_module_set_import_meta(ctx, func_val, true, false) < 0) {
-        JS_FreeValue(ctx, func_val);
+    if (js_module_set_import_meta(ctx, func_val.get(), true, false) < 0) {
         return NULL;
     }
-    JSModuleDef* m = static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(func_val));
-    JS_FreeValue(ctx, func_val);
-    return m;
+    return static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(func_val.get()));
 }
 
 /* Load a module from the filesystem. Heap-allocates path buffers to keep
@@ -82,8 +77,6 @@ static JSModuleDef* mik_module_load_from_fs(JSContext* ctx, const char* module_n
     static const char txt_tpl_start[] = "export default `";
     static const char txt_tpl_end[] = "`;";
 
-    JSModuleDef* m;
-    JSValue func_val;
     DynBuf dbuf;
 
     char* fs_path = static_cast<char*>(js_malloc(ctx, PATH_MAX));
@@ -184,24 +177,19 @@ static JSModuleDef* mik_module_load_from_fs(JSContext* ctx, const char* module_n
     size_t eval_len = pp_source ? pp_len : dbuf.size - 1;
 
     /* compile JS the module */
-    func_val = JS_Eval(ctx, eval_source, eval_len, module_name,
-                       JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    MIKValue func_val(ctx, JS_Eval(ctx, eval_source, eval_len, module_name,
+                                   JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY));
     free(pp_source);
     dbuf_free(&dbuf);
-    if (JS_IsException(func_val)) {
-        JS_FreeValue(ctx, func_val);
+    if (JS_IsException(func_val.get())) {
         return NULL;
     }
 
-    if (js_module_set_import_meta(ctx, func_val, true, false) < 0) {
-        JS_FreeValue(ctx, func_val);
+    if (js_module_set_import_meta(ctx, func_val.get(), true, false) < 0) {
         return NULL;
     }
     /* the module is already referenced, so we must free it */
-    m = static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(func_val));
-    JS_FreeValue(ctx, func_val);
-
-    return m;
+    return static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(func_val.get()));
 }
 
 static JSModuleDef* mik_module_loader_inner(JSContext* ctx, const char* module_name,
@@ -214,15 +202,13 @@ static JSModuleDef* mik_module_loader_inner(JSContext* ctx, const char* module_n
     if (mik_rt) {
         auto it = mik_rt->virtual_modules.find(module_name);
         if (it != mik_rt->virtual_modules.end()) {
-            JSValue func_val = JS_Eval(ctx, it->second.c_str(), it->second.size(), module_name,
-                               JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
-            if (JS_IsException(func_val)) {
-                JS_FreeValue(ctx, func_val);
+            MIKValue func_val(ctx, JS_Eval(ctx, it->second.c_str(), it->second.size(),
+                                           module_name,
+                                           JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY));
+            if (JS_IsException(func_val.get())) {
                 return NULL;
             }
-            JSModuleDef* m = static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(func_val));
-            JS_FreeValue(ctx, func_val);
-            return m;
+            return static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(func_val.get()));
         }
     }
 
@@ -394,7 +380,6 @@ JSModuleDef* mik_module_loader(JSContext* ctx, const char* module_name, void* op
 int js_module_set_import_meta(JSContext* ctx, JSValue func_val, bool use_realpath, bool is_main) {
     JSModuleDef* m;
     char buf[PATH_MAX + 16];
-    JSValue meta_obj;
     JSAtom module_name_atom;
     const char* module_name;
     int len;
@@ -428,32 +413,34 @@ int js_module_set_import_meta(JSContext* ctx, JSValue func_val, bool use_realpat
 
     JS_FreeCString(ctx, module_name);
 
-    meta_obj = JS_GetImportMeta(ctx, m);
-    if (JS_IsException(meta_obj)) {
+    MIKValue meta_obj(ctx, JS_GetImportMeta(ctx, m));
+    if (JS_IsException(meta_obj.get())) {
         return -1;
     }
-    JS_DefinePropertyValueStr(ctx, meta_obj, "url", JS_NewString(ctx, buf), JS_PROP_C_W_E);
-    JS_DefinePropertyValueStr(ctx, meta_obj, "main", JS_NewBool(ctx, is_main), JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(ctx, meta_obj.get(), "url", JS_NewString(ctx, buf),
+                              JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(ctx, meta_obj.get(), "main", JS_NewBool(ctx, is_main),
+                              JS_PROP_C_W_E);
     if (use_realpath) {
         /* Split the absolute path (after file://) at its last separator */
         const char* path = buf + 7;
         const char* sep = strrchr(path, MIK__PATHSEP);
         size_t dirname_len = sep ? static_cast<size_t>(sep - path) : 0;
         const char* basename = sep ? sep + 1 : path;
-        JS_DefinePropertyValueStr(ctx, meta_obj, "dirname",
+        JS_DefinePropertyValueStr(ctx, meta_obj.get(), "dirname",
                                   JS_NewStringLen(ctx, path, dirname_len), JS_PROP_C_W_E);
-        JS_DefinePropertyValueStr(ctx, meta_obj, "basename", JS_NewString(ctx, basename),
+        JS_DefinePropertyValueStr(ctx, meta_obj.get(), "basename", JS_NewString(ctx, basename),
                                   JS_PROP_C_W_E);
-        JS_DefinePropertyValueStr(ctx, meta_obj, "path", JS_NewString(ctx, path), JS_PROP_C_W_E);
+        JS_DefinePropertyValueStr(ctx, meta_obj.get(), "path", JS_NewString(ctx, path),
+                                  JS_PROP_C_W_E);
     }
     /* Set import.meta.env from cached frozen env object. */
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
     if (mik_rt && !JS_IsUndefined(mik_rt->env_obj)) {
-        JS_DefinePropertyValueStr(ctx, meta_obj, "env", JS_DupValue(ctx, mik_rt->env_obj),
-                                  JS_PROP_C_W_E);
+        JS_DefinePropertyValueStr(ctx, meta_obj.get(), "env",
+                                  JS_DupValue(ctx, mik_rt->env_obj), JS_PROP_C_W_E);
     }
 
-    JS_FreeValue(ctx, meta_obj);
     return 0;
 }
 
@@ -474,13 +461,10 @@ static const char* mik__resolve_export_condition(JSContext* ctx, JSValue exp) {
     }
     static const char* conditions[] = {"import", "default", "native"};
     for (size_t i = 0; i < countof(conditions); i++) {
-        JSValue val = JS_GetPropertyStr(ctx, exp, conditions[i]);
-        if (!JS_IsUndefined(val) && !JS_IsException(val)) {
-            const char* result = mik__resolve_export_condition(ctx, val);
-            JS_FreeValue(ctx, val);
-            return result;
+        MIKValue val(ctx, JS_GetPropertyStr(ctx, exp, conditions[i]));
+        if (!JS_IsUndefined(val.get()) && !JS_IsException(val.get())) {
+            return mik__resolve_export_condition(ctx, val.get());
         }
-        JS_FreeValue(ctx, val);
     }
     return NULL;
 }
@@ -504,50 +488,40 @@ static char* mik__dup_cstring(JSContext* ctx, const char* cstr) {
 
 /* Returns a js_malloc'd entry path (caller frees with js_free), or NULL. */
 static char* mik__resolve_pkg_entry(JSContext* ctx, JSValue pkg_json, const char* subpath) {
-    JSValue exports = JS_GetPropertyStr(ctx, pkg_json, "exports");
+    MIKValue exports(ctx, JS_GetPropertyStr(ctx, pkg_json, "exports"));
 
-    if (JS_IsUndefined(exports)) {
-        JS_FreeValue(ctx, exports);
+    if (JS_IsUndefined(exports.get())) {
         /* No exports field — fall back to "main", then "./index.js" */
-        JSValue main_val = JS_GetPropertyStr(ctx, pkg_json, "main");
-        if (JS_IsString(main_val)) {
-            char* result = mik__dup_cstring(ctx, JS_ToCString(ctx, main_val));
-            JS_FreeValue(ctx, main_val);
-            return result;
+        MIKValue main_val(ctx, JS_GetPropertyStr(ctx, pkg_json, "main"));
+        if (JS_IsString(main_val.get())) {
+            return mik__dup_cstring(ctx, JS_ToCString(ctx, main_val.get()));
         }
-        JS_FreeValue(ctx, main_val);
         return js_strdup(ctx, "./index.js");
     }
 
     /* exports is a plain string — use it directly */
-    if (JS_IsString(exports)) {
-        char* result = mik__dup_cstring(ctx, JS_ToCString(ctx, exports));
-        JS_FreeValue(ctx, exports);
-        return result;
+    if (JS_IsString(exports.get())) {
+        return mik__dup_cstring(ctx, JS_ToCString(ctx, exports.get()));
     }
 
     /* exports is an object — look up the subpath */
-    if (JS_IsObject(exports)) {
-        JSValue subpath_val = JS_GetPropertyStr(ctx, exports, subpath);
-        if (!JS_IsUndefined(subpath_val) && !JS_IsException(subpath_val)) {
-            char* result = mik__dup_cstring(ctx, mik__resolve_export_condition(ctx, subpath_val));
-            JS_FreeValue(ctx, subpath_val);
-            JS_FreeValue(ctx, exports);
-            return result;
+    if (JS_IsObject(exports.get())) {
+        {
+            MIKValue subpath_val(ctx, JS_GetPropertyStr(ctx, exports.get(), subpath));
+            if (!JS_IsUndefined(subpath_val.get()) && !JS_IsException(subpath_val.get())) {
+                return mik__dup_cstring(ctx,
+                                        mik__resolve_export_condition(ctx, subpath_val.get()));
+            }
         }
-        JS_FreeValue(ctx, subpath_val);
 
         /* No subpath key found — when resolving ".", treat the exports object
          * itself as a conditions object. This handles the common shorthand where
          * exports is {"default": "./index.js"} instead of {".": {"default": ...}} */
         if (strcmp(subpath, ".") == 0) {
-            char* result = mik__dup_cstring(ctx, mik__resolve_export_condition(ctx, exports));
-            JS_FreeValue(ctx, exports);
-            return result;
+            return mik__dup_cstring(ctx, mik__resolve_export_condition(ctx, exports.get()));
         }
     }
 
-    JS_FreeValue(ctx, exports);
     return NULL;
 }
 
@@ -1041,25 +1015,23 @@ JSValue mik__load_module_ns(JSContext* ctx, const char* importer, const char* sp
     JSAtom name = JS_NewAtom(ctx, specifier);
     JSModuleDef* m = JS_FindLoadedModule(ctx, name);
     if (!m) {
-        JSValue p = JS_LoadModule(ctx, importer, specifier, JS_UNDEFINED);
-        if (JS_IsException(p)) {
+        MIKValue p(ctx, JS_LoadModule(ctx, importer, specifier, JS_UNDEFINED));
+        if (JS_IsException(p.get())) {
             /* Propagate the loader's real error (e.g. a syntax error in a
              * virtual stub), not a generic resolution failure. */
             JS_FreeAtom(ctx, name);
-            return p;
+            return JS_EXCEPTION;
         }
-        if (JS_PromiseState(ctx, p) == JS_PROMISE_REJECTED) {
-            JSValue reason = JS_PromiseResult(ctx, p);
-            JS_PromiseMarkAsHandled(ctx, p);
-            JS_FreeValue(ctx, p);
+        if (JS_PromiseState(ctx, p.get()) == JS_PROMISE_REJECTED) {
+            JSValue reason = JS_PromiseResult(ctx, p.get());
+            JS_PromiseMarkAsHandled(ctx, p.get());
             JS_FreeAtom(ctx, name);
             return JS_Throw(ctx, reason);
         }
         /* A PENDING promise (top-level-await stub) may still reject later;
          * mark it handled so that surfaces as a load error, not as an
          * unhandled-rejection report. Harmless for the fulfilled case. */
-        JS_PromiseMarkAsHandled(ctx, p);
-        JS_FreeValue(ctx, p);
+        JS_PromiseMarkAsHandled(ctx, p.get());
         m = JS_FindLoadedModule(ctx, name);
     }
     JS_FreeAtom(ctx, name);

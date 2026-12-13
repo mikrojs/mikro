@@ -6,6 +6,7 @@
 #include "mikrojs/platform.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 #include "mikrojs_esp32.h"
 
 /* For deep-sleep wakeup, the chip's digital pad config (set by `DigitalIn`)
@@ -33,11 +34,11 @@ static void mik__rtc_pull_for_wake(int pin, bool wake_on_high) {
 /* ── Wakeup source configuration ───────────────────────────────────── */
 
 static bool mik__configure_timer(JSContext* ctx, JSValue sources) {
-    JSValue v = JS_GetPropertyStr(ctx, sources, "timer");
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, sources, "timer"));
     bool ok = true;
-    if (!JS_IsUndefined(v)) {
+    if (!JS_IsUndefined(v.get())) {
         double ms;
-        if (JS_ToFloat64(ctx, &ms, v)) {
+        if (JS_ToFloat64(ctx, &ms, v.get())) {
             ok = false;
         } else if (ms < 0) {
             JS_ThrowRangeError(ctx, "timer must be >= 0");
@@ -51,7 +52,6 @@ static bool mik__configure_timer(JSContext* ctx, JSValue sources) {
             }
         }
     }
-    JS_FreeValue(ctx, v);
     return ok;
 }
 
@@ -120,14 +120,16 @@ static bool mik__configure_ext0(JSContext* ctx, JSValue sources) {
         return true;
     }
 #if SOC_PM_SUPPORT_EXT0_WAKEUP
-    JSValue gpio_val = JS_GetPropertyStr(ctx, ext0, "gpio");
     int32_t gpio = 0;
-    bool ok = JS_IsNumber(gpio_val);
-    if (!ok)
-        JS_ThrowTypeError(ctx, "ext0.gpio must be a number");
-    else
-        ok = !JS_ToInt32(ctx, &gpio, gpio_val);
-    JS_FreeValue(ctx, gpio_val);
+    bool ok;
+    {
+        MIKValue gpio_val(ctx, JS_GetPropertyStr(ctx, ext0, "gpio"));
+        ok = JS_IsNumber(gpio_val.get());
+        if (!ok)
+            JS_ThrowTypeError(ctx, "ext0.gpio must be a number");
+        else
+            ok = !JS_ToInt32(ctx, &gpio, gpio_val.get());
+    }
 
     int level = 0;
     if (ok) ok = mik__read_level(ctx, ext0, "level", &level);
@@ -155,28 +157,28 @@ static bool mik__configure_ext1(JSContext* ctx, JSValue sources) {
         return true;
     }
 #if SOC_PM_SUPPORT_EXT1_WAKEUP
-    JSValue pins_val = JS_GetPropertyStr(ctx, ext1, "gpios");
     uint32_t pin_count = 0;
-    bool ok = JS_IsArray(pins_val);
-    if (!ok) {
-        JS_ThrowTypeError(ctx, "ext1.gpios must be an array");
-    } else {
-        JSValue len_val = JS_GetPropertyStr(ctx, pins_val, "length");
-        ok = !JS_ToUint32(ctx, &pin_count, len_val);
-        JS_FreeValue(ctx, len_val);
-    }
-
     uint64_t pin_mask = 0;
-    for (uint32_t i = 0; ok && i < pin_count; i++) {
-        JSValue pin_val = JS_GetPropertyUint32(ctx, pins_val, i);
-        int32_t pin;
-        if (JS_ToInt32(ctx, &pin, pin_val))
-            ok = false;
-        else
-            pin_mask |= (1ULL << pin);
-        JS_FreeValue(ctx, pin_val);
+    bool ok;
+    {
+        MIKValue pins_val(ctx, JS_GetPropertyStr(ctx, ext1, "gpios"));
+        ok = JS_IsArray(pins_val.get());
+        if (!ok) {
+            JS_ThrowTypeError(ctx, "ext1.gpios must be an array");
+        } else {
+            MIKValue len_val(ctx, JS_GetPropertyStr(ctx, pins_val.get(), "length"));
+            ok = !JS_ToUint32(ctx, &pin_count, len_val.get());
+        }
+
+        for (uint32_t i = 0; ok && i < pin_count; i++) {
+            MIKValue pin_val(ctx, JS_GetPropertyUint32(ctx, pins_val.get(), i));
+            int32_t pin;
+            if (JS_ToInt32(ctx, &pin, pin_val.get()))
+                ok = false;
+            else
+                pin_mask |= (1ULL << pin);
+        }
     }
-    JS_FreeValue(ctx, pins_val);
 
     int mode_value = 0;
     if (ok) {

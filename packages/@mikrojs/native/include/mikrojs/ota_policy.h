@@ -88,7 +88,7 @@ public:
     void SetInFlight(bool in_flight);
 
     /* False when no record stands. */
-    bool GetDecline(MIKOtaDeclineRecord* out) const;
+    [[nodiscard]] bool GetDecline(MIKOtaDeclineRecord* out) const;
     void SetDecline(const MIKOtaDeclineRecord& record);
     void ClearDecline();
 
@@ -113,8 +113,9 @@ private:
 };
 
 /* Validate untrusted offer fields into a well-formed MIKOtaOffer */
-bool mik__ota_parse_offer(const char* url, const char* checksum, int64_t size, bool allow_insecure,
-                         MIKOtaOffer* out_offer, std::string* out_warn_reason);
+[[nodiscard]] bool mik__ota_parse_offer(const char* url, const char* checksum, int64_t size,
+                                        bool allow_insecure, MIKOtaOffer* out_offer,
+                                        std::string* out_warn_reason);
 
 /* Reconcile on-boot outcome and manage retry budget */
 MIKOtaReconcileOutcome mik__ota_policy_reconcile(const MIKOtaEnv* env);
@@ -123,7 +124,7 @@ MIKOtaReconcileOutcome mik__ota_policy_reconcile(const MIKOtaEnv* env);
 MIKOtaRunningBuild mik__ota_policy_running(const MIKOtaEnv* env);
 
 /* Revert current trial to last good build */
-bool mik__ota_policy_revert(const MIKOtaEnv* env, MIKOtaError* out_err);
+[[nodiscard]] bool mik__ota_policy_revert(const MIKOtaEnv* env, MIKOtaError* out_err);
 
 /* Confirm currently running build */
 void mik__ota_policy_confirm(const MIKOtaEnv* env);
@@ -131,9 +132,11 @@ void mik__ota_policy_confirm(const MIKOtaEnv* env);
 /* Apply an update offer according to the safety and retry policies. The
  * download runs to completion inside the call; callers whose transport is
  * asynchronous use the split form below instead. */
-bool mik__ota_policy_apply_offer(const MIKOtaEnv* env, const MIKOtaOffer& offer,
-                                 MIKOtaDownloadFn download, const MIKOtaInstallOptions& options,
-                                 MIKOtaApplyOutcome* out_outcome, MIKOtaError* out_err);
+[[nodiscard]] bool mik__ota_policy_apply_offer(const MIKOtaEnv* env, const MIKOtaOffer& offer,
+                                               const MIKOtaDownloadFn& download,
+                                               const MIKOtaInstallOptions& options,
+                                               MIKOtaApplyOutcome* out_outcome,
+                                               MIKOtaError* out_err);
 
 /* One apply attempt, held open across an asynchronous download. `update` is
  * null when the policy declined the offer before any staging began. */
@@ -150,15 +153,16 @@ struct MIKOtaApplySession {
  * A session with an open `update` MUST be closed with mik__ota_policy_apply_end,
  * or the in-flight flag stays set and the attempt is counted as one that took
  * the device down — which is exactly what should happen if the caller dies. */
-bool mik__ota_policy_apply_begin(const MIKOtaEnv* env, const MIKOtaOffer& offer,
-                                 MIKOtaApplySession* session, MIKOtaApplyOutcome* out_outcome,
-                                 MIKOtaError* out_err);
+[[nodiscard]] bool mik__ota_policy_apply_begin(const MIKOtaEnv* env, const MIKOtaOffer& offer,
+                                               MIKOtaApplySession* session,
+                                               MIKOtaApplyOutcome* out_outcome,
+                                               MIKOtaError* out_err);
 
 /* Close an attempt opened by mik__ota_policy_apply_begin. `download_message` is
  * used only when `download_ok` is false, as the DownloadFailed message. */
-bool mik__ota_policy_apply_end(MIKOtaApplySession* session, bool download_ok,
-                               const std::string& download_message,
-                               const MIKOtaInstallOptions& options,
-                               MIKOtaApplyOutcome* out_outcome, MIKOtaError* out_err);
+[[nodiscard]] bool mik__ota_policy_apply_end(MIKOtaApplySession* session, bool download_ok,
+                                             const std::string& download_message,
+                                             const MIKOtaInstallOptions& options,
+                                             MIKOtaApplyOutcome* out_outcome, MIKOtaError* out_err);
 
 }  // namespace mikrojs

@@ -1,4 +1,5 @@
 #include "mikrojs.h"
+#include "mikrojs/value.h"
 #include "private.h"
 #include "quickjs.h"
 #include "unity.h"
@@ -314,15 +315,17 @@ TEST_CASE("native:mikro/rtc set returns an error Result when storage is full", "
     )");
     bool evalOk = !JS_IsException(ret);
 
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue okVal = JS_GetPropertyStr(ctx, global, "__ok");
-    bool resultOk = JS_ToBool(ctx, okVal);
-    JS_FreeValue(ctx, okVal);
-    JSValue codeVal = JS_GetPropertyStr(ctx, global, "__errorCode");
+    bool resultOk;
     int32_t errorCode = 0;
-    JS_ToInt32(ctx, &errorCode, codeVal);
-    JS_FreeValue(ctx, codeVal);
-    JS_FreeValue(ctx, global);
+    {
+        MIKValue global(ctx, JS_GetGlobalObject(ctx));
+        {
+            MIKValue okVal(ctx, JS_GetPropertyStr(ctx, global.get(), "__ok"));
+            resultOk = JS_ToBool(ctx, okVal.get());
+        }
+        MIKValue codeVal(ctx, JS_GetPropertyStr(ctx, global.get(), "__errorCode"));
+        JS_ToInt32(ctx, &errorCode, codeVal.get());
+    }
     teardown();
 
     TEST_ASSERT_TRUE_MESSAGE(evalOk, "Module eval should not throw");
@@ -351,18 +354,22 @@ TEST_CASE("native:mikro/rtc set keeps the old value when an overwrite does not f
     )");
     bool evalOk = !JS_IsException(ret);
 
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue okVal = JS_GetPropertyStr(ctx, global, "__ok");
-    bool resultOk = JS_ToBool(ctx, okVal);
-    JS_FreeValue(ctx, okVal);
-    JSValue codeVal = JS_GetPropertyStr(ctx, global, "__errorCode");
+    bool resultOk;
     int32_t errorCode = 0;
-    JS_ToInt32(ctx, &errorCode, codeVal);
-    JS_FreeValue(ctx, codeVal);
-    JSValue intactVal = JS_GetPropertyStr(ctx, global, "__intact");
-    bool intact = JS_ToBool(ctx, intactVal);
-    JS_FreeValue(ctx, intactVal);
-    JS_FreeValue(ctx, global);
+    bool intact;
+    {
+        MIKValue global(ctx, JS_GetGlobalObject(ctx));
+        {
+            MIKValue okVal(ctx, JS_GetPropertyStr(ctx, global.get(), "__ok"));
+            resultOk = JS_ToBool(ctx, okVal.get());
+        }
+        {
+            MIKValue codeVal(ctx, JS_GetPropertyStr(ctx, global.get(), "__errorCode"));
+            JS_ToInt32(ctx, &errorCode, codeVal.get());
+        }
+        MIKValue intactVal(ctx, JS_GetPropertyStr(ctx, global.get(), "__intact"));
+        intact = JS_ToBool(ctx, intactVal.get());
+    }
     teardown();
 
     TEST_ASSERT_TRUE_MESSAGE(evalOk, "Module eval should not throw");
@@ -386,14 +393,17 @@ TEST_CASE("native:mikro/rtc set overwrite counts the space the old entry frees",
     )");
     bool evalOk = !JS_IsException(ret);
 
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue okVal = JS_GetPropertyStr(ctx, global, "__ok");
-    bool resultOk = JS_ToBool(ctx, okVal);
-    JS_FreeValue(ctx, okVal);
-    JSValue isNewVal = JS_GetPropertyStr(ctx, global, "__isNew");
-    bool isNew = JS_ToBool(ctx, isNewVal);
-    JS_FreeValue(ctx, isNewVal);
-    JS_FreeValue(ctx, global);
+    bool resultOk;
+    bool isNew;
+    {
+        MIKValue global(ctx, JS_GetGlobalObject(ctx));
+        {
+            MIKValue okVal(ctx, JS_GetPropertyStr(ctx, global.get(), "__ok"));
+            resultOk = JS_ToBool(ctx, okVal.get());
+        }
+        MIKValue isNewVal(ctx, JS_GetPropertyStr(ctx, global.get(), "__isNew"));
+        isNew = JS_ToBool(ctx, isNewVal.get());
+    }
     teardown();
 
     TEST_ASSERT_TRUE_MESSAGE(evalOk, "Module eval should not throw");

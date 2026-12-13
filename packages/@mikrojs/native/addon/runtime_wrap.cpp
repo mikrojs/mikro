@@ -4,6 +4,7 @@
 
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 #ifndef countof
 #define countof(x) (sizeof(x) / sizeof((x)[0]))
@@ -205,9 +206,8 @@ static void mik__host_consume(JSContext* ctx) {
                     arg = JS_NewError(ctx);
                     JS_SetPropertyStr(ctx, arg, "message", JS_NewString(ctx, data.c_str()));
                 }
-                JSValue ret = JS_Call(ctx, func, JS_UNDEFINED, 1, &arg);
+                MIKValue ret(ctx, JS_Call(ctx, func, JS_UNDEFINED, 1, &arg));
                 JS_FreeValue(ctx, arg);
-                JS_FreeValue(ctx, ret);
                 JS_FreeValue(ctx, func);
                 JS_FreeValue(ctx, other);
                 bridge->pending_rpc.erase(it);
@@ -221,13 +221,12 @@ static void mik__host_consume(JSContext* ctx) {
                 JS_NewString(ctx, type.c_str()),
                 JS_NewString(ctx, data.c_str()),
             };
-            JSValue ret = JS_Call(ctx, bridge->on_message_callback, JS_UNDEFINED, 2, args);
+            MIKValue ret(ctx, JS_Call(ctx, bridge->on_message_callback, JS_UNDEFINED, 2, args));
             JS_FreeValue(ctx, args[0]);
             JS_FreeValue(ctx, args[1]);
-            if (JS_IsException(ret)) {
+            if (JS_IsException(ret.get())) {
                 mik_dump_error(ctx);
             }
-            JS_FreeValue(ctx, ret);
         }
     }
 }
@@ -414,10 +413,10 @@ Napi::Value RuntimeWrap::EvalModule(const Napi::CallbackInfo& info) {
     }
 
     JSContext* ctx = MIK_GetJSContext(mik_rt_);
-    JSValue result = MIK_EvalModule(ctx, filename.c_str(), is_main);
+    MIKValue result(ctx, MIK_EvalModule(ctx, filename.c_str(), is_main));
 
-    if (JS_IsException(result)) {
-        JSValue exc = JS_GetException(ctx);
+    if (JS_IsException(result.get())) {
+        MIKValue exc(ctx, JS_GetException(ctx));
 
         /* Build a descriptive error message with name, message, and stack.
          * Only call JS_GetPropertyStr on object-like values: calling it on
@@ -425,14 +424,19 @@ Napi::Value RuntimeWrap::EvalModule(const Napi::CallbackInfo& info) {
          * internal TypeError that clobbers the original exception we're
          * trying to report on. */
         std::string err_msg;
-        bool is_object = JS_IsObject(exc);
-        JSValue name_val = is_object ? JS_GetPropertyStr(ctx, exc, "name") : JS_UNDEFINED;
-        JSValue msg_val = is_object ? JS_GetPropertyStr(ctx, exc, "message") : JS_UNDEFINED;
-        JSValue stack_val = is_object ? JS_GetPropertyStr(ctx, exc, "stack") : JS_UNDEFINED;
+        bool is_object = JS_IsObject(exc.get());
+        MIKValue name_val(ctx,
+                          is_object ? JS_GetPropertyStr(ctx, exc.get(), "name") : JS_UNDEFINED);
+        MIKValue msg_val(ctx,
+                         is_object ? JS_GetPropertyStr(ctx, exc.get(), "message") : JS_UNDEFINED);
+        MIKValue stack_val(ctx,
+                           is_object ? JS_GetPropertyStr(ctx, exc.get(), "stack") : JS_UNDEFINED);
 
-        const char* name = JS_IsString(name_val) ? JS_ToCString(ctx, name_val) : nullptr;
-        const char* msg = JS_IsString(msg_val) ? JS_ToCString(ctx, msg_val) : nullptr;
-        const char* stack = JS_IsString(stack_val) ? JS_ToCString(ctx, stack_val) : nullptr;
+        const char* name =
+            JS_IsString(name_val.get()) ? JS_ToCString(ctx, name_val.get()) : nullptr;
+        const char* msg = JS_IsString(msg_val.get()) ? JS_ToCString(ctx, msg_val.get()) : nullptr;
+        const char* stack =
+            JS_IsString(stack_val.get()) ? JS_ToCString(ctx, stack_val.get()) : nullptr;
 
         if (name && name[0]) {
             err_msg = name;
@@ -492,7 +496,7 @@ Napi::Value RuntimeWrap::EvalModule(const Napi::CallbackInfo& info) {
                 event.headroom = headroom > 0 ? (size_t)headroom : 0;
                 MIK_ReportOOM(mik_rt_, &event);
             } else {
-                const char* str = JS_ToCString(ctx, exc);
+                const char* str = JS_ToCString(ctx, exc.get());
                 err_msg = "Module evaluation threw a non-Error value (";
                 err_msg += str ? str : "?";
                 err_msg += ") while loading '";
@@ -512,16 +516,11 @@ Napi::Value RuntimeWrap::EvalModule(const Napi::CallbackInfo& info) {
         if (name) JS_FreeCString(ctx, name);
         if (msg) JS_FreeCString(ctx, msg);
         if (stack) JS_FreeCString(ctx, stack);
-        JS_FreeValue(ctx, name_val);
-        JS_FreeValue(ctx, msg_val);
-        JS_FreeValue(ctx, stack_val);
-        JS_FreeValue(ctx, exc);
 
         Napi::Error::New(env, err_msg).ThrowAsJavaScriptException();
         return env.Undefined();
     }
 
-    JS_FreeValue(ctx, result);
     return env.Undefined();
 }
 
@@ -540,19 +539,22 @@ Napi::Value RuntimeWrap::EvalModuleContent(const Napi::CallbackInfo& info) {
     std::string content = info[1].As<Napi::String>().Utf8Value();
 
     JSContext* ctx = MIK_GetJSContext(mik_rt_);
-    JSValue result = MIK_EvalModuleContent(ctx, filename.c_str(), content.c_str(), content.size());
+    MIKValue result(ctx, MIK_EvalModuleContent(ctx, filename.c_str(), content.c_str(),
+                                               content.size()));
 
-    if (JS_IsException(result)) {
-        JSValue exc = JS_GetException(ctx);
+    if (JS_IsException(result.get())) {
+        MIKValue exc(ctx, JS_GetException(ctx));
         std::string err_msg;
 
-        JSValue name_val = JS_GetPropertyStr(ctx, exc, "name");
-        JSValue msg_val = JS_GetPropertyStr(ctx, exc, "message");
-        JSValue stack_val = JS_GetPropertyStr(ctx, exc, "stack");
+        MIKValue name_val(ctx, JS_GetPropertyStr(ctx, exc.get(), "name"));
+        MIKValue msg_val(ctx, JS_GetPropertyStr(ctx, exc.get(), "message"));
+        MIKValue stack_val(ctx, JS_GetPropertyStr(ctx, exc.get(), "stack"));
 
-        const char* name = JS_IsString(name_val) ? JS_ToCString(ctx, name_val) : nullptr;
-        const char* msg = JS_IsString(msg_val) ? JS_ToCString(ctx, msg_val) : nullptr;
-        const char* stack = JS_IsString(stack_val) ? JS_ToCString(ctx, stack_val) : nullptr;
+        const char* name =
+            JS_IsString(name_val.get()) ? JS_ToCString(ctx, name_val.get()) : nullptr;
+        const char* msg = JS_IsString(msg_val.get()) ? JS_ToCString(ctx, msg_val.get()) : nullptr;
+        const char* stack =
+            JS_IsString(stack_val.get()) ? JS_ToCString(ctx, stack_val.get()) : nullptr;
 
         if (name && name[0]) {
             err_msg = name;
@@ -563,7 +565,7 @@ Napi::Value RuntimeWrap::EvalModuleContent(const Napi::CallbackInfo& info) {
         } else if (msg && msg[0]) {
             err_msg = msg;
         } else {
-            const char* str = JS_ToCString(ctx, exc);
+            const char* str = JS_ToCString(ctx, exc.get());
             err_msg = str ? str : "EvalModuleContent failed";
             if (str) JS_FreeCString(ctx, str);
         }
@@ -576,16 +578,11 @@ Napi::Value RuntimeWrap::EvalModuleContent(const Napi::CallbackInfo& info) {
         if (name) JS_FreeCString(ctx, name);
         if (msg) JS_FreeCString(ctx, msg);
         if (stack) JS_FreeCString(ctx, stack);
-        JS_FreeValue(ctx, name_val);
-        JS_FreeValue(ctx, msg_val);
-        JS_FreeValue(ctx, stack_val);
-        JS_FreeValue(ctx, exc);
 
         Napi::Error::New(env, err_msg).ThrowAsJavaScriptException();
         return env.Undefined();
     }
 
-    JS_FreeValue(ctx, result);
     return env.Undefined();
 }
 
@@ -601,45 +598,41 @@ Napi::Value RuntimeWrap::EvalScript(const Napi::CallbackInfo& info) {
 
     std::string code = info[0].As<Napi::String>().Utf8Value();
     JSContext* ctx = MIK_GetJSContext(mik_rt_);
-    JSValue result = MIK_EvalScriptContent(ctx, code.c_str(), code.size());
+    MIKValue result(ctx, MIK_EvalScriptContent(ctx, code.c_str(), code.size()));
 
-    if (JS_IsException(result)) {
-        JSValue exc = JS_GetException(ctx);
+    if (JS_IsException(result.get())) {
+        MIKValue exc(ctx, JS_GetException(ctx));
         std::string err_msg;
 
-        JSValue stack_val = JS_GetPropertyStr(ctx, exc, "stack");
-        JSValue msg_val = JS_GetPropertyStr(ctx, exc, "message");
-        const char* stack = JS_IsString(stack_val) ? JS_ToCString(ctx, stack_val) : nullptr;
-        const char* msg = JS_IsString(msg_val) ? JS_ToCString(ctx, msg_val) : nullptr;
+        MIKValue stack_val(ctx, JS_GetPropertyStr(ctx, exc.get(), "stack"));
+        MIKValue msg_val(ctx, JS_GetPropertyStr(ctx, exc.get(), "message"));
+        const char* stack =
+            JS_IsString(stack_val.get()) ? JS_ToCString(ctx, stack_val.get()) : nullptr;
+        const char* msg = JS_IsString(msg_val.get()) ? JS_ToCString(ctx, msg_val.get()) : nullptr;
 
         if (stack && stack[0]) {
             err_msg = stack;
         } else if (msg && msg[0]) {
             err_msg = msg;
         } else {
-            const char* str = JS_ToCString(ctx, exc);
+            const char* str = JS_ToCString(ctx, exc.get());
             err_msg = str ? str : "EvalScript failed";
             if (str) JS_FreeCString(ctx, str);
         }
 
         if (msg) JS_FreeCString(ctx, msg);
         if (stack) JS_FreeCString(ctx, stack);
-        JS_FreeValue(ctx, msg_val);
-        JS_FreeValue(ctx, stack_val);
-        JS_FreeValue(ctx, exc);
 
         Napi::Error::New(env, err_msg).ThrowAsJavaScriptException();
         return env.Undefined();
     }
 
     // Convert result to string for the REPL
-    if (JS_IsUndefined(result) || JS_IsNull(result)) {
-        JS_FreeValue(ctx, result);
+    if (JS_IsUndefined(result.get()) || JS_IsNull(result.get())) {
         return env.Undefined();
     }
 
-    const char* str = JS_ToCString(ctx, result);
-    JS_FreeValue(ctx, result);
+    const char* str = JS_ToCString(ctx, result.get());
     if (!str) {
         return env.Undefined();
     }
@@ -715,18 +708,20 @@ Napi::Value RuntimeWrap::EvalForRepl(const Napi::CallbackInfo& info) {
     }
 
     if (JS_IsException(result)) {
-        JSValue exc = JS_GetException(ctx);
+        MIKValue exc(ctx, JS_GetException(ctx));
         /* QuickJS's `stack` is just the frames (no leading "Name: message"),
          * so we reassemble the full text the way the firmware does for
          * forwarded MSG_EVAL_ERROR — header from name+message, then stack.
          * Without this, the user sees a bare frame list with no clue what
          * actually went wrong. */
-        JSValue name_val = JS_GetPropertyStr(ctx, exc, "name");
-        JSValue msg_val = JS_GetPropertyStr(ctx, exc, "message");
-        JSValue stack_val = JS_GetPropertyStr(ctx, exc, "stack");
-        const char* name = JS_IsString(name_val) ? JS_ToCString(ctx, name_val) : nullptr;
-        const char* msg = JS_IsString(msg_val) ? JS_ToCString(ctx, msg_val) : nullptr;
-        const char* stack = JS_IsString(stack_val) ? JS_ToCString(ctx, stack_val) : nullptr;
+        MIKValue name_val(ctx, JS_GetPropertyStr(ctx, exc.get(), "name"));
+        MIKValue msg_val(ctx, JS_GetPropertyStr(ctx, exc.get(), "message"));
+        MIKValue stack_val(ctx, JS_GetPropertyStr(ctx, exc.get(), "stack"));
+        const char* name =
+            JS_IsString(name_val.get()) ? JS_ToCString(ctx, name_val.get()) : nullptr;
+        const char* msg = JS_IsString(msg_val.get()) ? JS_ToCString(ctx, msg_val.get()) : nullptr;
+        const char* stack =
+            JS_IsString(stack_val.get()) ? JS_ToCString(ctx, stack_val.get()) : nullptr;
 
         std::string header;
         if (name && name[0] && msg && msg[0]) {
@@ -738,7 +733,7 @@ Napi::Value RuntimeWrap::EvalForRepl(const Napi::CallbackInfo& info) {
         } else if (msg && msg[0]) {
             header = msg;
         } else {
-            const char* str = JS_ToCString(ctx, exc);
+            const char* str = JS_ToCString(ctx, exc.get());
             header = str ? str : "EvalForRepl failed";
             if (str) JS_FreeCString(ctx, str);
         }
@@ -752,10 +747,6 @@ Napi::Value RuntimeWrap::EvalForRepl(const Napi::CallbackInfo& info) {
         if (name) JS_FreeCString(ctx, name);
         if (msg) JS_FreeCString(ctx, msg);
         if (stack) JS_FreeCString(ctx, stack);
-        JS_FreeValue(ctx, name_val);
-        JS_FreeValue(ctx, msg_val);
-        JS_FreeValue(ctx, stack_val);
-        JS_FreeValue(ctx, exc);
         Napi::Error::New(env, err_msg).ThrowAsJavaScriptException();
         return env.Undefined();
     }
@@ -983,13 +974,14 @@ void RuntimeWrap::ErrorHandlerCallback(JSContext* ctx, JSValue error, void* opaq
     /* Extract name, message, stack from the error value */
     std::string json = "{";
 
-    JSValue name_val = JS_GetPropertyStr(ctx, error, "name");
-    JSValue msg_val = JS_GetPropertyStr(ctx, error, "message");
-    JSValue stack_val = JS_GetPropertyStr(ctx, error, "stack");
+    MIKValue name_val(ctx, JS_GetPropertyStr(ctx, error, "name"));
+    MIKValue msg_val(ctx, JS_GetPropertyStr(ctx, error, "message"));
+    MIKValue stack_val(ctx, JS_GetPropertyStr(ctx, error, "stack"));
 
-    const char* name = JS_IsString(name_val) ? JS_ToCString(ctx, name_val) : nullptr;
-    const char* msg = JS_IsString(msg_val) ? JS_ToCString(ctx, msg_val) : nullptr;
-    const char* stack = JS_IsString(stack_val) ? JS_ToCString(ctx, stack_val) : nullptr;
+    const char* name = JS_IsString(name_val.get()) ? JS_ToCString(ctx, name_val.get()) : nullptr;
+    const char* msg = JS_IsString(msg_val.get()) ? JS_ToCString(ctx, msg_val.get()) : nullptr;
+    const char* stack =
+        JS_IsString(stack_val.get()) ? JS_ToCString(ctx, stack_val.get()) : nullptr;
 
     /* If it's not an Error object, stringify the value */
     if (!name && !msg) {
@@ -1033,9 +1025,6 @@ void RuntimeWrap::ErrorHandlerCallback(JSContext* ctx, JSValue error, void* opaq
     if (name) JS_FreeCString(ctx, name);
     if (msg) JS_FreeCString(ctx, msg);
     if (stack) JS_FreeCString(ctx, stack);
-    JS_FreeValue(ctx, name_val);
-    JS_FreeValue(ctx, msg_val);
-    JS_FreeValue(ctx, stack_val);
 
     self->host_bridge_->outbound_messages.emplace_back("error:uncaught", json);
 }

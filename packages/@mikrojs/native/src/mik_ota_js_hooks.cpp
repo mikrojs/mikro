@@ -4,6 +4,7 @@
 
 #include "mikrojs/mikrojs.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 namespace mikrojs {
 
@@ -52,10 +53,8 @@ MIKOtaJsHooks* take_self(JSContext* ctx, JSValue* func_data) {
  * teardown, which is a function, and from nothing at all. */
 bool is_result(JSContext* ctx, JSValueConst value) {
     if (!JS_IsObject(value) || JS_IsFunction(ctx, value)) return false;
-    JSValue ok = JS_GetPropertyStr(ctx, value, "ok");
-    bool looks_like = JS_IsBool(ok);
-    JS_FreeValue(ctx, ok);
-    return looks_like;
+    MIKValue ok(ctx, JS_GetPropertyStr(ctx, value, "ok"));
+    return JS_IsBool(ok.get());
 }
 
 }  // namespace
@@ -90,22 +89,20 @@ bool MIKOtaJsHooks::BeginTeardown() {
     awaiting_before_check_ = false;
     state_ = MIKOtaHookState::kPending;
     /* Held across the call: settling clears it, and the call needs it alive. */
-    JSValue teardown = JS_DupValue(ctx_, teardown_);
-    Call(teardown);
-    JS_FreeValue(ctx_, teardown);
+    MIKValue teardown(ctx_, JS_DupValue(ctx_, teardown_));
+    Call(teardown.get());
     return true;
 }
 
 MIKOtaHookState MIKOtaJsHooks::PollTeardown() { return state_; }
 
 void MIKOtaJsHooks::Call(JSValue fn) {
-    JSValue result = JS_Call(ctx_, fn, JS_UNDEFINED, 0, nullptr);
-    if (JS_IsException(result)) {
+    MIKValue result(ctx_, JS_Call(ctx_, fn, JS_UNDEFINED, 0, nullptr));
+    if (JS_IsException(result.get())) {
         /* A hook that threw is a hook that failed. Report it on serial rather
          * than leaving the exception on the context for something unrelated to
          * trip over later. */
         mik_dump_error(ctx_);
-        JS_FreeValue(ctx_, result);
         state_ = MIKOtaHookState::kFailed;
         return;
     }
@@ -113,32 +110,28 @@ void MIKOtaJsHooks::Call(JSValue fn) {
     /* A hook may return nothing at all, and reading a property off undefined
      * throws rather than answering — so ask what it is before asking anything
      * of it. */
-    JSValue then = JS_IsObject(result) ? JS_GetPropertyStr(ctx_, result, "then") : JS_UNDEFINED;
+    JSValue then = JS_IsObject(result.get()) ? JS_GetPropertyStr(ctx_, result.get(), "then")
+                                             : JS_UNDEFINED;
     if (!JS_IsFunction(ctx_, then)) {
         JS_FreeValue(ctx_, then);
-        Settle(result);
-        JS_FreeValue(ctx_, result);
+        Settle(result.get());
         return;
     }
 
     JSValue data[2];
     put_self(ctx_, id_, data);
-    JSValue on_ok = JS_NewCFunctionData(ctx_, OnFulfilled, 1, /*magic=*/1, 2, data);
-    JSValue on_err = JS_NewCFunctionData(ctx_, OnFulfilled, 1, /*magic=*/0, 2, data);
+    MIKValue on_ok(ctx_, JS_NewCFunctionData(ctx_, OnFulfilled, 1, /*magic=*/1, 2, data));
+    MIKValue on_err(ctx_, JS_NewCFunctionData(ctx_, OnFulfilled, 1, /*magic=*/0, 2, data));
     JS_FreeValue(ctx_, data[0]);
     JS_FreeValue(ctx_, data[1]);
 
-    JSValue args[2] = {on_ok, on_err};
-    JSValue chained = JS_Call(ctx_, then, result, 2, args);
-    if (JS_IsException(chained)) {
+    JSValueConst args[2] = {on_ok.get(), on_err.get()};
+    MIKValue chained(ctx_, JS_Call(ctx_, then, result.get(), 2, args));
+    if (JS_IsException(chained.get())) {
         JS_FreeValue(ctx_, JS_GetException(ctx_));
         state_ = MIKOtaHookState::kFailed;
     }
-    JS_FreeValue(ctx_, chained);
-    JS_FreeValue(ctx_, on_ok);
-    JS_FreeValue(ctx_, on_err);
     JS_FreeValue(ctx_, then);
-    JS_FreeValue(ctx_, result);
 }
 
 void MIKOtaJsHooks::Settle(JSValue value) {

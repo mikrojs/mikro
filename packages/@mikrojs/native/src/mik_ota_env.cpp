@@ -132,6 +132,7 @@ void* env_http_request(void* opaque, const MIKOtaHttpRequest* req,
     uint32_t id = mik__http_start_native(state->rt, &spec, &sink);
     if (id == 0) return nullptr;
     /* The handle is the id, offset so it is never NULL for id 0's sake. */
+    // NOLINTNEXTLINE(performance-no-int-to-ptr): the handle is an id, never dereferenced
     return reinterpret_cast<void*>(static_cast<uintptr_t>(id));
 }
 
@@ -231,7 +232,7 @@ char* env_read_manifest(void* opaque) {
         fclose(f);
         return nullptr;
     }
-    rewind(f);
+    rewind(f);  // NOLINT(bugprone-unsafe-functions): the fread below is checked
     char* text = static_cast<char*>(malloc(static_cast<size_t>(size) + 1));
     if (!text) {
         fclose(f);

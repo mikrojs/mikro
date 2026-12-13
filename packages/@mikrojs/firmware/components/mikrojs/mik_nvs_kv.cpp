@@ -62,8 +62,15 @@ static JSValue mik__nvs_kv_set(JSContext* ctx, JSValue this_val, int argc, JSVal
         JS_FreeCString(ctx, key);
         return JS_EXCEPTION;
     }
+    /* Getters run again here and may return something else: check the size matches. */
     nanocbor_encoder_init(&enc, buf, val_len);
-    mik__cbor_encode_value(ctx, &enc, argv[1], 0);
+    if (mik__cbor_encode_value(ctx, &enc, argv[1], 0) < 0 ||
+        nanocbor_encoded_len(&enc) != val_len) {
+        js_free(ctx, buf);
+        JS_FreeCString(ctx, key);
+        return mik__result_err(ctx, MIK_ERR_KV_ENCODE, 0,
+                               "NVS value changed while it was encoded");
+    }
 
     /* Write to NVS */
     nvs_handle_t handle;

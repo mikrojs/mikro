@@ -6,9 +6,8 @@ using namespace js_harness;
 /* Port 1 with TEST_GPIO as TX and GPIO 6 as RX (the I2C tests use GPIO 6 and 7
  * on the ESP32-C6 too). No jumper is needed: nothing here expects data. */
 static void set_uart_globals() {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JS_SetPropertyStr(ctx, global, "RX", JS_NewInt32(ctx, 6));
-    JS_FreeValue(ctx, global);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    JS_SetPropertyStr(ctx, global.get(), "RX", JS_NewInt32(ctx, 6));
 }
 
 TEST_CASE("Uart returns a handle that writes and guards its readers", "[uart]") {

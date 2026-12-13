@@ -118,7 +118,7 @@ TEST_CASE("agrees byte for byte with the encoder sysSet writes through") {
         REQUIRE(mik__cbor_encode_value(ctx, &enc, value, 0) >= 0);
         std::vector<uint8_t> out(nanocbor_encoded_len(&enc));
         nanocbor_encoder_init(&enc, out.data(), out.size());
-        mik__cbor_encode_value(ctx, &enc, value, 0);
+        REQUIRE(mik__cbor_encode_value(ctx, &enc, value, 0) >= 0);
         JS_FreeValue(ctx, value);
         return out;
     };

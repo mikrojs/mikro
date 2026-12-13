@@ -66,6 +66,7 @@
 #include "mikrojs/platform.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 extern "C" {
 #include "quickjs.h"
@@ -166,12 +167,10 @@ static void run_safely(JSContext* ctx, JSValue fn, int argc, JSValue* argv) {
  * — multicast dispatch, from-iterable, from-promise). */
 static void invoke_safely(JSContext* ctx, JSValueConst this_val, JSAtom method, int argc,
                           JSValueConst* argv) {
-    JSValue ret = JS_Invoke(ctx, this_val, method, argc, argv);
-    if (JS_IsException(ret)) {
+    MIKValue ret(ctx, JS_Invoke(ctx, this_val, method, argc, argv));
+    if (JS_IsException(ret.get())) {
         JSValue exc = JS_GetException(ctx);
         panic(ctx, exc);
-    } else {
-        JS_FreeValue(ctx, ret);
     }
 }
 
@@ -260,9 +259,8 @@ static void deliver_next(JSContext* ctx, SubscriberData* d, JSValue value) {
     if (!JS_IsUndefined(d->op_state)) {
         /* Hold the state: the handler may close this subscriber, which
          * releases d->op_state. */
-        JSValue state = JS_DupValue(ctx, d->op_state);
-        op_on_next(ctx, state, d->op_index, value);
-        JS_FreeValue(ctx, state);
+        MIKValue state(ctx, JS_DupValue(ctx, d->op_state));
+        op_on_next(ctx, state.get(), d->op_index, value);
     } else if (!JS_IsUndefined(d->next_fn)) {
         run_safely(ctx, d->next_fn, 1, &value);
     }
@@ -272,9 +270,8 @@ static void deliver_complete(JSContext* ctx, SubscriberData* d) {
     d->complete_pending = false;
     d->closed = true;
     if (!JS_IsUndefined(d->op_state)) {
-        JSValue state = JS_DupValue(ctx, d->op_state);
-        op_on_complete(ctx, state, d->op_index, d);
-        JS_FreeValue(ctx, state);
+        MIKValue state(ctx, JS_DupValue(ctx, d->op_state));
+        op_on_complete(ctx, state.get(), d->op_index, d);
     } else if (!JS_IsUndefined(d->complete_fn)) {
         run_safely(ctx, d->complete_fn, 0, nullptr);
     }
@@ -498,8 +495,8 @@ static JSClassDef observable_class_def = {
  * freed. */
 static JSValue start_subscriber(JSContext* ctx, JSValueConst subscribe_cb, JSValue subscriber_val,
                                 SubscriberData* d) {
-    JSValue cb_result = JS_Call(ctx, subscribe_cb, JS_UNDEFINED, 1, &subscriber_val);
-    if (JS_IsException(cb_result)) {
+    MIKValue cb_result(ctx, JS_Call(ctx, subscribe_cb, JS_UNDEFINED, 1, &subscriber_val));
+    if (JS_IsException(cb_result.get())) {
         /* Producer setup threw — bubble up, but release whatever it already
          * acquired first. No Subscription reaches the caller, so a teardown
          * skipped here can never run: the handle it would close is
@@ -515,15 +512,13 @@ static JSValue start_subscriber(JSContext* ctx, JSValueConst subscribe_cb, JSVal
             JS_Throw(ctx, pending);
         }
         JS_FreeValue(ctx, subscriber_val);
-        return cb_result;
+        return JS_EXCEPTION;
     }
-    if (JS_IsFunction(ctx, cb_result)) {
+    if (JS_IsFunction(ctx, cb_result.get())) {
         /* A returned function is a teardown, exactly as if the producer had
          * passed it to addTeardown() last (owned; runs now if setup already
          * closed the subscriber). */
-        add_teardown(ctx, d, cb_result);
-    } else {
-        JS_FreeValue(ctx, cb_result);
+        add_teardown(ctx, d, cb_result.release());
     }
     return subscriber_val;
 }
@@ -542,18 +537,10 @@ static JSValue subscribe_with_callback(JSContext* ctx, JSValueConst subscribe_cb
             next_fn = JS_DupValue(ctx, observer);
         } else if (JS_IsObject(observer)) {
             observer_dup = JS_DupValue(ctx, observer);
-            JSValue n = JS_GetPropertyStr(ctx, observer, "next");
-            JSValue c = JS_GetPropertyStr(ctx, observer, "complete");
-            if (JS_IsFunction(ctx, n)) {
-                next_fn = n;
-            } else {
-                JS_FreeValue(ctx, n);
-            }
-            if (JS_IsFunction(ctx, c)) {
-                complete_fn = c;
-            } else {
-                JS_FreeValue(ctx, c);
-            }
+            MIKValue n(ctx, JS_GetPropertyStr(ctx, observer, "next"));
+            MIKValue c(ctx, JS_GetPropertyStr(ctx, observer, "complete"));
+            if (JS_IsFunction(ctx, n.get())) next_fn = n.release();
+            if (JS_IsFunction(ctx, c.get())) complete_fn = c.release();
         } else {
             return JS_ThrowTypeError(
                 ctx, "subscribe: observer must be a function, object, undefined, or null");
@@ -638,28 +625,22 @@ static JSValue make_observable_with_cb(JSContext* ctx, JSValue subscribe_cb_taki
  * Returns the iterator object on success, JS_EXCEPTION on error.
  * Caller frees the returned value. */
 static JSValue get_iterator(JSContext* ctx, JSValueConst src) {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue symbol_obj = JS_GetPropertyStr(ctx, global, "Symbol");
-    JS_FreeValue(ctx, global);
-    JSValue iter_sym = JS_GetPropertyStr(ctx, symbol_obj, "iterator");
-    JS_FreeValue(ctx, symbol_obj);
-    if (JS_IsException(iter_sym)) return iter_sym;
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue symbol_obj(ctx, JS_GetPropertyStr(ctx, global.get(), "Symbol"));
+    MIKValue iter_sym(ctx, JS_GetPropertyStr(ctx, symbol_obj.get(), "iterator"));
+    if (JS_IsException(iter_sym.get())) return JS_EXCEPTION;
 
-    JSAtom iter_atom = JS_ValueToAtom(ctx, iter_sym);
-    JS_FreeValue(ctx, iter_sym);
+    JSAtom iter_atom = JS_ValueToAtom(ctx, iter_sym.get());
     if (iter_atom == JS_ATOM_NULL) return JS_EXCEPTION;
 
-    JSValue iter_method = JS_GetProperty(ctx, src, iter_atom);
+    MIKValue iter_method(ctx, JS_GetProperty(ctx, src, iter_atom));
     JS_FreeAtom(ctx, iter_atom);
-    if (JS_IsException(iter_method)) return iter_method;
-    if (!JS_IsFunction(ctx, iter_method)) {
-        JS_FreeValue(ctx, iter_method);
+    if (JS_IsException(iter_method.get())) return JS_EXCEPTION;
+    if (!JS_IsFunction(ctx, iter_method.get())) {
         return JS_ThrowTypeError(ctx, "value is not iterable");
     }
 
-    JSValue iterator = JS_Call(ctx, iter_method, src, 0, nullptr);
-    JS_FreeValue(ctx, iter_method);
-    return iterator;
+    return JS_Call(ctx, iter_method.get(), src, 0, nullptr);
 }
 
 /* Pull the next value from a manually-driven iterator.
@@ -667,29 +648,21 @@ static JSValue get_iterator(JSContext* ctx, JSValueConst src) {
  * Returns JS_EXCEPTION on protocol error. Caller frees the returned value. */
 static JSValue iterator_next(JSContext* ctx, JSValueConst iterator, bool* done) {
     JSAtom next_atom = observable_atom(ctx, OBS_NEXT);
-    JSValue result = JS_Invoke(ctx, iterator, next_atom, 0, nullptr);
+    MIKValue result(ctx, JS_Invoke(ctx, iterator, next_atom, 0, nullptr));
     JS_FreeAtom(ctx, next_atom);
-    if (JS_IsException(result)) return result;
+    if (JS_IsException(result.get())) return JS_EXCEPTION;
 
     JSAtom done_atom = observable_atom(ctx, OBS_DONE);
-    JSValue done_val = JS_GetProperty(ctx, result, done_atom);
+    MIKValue done_val(ctx, JS_GetProperty(ctx, result.get(), done_atom));
     JS_FreeAtom(ctx, done_atom);
-    int done_int = JS_ToBool(ctx, done_val);
-    JS_FreeValue(ctx, done_val);
-    if (done_int < 0) {
-        JS_FreeValue(ctx, result);
-        return JS_EXCEPTION;
-    }
+    int done_int = JS_ToBool(ctx, done_val.get());
+    if (done_int < 0) return JS_EXCEPTION;
     *done = done_int == 1;
 
-    if (*done) {
-        JS_FreeValue(ctx, result);
-        return JS_UNDEFINED;
-    }
+    if (*done) return JS_UNDEFINED;
     JSAtom value_atom = observable_atom(ctx, OBS_VALUE);
-    JSValue value = JS_GetProperty(ctx, result, value_atom);
+    JSValue value = JS_GetProperty(ctx, result.get(), value_atom);
     JS_FreeAtom(ctx, value_atom);
-    JS_FreeValue(ctx, result);
     return value;
 }
 
@@ -747,18 +720,15 @@ static JSValue from_iterable_subscribe(JSContext* ctx, JSValueConst this_val, in
         MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
         if (mik_rt && MIK_IsStopRequested(mik_rt)) break;
 
-        JSValue value = iterator_next(ctx, iterator, &done);
-        if (JS_IsException(value)) {
+        MIKValue value(ctx, iterator_next(ctx, iterator, &done));
+        if (JS_IsException(value.get())) {
             JS_FreeAtom(ctx, next_atom);
             JS_FreeValue(ctx, iterator);
-            return value;
+            return JS_EXCEPTION;
         }
-        if (done) {
-            JS_FreeValue(ctx, value);
-            break;
-        }
-        invoke_safely(ctx, subscriber, next_atom, 1, &value);
-        JS_FreeValue(ctx, value);
+        if (done) break;
+        JSValueConst arg = value.get();
+        invoke_safely(ctx, subscriber, next_atom, 1, &arg);
     }
     JS_FreeAtom(ctx, next_atom);
     JS_FreeValue(ctx, iterator);
@@ -834,11 +804,10 @@ static JSValue from_promise_subscribe(JSContext* ctx, JSValueConst this_val, int
     JS_FreeValue(ctx, subscriber_dup);
 
     JSAtom then_atom = JS_NewAtom(ctx, "then");
-    JSValue ret = JS_Invoke(ctx, c->promise, then_atom, 1, &then_handler);
+    MIKValue ret(ctx, JS_Invoke(ctx, c->promise, then_atom, 1, &then_handler));
     JS_FreeAtom(ctx, then_atom);
     JS_FreeValue(ctx, then_handler);
-    if (JS_IsException(ret)) return ret;
-    JS_FreeValue(ctx, ret);
+    if (JS_IsException(ret.get())) return JS_EXCEPTION;
     return JS_UNDEFINED;
 }
 
@@ -852,10 +821,8 @@ static JSValue observable_from(JSContext* ctx, JSValueConst this_val, int argc,
 
     /* (1) PromiseLike — has a callable .then */
     if (JS_IsObject(src)) {
-        JSValue then_method = JS_GetPropertyStr(ctx, src, "then");
-        bool is_thenable = JS_IsFunction(ctx, then_method);
-        JS_FreeValue(ctx, then_method);
-        if (is_thenable) {
+        MIKValue then_method(ctx, JS_GetPropertyStr(ctx, src, "then"));
+        if (JS_IsFunction(ctx, then_method.get())) {
             JSValue ctx_obj = JS_NewObjectClass(ctx, from_promise_class_id);
             if (JS_IsException(ctx_obj)) return ctx_obj;
             auto* c = new FromPromiseCtx{JS_DupValue(ctx, src)};
@@ -869,9 +836,8 @@ static JSValue observable_from(JSContext* ctx, JSValueConst this_val, int argc,
 
     /* (2) Iterable — has @@iterator. */
     if (JS_IsObject(src) || JS_IsString(src)) {
-        JSValue iter_test = get_iterator(ctx, src);
-        if (!JS_IsException(iter_test)) {
-            JS_FreeValue(ctx, iter_test);
+        MIKValue iter_test(ctx, get_iterator(ctx, src));
+        if (!JS_IsException(iter_test.get())) {
             JSValue ctx_obj = JS_NewObjectClass(ctx, from_iter_class_id);
             if (JS_IsException(ctx_obj)) return ctx_obj;
             auto* c = new FromIterableCtx{JS_DupValue(ctx, src)};
@@ -881,9 +847,8 @@ static JSValue observable_from(JSContext* ctx, JSValueConst this_val, int argc,
             JS_FreeValue(ctx, ctx_obj);
             return make_observable_with_cb(ctx, subscribe_cb);
         }
-        /* Clear the iterability check failure so we can throw a clearer
-         * "unsupported source" error below. */
-        JS_GetException(ctx);
+        /* The iterability check left an exception pending; the throw below
+         * replaces it (and frees it) with a clearer one. */
     }
 
     return JS_ThrowTypeError(ctx, "from: source must be a Promise or an Iterable");
@@ -998,11 +963,10 @@ static JSValue multicast_subscribe(JSContext* ctx, JSValueConst this_val, int ar
     /* dup is owned by m->subscribers, no free here. */
 
     JSAtom teardown_atom = JS_NewAtom(ctx, "addTeardown");
-    JSValue ret = JS_Invoke(ctx, subscriber, teardown_atom, 1, &td);
+    MIKValue ret(ctx, JS_Invoke(ctx, subscriber, teardown_atom, 1, &td));
     JS_FreeAtom(ctx, teardown_atom);
     JS_FreeValue(ctx, td);
-    if (JS_IsException(ret)) return ret;
-    JS_FreeValue(ctx, ret);
+    if (JS_IsException(ret.get())) return JS_EXCEPTION;
 
     return JS_UNDEFINED;
 }
@@ -1070,22 +1034,19 @@ static JSValue multicast_emit_complete(JSContext* ctx, JSValueConst this_val, in
  * with an exception pending; on success the caller owns all three values. */
 static int multicast_new(JSContext* ctx, JSValue* observable, JSValue* next,
                          JSValue* complete) {
-    JSValue mc_obj = JS_NewObjectClass(ctx, multicast_class_id);
-    if (JS_IsException(mc_obj)) return -1;
+    MIKValue mc_obj(ctx, JS_NewObjectClass(ctx, multicast_class_id));
+    if (JS_IsException(mc_obj.get())) return -1;
     auto* m = new MulticastState{ctx, false, {}};
-    JS_SetOpaque(mc_obj, m);
+    JS_SetOpaque(mc_obj.get(), m);
+    JSValueConst data = mc_obj.get();
 
-    JSValue subscribe_cb = JS_NewCFunctionData(ctx, multicast_subscribe, 1, 0, 1, &mc_obj);
+    JSValue subscribe_cb = JS_NewCFunctionData(ctx, multicast_subscribe, 1, 0, 1, &data);
     JSValue obs = make_observable_with_cb(ctx, subscribe_cb);
-    if (JS_IsException(obs)) {
-        JS_FreeValue(ctx, mc_obj);
-        return -1;
-    }
+    if (JS_IsException(obs)) return -1;
 
     *observable = obs;
-    *next = JS_NewCFunctionData(ctx, multicast_emit_next, 1, 0, 1, &mc_obj);
-    *complete = JS_NewCFunctionData(ctx, multicast_emit_complete, 0, 0, 1, &mc_obj);
-    JS_FreeValue(ctx, mc_obj);
+    *next = JS_NewCFunctionData(ctx, multicast_emit_next, 1, 0, 1, &data);
+    *complete = JS_NewCFunctionData(ctx, multicast_emit_complete, 0, 0, 1, &data);
     return 0;
 }
 
@@ -1221,24 +1182,21 @@ static void finish(JSContext* ctx, OpState* s) {
 
 /* Emit a fresh array of `count` values (owned; consumed either way). */
 static void emit_array(JSContext* ctx, OpState* s, int count, JSValue* owned) {
-    JSValue arr = JS_NewArrayFrom(ctx, count, owned);
-    if (JS_IsException(arr)) {
+    MIKValue arr(ctx, JS_NewArrayFrom(ctx, count, owned));
+    if (JS_IsException(arr.get())) {
         panic(ctx, JS_GetException(ctx));
         return;
     }
-    emit(ctx, s, arr);
-    JS_FreeValue(ctx, arr);
+    emit(ctx, s, arr.get());
 }
 
 /* Call `fn(argv...)` for its boolean result; a throw panics and yields false
  * with *ok cleared. */
 static bool call_for_bool(JSContext* ctx, JSValueConst fn, int argc, JSValueConst* argv, bool* ok) {
-    JSValue ret = call_or_panic(ctx, fn, argc, argv);
-    *ok = !JS_IsException(ret);
+    MIKValue ret(ctx, call_or_panic(ctx, fn, argc, argv));
+    *ok = !JS_IsException(ret.get());
     if (!*ok) return false;
-    bool result = JS_ToBool(ctx, ret) == 1;
-    JS_FreeValue(ctx, ret);
-    return result;
+    return JS_ToBool(ctx, ret.get()) == 1;
 }
 
 static JSValue op_timer_fire(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv,
@@ -1247,15 +1205,14 @@ static JSValue op_timer_fire(JSContext* ctx, JSValueConst this_val, int argc, JS
 /* Arm the operator's timer through the registry (never the JS setTimeout
  * global). The registry holds the callback, and with it `state`. */
 static void schedule(JSContext* ctx, OpState* s, JSValueConst state, int32_t ms, bool repeat) {
-    JSValue fn = JS_NewCFunctionData(ctx, op_timer_fire, 0, 0, 1, &state);
-    if (JS_IsException(fn)) {
+    MIKValue fn(ctx, JS_NewCFunctionData(ctx, op_timer_fire, 0, 0, 1, &state));
+    if (JS_IsException(fn.get())) {
         panic(ctx, JS_GetException(ctx));
         return;
     }
-    s->timer_id = MIK_Timer_Schedule(MIK_GetRuntime(ctx)->timers, ctx, fn, 0, nullptr,
+    s->timer_id = MIK_Timer_Schedule(MIK_GetRuntime(ctx)->timers, ctx, fn.get(), 0, nullptr,
                                      static_cast<int64_t>(ms) * 1000, repeat,
                                      MIK_GetPlatform()->get_boot_us());
-    JS_FreeValue(ctx, fn);
 }
 
 static void unschedule(JSContext* ctx, OpState* s) {
@@ -1269,9 +1226,8 @@ static void unschedule(JSContext* ctx, OpState* s) {
 static void flush(JSContext* ctx, OpState* s) {
     if (!s->pending) return;
     s->pending = false;
-    JSValue v = JS_DupValue(ctx, s->value);
-    emit(ctx, s, v);
-    JS_FreeValue(ctx, v);
+    MIKValue v(ctx, JS_DupValue(ctx, s->value));
+    emit(ctx, s, v.get());
 }
 
 static void set_pending(JSContext* ctx, OpState* s, JSValueConst value, bool pending) {
@@ -1374,13 +1330,9 @@ static void switch_inner(JSContext* ctx, OpState* s, JSValueConst state, JSValue
     s->inner_open = true;
     s->inner = JS_DupValue(ctx, sub_val);
     auto* d = static_cast<SubscriberData*>(JS_GetOpaque(sub_val, subscriber_class_id));
-    JSValue started = start_subscriber(ctx, src->subscribe_cb, sub_val, d);
+    MIKValue started(ctx, start_subscriber(ctx, src->subscribe_cb, sub_val, d));
     JS_FreeValue(ctx, source);
-    if (JS_IsException(started)) {
-        panic(ctx, JS_GetException(ctx));
-        return;
-    }
-    JS_FreeValue(ctx, started);
+    if (JS_IsException(started.get())) panic(ctx, JS_GetException(ctx));
 }
 
 static void op_on_next(JSContext* ctx, JSValueConst state, int index, JSValueConst value) {
@@ -1388,10 +1340,9 @@ static void op_on_next(JSContext* ctx, JSValueConst state, int index, JSValueCon
     bool ok = true;
     switch (s->kind) {
         case OP_MAP: {
-            JSValue out = call_or_panic(ctx, s->fn, 1, &value);
-            if (JS_IsException(out)) return;
-            emit(ctx, s, out);
-            JS_FreeValue(ctx, out);
+            MIKValue out(ctx, call_or_panic(ctx, s->fn, 1, &value));
+            if (JS_IsException(out.get())) return;
+            emit(ctx, s, out.get());
             return;
         }
         case OP_FILTER:
@@ -1552,7 +1503,7 @@ static void op_on_complete(JSContext* ctx, JSValueConst state, int index, Subscr
             }
             if (s->source_done && !s->inner_open) finish(ctx, s);
             return;
-        case OP_DEBOUNCE:
+        case OP_DEBOUNCE:  // NOLINT(bugprone-branch-clone): kept apart from OP_THROTTLE
             unschedule(ctx, s);
             flush(ctx, s);
             finish(ctx, s);
@@ -1581,10 +1532,8 @@ static bool forward(JSContext* ctx, OpState* s, JSValueConst source, JSValueCons
     if (JS_IsException(sub_val)) return false;
     auto* d = static_cast<SubscriberData*>(JS_GetOpaque(sub_val, subscriber_class_id));
     op_down(s)->teardowns.push_back(JS_DupValue(ctx, sub_val));
-    JSValue started = start_subscriber(ctx, src->subscribe_cb, sub_val, d);
-    if (JS_IsException(started)) return false;
-    JS_FreeValue(ctx, started);
-    return true;
+    MIKValue started(ctx, start_subscriber(ctx, src->subscribe_cb, sub_val, d));
+    return !JS_IsException(started.get());
 }
 
 /* Counts and durations: non-finite or huge values saturate, NaN counts as 0. */
@@ -1690,9 +1639,8 @@ static JSValue op_subscribe(JSContext* ctx, JSValueConst this_val, int argc, JSV
                 /* A source that completed without a value already closed
                  * `down`; the rest would be unsubscribed at once anyway. */
                 if (down_closed(s)) break;
-                JSValue elem = JS_GetPropertyUint32(ctx, source, i);
-                ok = !JS_IsException(elem) && forward(ctx, s, elem, state, i);
-                JS_FreeValue(ctx, elem);
+                MIKValue elem(ctx, JS_GetPropertyUint32(ctx, source, i));
+                ok = !JS_IsException(elem.get()) && forward(ctx, s, elem.get(), state, i);
             }
             subscribed = true;
             break;
@@ -1790,10 +1738,9 @@ static JSValue op_factory(JSContext* ctx, JSValueConst this_val, int argc, JSVal
                 kind = OP_TAKE_WHILE;
                 bool inclusive = true;
                 if (argc > 1 && JS_IsObject(argv[1])) {
-                    JSValue opt = JS_GetPropertyStr(ctx, argv[1], "inclusive");
-                    if (JS_IsException(opt)) return opt;
-                    if (!JS_IsUndefined(opt)) inclusive = JS_ToBool(ctx, opt) == 1;
-                    JS_FreeValue(ctx, opt);
+                    MIKValue opt(ctx, JS_GetPropertyStr(ctx, argv[1], "inclusive"));
+                    if (JS_IsException(opt.get())) return JS_EXCEPTION;
+                    if (!JS_IsUndefined(opt.get())) inclusive = JS_ToBool(ctx, opt.get()) == 1;
                 }
                 owned = JS_NewBool(ctx, inclusive);
                 data.push_back(first);
@@ -1838,17 +1785,12 @@ static JSValue op_factory(JSContext* ctx, JSValueConst this_val, int argc, JSVal
             bool leading = kind == OP_THROTTLE;
             bool trailing = kind == OP_DEBOUNCE;
             if (argc > 1 && JS_IsObject(argv[1])) {
-                JSValue l = JS_GetPropertyStr(ctx, argv[1], "leading");
-                if (JS_IsException(l)) return l;
-                JSValue t = JS_GetPropertyStr(ctx, argv[1], "trailing");
-                if (JS_IsException(t)) {
-                    JS_FreeValue(ctx, l);
-                    return t;
-                }
-                if (!JS_IsUndefined(l)) leading = JS_ToBool(ctx, l) == 1;
-                if (!JS_IsUndefined(t)) trailing = JS_ToBool(ctx, t) == 1;
-                JS_FreeValue(ctx, l);
-                JS_FreeValue(ctx, t);
+                MIKValue l(ctx, JS_GetPropertyStr(ctx, argv[1], "leading"));
+                if (JS_IsException(l.get())) return JS_EXCEPTION;
+                MIKValue t(ctx, JS_GetPropertyStr(ctx, argv[1], "trailing"));
+                if (JS_IsException(t.get())) return JS_EXCEPTION;
+                if (!JS_IsUndefined(l.get())) leading = JS_ToBool(ctx, l.get()) == 1;
+                if (!JS_IsUndefined(t.get())) trailing = JS_ToBool(ctx, t.get()) == 1;
             }
             data.push_back(first);
             data.push_back(JS_NewBool(ctx, leading));
@@ -1862,10 +1804,8 @@ static JSValue op_factory(JSContext* ctx, JSValueConst this_val, int argc, JSVal
                                          name);
             }
             for (int64_t i = 0; i < len; i++) {
-                JSValue elem = JS_GetPropertyUint32(ctx, first, static_cast<uint32_t>(i));
-                bool valid = is_observable(elem);
-                JS_FreeValue(ctx, elem);
-                if (!valid) {
+                MIKValue elem(ctx, JS_GetPropertyUint32(ctx, first, static_cast<uint32_t>(i)));
+                if (!is_observable(elem.get())) {
                     return JS_ThrowTypeError(ctx, "%s: argument must be an array of Observables",
                                              name);
                 }
@@ -1929,10 +1869,8 @@ static const JSCFunctionListEntry observable_proto_funcs[] = {
  * observable module ever being imported. The classes themselves are
  * registered by mik__observable_init below. */
 static void ensure_protos(JSContext* ctx) {
-    JSValue existing = JS_GetClassProto(ctx, observable_class_id);
-    bool done = JS_IsObject(existing);
-    JS_FreeValue(ctx, existing);
-    if (done) return;
+    MIKValue existing(ctx, JS_GetClassProto(ctx, observable_class_id));
+    if (JS_IsObject(existing.get())) return;
 
     JSValue subscriber_proto = JS_NewObject(ctx);
     JS_SetPropertyFunctionList(ctx, subscriber_proto, subscriber_proto_funcs,
@@ -1965,9 +1903,8 @@ static void ensure_protos(JSContext* ctx) {
 
 static int observable_module_init(JSContext* ctx, JSModuleDef* m) {
     ensure_protos(ctx);
-    JSValue obs_proto = JS_GetClassProto(ctx, observable_class_id);
-    JSValue obs_ctor = JS_GetPropertyStr(ctx, obs_proto, "constructor");
-    JS_FreeValue(ctx, obs_proto);
+    MIKValue obs_proto(ctx, JS_GetClassProto(ctx, observable_class_id));
+    JSValue obs_ctor = JS_GetPropertyStr(ctx, obs_proto.get(), "constructor");
     JS_SetModuleExport(ctx, m, "Observable", obs_ctor);
     JS_SetModuleExport(ctx, m, "from", JS_NewCFunction(ctx, observable_from, "from", 1));
     JS_SetModuleExport(ctx, m, "of", JS_NewCFunction(ctx, observable_of, "of", 0));

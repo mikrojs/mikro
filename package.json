@@ -30,7 +30,7 @@
     "clean": "run-p clean:*",
     "clean:dist": "pnpm -r exec rm -rf dist",
     "clean:examples": "pnpm --filter './examples/*' exec rm -rf build",
-    "clean:lib": "rm -rf packages/@mikrojs/native/build packages/@mikrojs/native/build-test packages/@mikrojs/native/build-coverage packages/@mikrojs/native/build-asan",
+    "clean:lib": "rm -rf packages/@mikrojs/native/build packages/@mikrojs/native/build-test packages/@mikrojs/native/build-coverage packages/@mikrojs/native/build-asan packages/@mikrojs/native/build-tidy",
     "clean:native": "pnpm --filter @mikrojs/native clean",
     "clean:qjsc": "rm -rf packages/@mikrojs/quickjs/bin",
     "coverage:lib": "command -v gcovr >/dev/null 2>&1 || { echo 'gcovr not found. Install it: https://gcovr.com/en/stable/installation.html'; exit 1; }; cmake -B packages/@mikrojs/native/build-coverage -DBUILD_TESTING=ON -DMIKROJS_COVERAGE=ON packages/@mikrojs/native && cmake --build packages/@mikrojs/native/build-coverage && ctest --test-dir packages/@mikrojs/native/build-coverage --output-on-failure && cd packages/@mikrojs/native && mkdir -p build-coverage/html && gcovr build-coverage --txt - --html-details build-coverage/html/index.html",
@@ -58,6 +58,7 @@
     "test:lib": "cmake -B packages/@mikrojs/native/build-test -DBUILD_TESTING=ON packages/@mikrojs/native && cmake --build packages/@mikrojs/native/build-test && ctest --test-dir packages/@mikrojs/native/build-test --output-on-failure",
     "test:ota-unpack": "packages/@mikrojs/firmware/components/mikrojs/test/ota_host/run.sh",
     "test:sim": "pnpm --filter @repo/e2e --filter @repo/module-costs run test:sim",
+    "tidy:lib": "cmake -B packages/@mikrojs/native/build-tidy -DBUILD_TESTING=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON packages/@mikrojs/native && cmake --build packages/@mikrojs/native/build-tidy && run-clang-tidy -p packages/@mikrojs/native/build-tidy -quiet 'native/(src|test)/'",
     "trust:setup": "./scripts/trust-setup.ts",
     "typecheck": "pnpm -r --if-present run typecheck",
     "watch": "pnpm dev"
