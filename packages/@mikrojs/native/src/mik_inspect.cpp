@@ -902,7 +902,7 @@ static std::string inspect_value(JSContext* ctx, JSValue value, InspectOpts& opt
             }
             JS_FreeValue(ctx, len_val);
             char buf[32];
-            snprintf(buf, sizeof(buf), "[Array(%u)]", len);
+            snprintf(buf, sizeof(buf), "[Array(%" PRIu32 ")]", len);
             return buf;
         }
         return "[Object]";

@@ -1,46 +1,70 @@
 #include "mikrojs/mik_color.h"
 
-struct AnsiCode {
-    const char* open;
-    const char* close;
-};
-
-/* ANSI color codes matching colors.ts ANSI_COLORS */
-static const AnsiCode THEME_CODES[] = {
-    [MIK_TOKEN_ANNOTATION] = {"36", "0"},     // cyan
-    [MIK_TOKEN_BOOLEAN] = {"35", "0"},         // magenta
-    [MIK_TOKEN_COMMENT] = {"90", "39"},        // grey
-    [MIK_TOKEN_DATE] = {"35", "0"},            // magenta (stylize uses 'date' -> magenta in STYLES)
-    [MIK_TOKEN_ERROR] = {"31;1", "0"},         // bright_red
-    [MIK_TOKEN_WARNING] = {"33", "0"},         // yellow
-    [MIK_TOKEN_FUNCTION] = {"36", "0"},        // cyan
-    [MIK_TOKEN_IDENTIFIER] = {"32;1", "0"},    // bright_green
-    [MIK_TOKEN_KEYWORD] = {"37;1", "0"},       // bright_white
-    [MIK_TOKEN_NULL] = {"1", "22"},            // bold
-    [MIK_TOKEN_NUMBER] = {"33", "0"},          // yellow
-    [MIK_TOKEN_OTHER] = {"37", "0"},           // white
-    [MIK_TOKEN_REGEXP] = {"31", "0"},          // red
-    [MIK_TOKEN_STRING] = {"32", "0"},          // green
-    [MIK_TOKEN_SYMBOL] = {"32", "0"},          // green
-    [MIK_TOKEN_TYPE] = {"35;1", "0"},          // bright_magenta
-    [MIK_TOKEN_UNDEFINED] = {"90", "39"},      // grey
-    [MIK_TOKEN_BIGINT] = {"33", "0"},          // yellow (bigint -> yellow in STYLES)
-    [MIK_TOKEN_RESULT] = {"90", "39"},         // grey
-};
-
 std::string mik_colorize(MikThemeToken token, std::string_view value) {
-    if (token < 0 || token >= MIK_TOKEN__COUNT) {
+    /* ANSI color codes matching colors.ts ANSI_COLORS. A switch rather than a
+     * table indexed by token: C++ has no array designators. */
+    const char* open = nullptr;
+    const char* close = "0";
+    switch (token) {
+        case MIK_TOKEN_ANNOTATION:
+        case MIK_TOKEN_FUNCTION:
+            open = "36"; /* cyan */
+            break;
+        case MIK_TOKEN_BOOLEAN:
+        case MIK_TOKEN_DATE: /* stylize uses 'date' -> magenta in STYLES */
+            open = "35"; /* magenta */
+            break;
+        case MIK_TOKEN_COMMENT:
+        case MIK_TOKEN_UNDEFINED:
+        case MIK_TOKEN_RESULT:
+            open = "90"; /* grey */
+            close = "39";
+            break;
+        case MIK_TOKEN_ERROR:
+            open = "31;1"; /* bright_red */
+            break;
+        case MIK_TOKEN_WARNING:
+        case MIK_TOKEN_NUMBER:
+        case MIK_TOKEN_BIGINT: /* bigint -> yellow in STYLES */
+            open = "33"; /* yellow */
+            break;
+        case MIK_TOKEN_IDENTIFIER:
+            open = "32;1"; /* bright_green */
+            break;
+        case MIK_TOKEN_KEYWORD:
+            open = "37;1"; /* bright_white */
+            break;
+        case MIK_TOKEN_NULL:
+            open = "1"; /* bold */
+            close = "22";
+            break;
+        case MIK_TOKEN_OTHER:
+            open = "37"; /* white */
+            break;
+        case MIK_TOKEN_REGEXP:
+            open = "31"; /* red */
+            break;
+        case MIK_TOKEN_STRING:
+        case MIK_TOKEN_SYMBOL:
+            open = "32"; /* green */
+            break;
+        case MIK_TOKEN_TYPE:
+            open = "35;1"; /* bright_magenta */
+            break;
+        case MIK_TOKEN__COUNT:
+            break;
+    }
+    if (!open) {
         return std::string(value);
     }
-    const auto& code = THEME_CODES[token];
     std::string result;
     result.reserve(value.size() + 12);
     result += "\033[";
-    result += code.open;
+    result += open;
     result += 'm';
     result += value;
     result += "\033[";
-    result += code.close;
+    result += close;
     result += 'm';
     return result;
 }

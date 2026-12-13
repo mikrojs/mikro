@@ -54,7 +54,10 @@ static JSModuleDef* mik__deserialize_builtin(JSContext* ctx, const char* name,
      * partially-read module an outer JS_ReadModule frame still holds.
      * The root resolve covers loader-returned modules; direct consumers
      * (the abort lazy-loader) resolve before evaluating. */
-    js_module_set_import_meta(ctx, obj, false, false);
+    if (js_module_set_import_meta(ctx, obj, false, false) < 0) {
+        JS_FreeValue(ctx, obj);
+        return NULL;
+    }
 
     JSModuleDef* m = static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(obj));
     JS_FreeValue(ctx, obj);
