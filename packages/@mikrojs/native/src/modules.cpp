@@ -8,11 +8,22 @@
 #include "mikrojs/utils.h"
 #include "mikrojs/value.h"
 
-/* Init callback for bjson-backed modules: sets the default export from private value */
-static int mik__bjson_module_init(JSContext* ctx, JSModuleDef* m) {
+/* Init callback for value modules: sets the default export from private value */
+static int mik__value_module_init(JSContext* ctx, JSModuleDef* m) {
     JSValue val = JS_GetModulePrivateValue(ctx, m);
     JS_SetModuleExport(ctx, m, "default", val);
     return 0;
+}
+
+/* A module whose default export is `val` (consumed). */
+static JSModuleDef* mik__new_value_module(JSContext* ctx, const char* module_name, JSValue val) {
+    MIKValue owned(ctx, val);
+    if (JS_IsException(val)) return NULL;
+    JSModuleDef* m = JS_NewCModule(ctx, module_name, mik__value_module_init);
+    if (!m) return NULL;
+    JS_AddModuleExport(ctx, m, "default");
+    JS_SetModulePrivateValue(ctx, m, owned.release());
+    return m;
 }
 
 /*
@@ -27,18 +38,9 @@ static JSModuleDef* mik__load_bjson_module(JSContext* ctx, const char* module_na
         JS_ThrowTypeError(ctx, "Failed to resolve module specifier '%s'", module_name);
         return NULL;
     }
-    MIKValue val(ctx, JS_ReadObject(ctx, dbuf.buf, dbuf.size, 0));
+    JSValue val = JS_ReadObject(ctx, dbuf.buf, dbuf.size, 0);
     dbuf_free(&dbuf);
-    if (JS_IsException(val.get())) {
-        return NULL;
-    }
-    JSModuleDef* m = JS_NewCModule(ctx, module_name, mik__bjson_module_init);
-    if (!m) {
-        return NULL;
-    }
-    JS_AddModuleExport(ctx, m, "default");
-    JS_SetModulePrivateValue(ctx, m, val.release());
-    return m;
+    return mik__new_value_module(ctx, module_name, val);
 }
 
 /*
@@ -72,11 +74,6 @@ static JSModuleDef* mik__load_bjs_module(JSContext* ctx, const char* module_name
 /* Load a module from the filesystem. Heap-allocates path buffers to keep
  * the stack frame small during recursive .bjs deserialization. */
 static JSModuleDef* mik_module_load_from_fs(JSContext* ctx, const char* module_name) {
-    static const char json_tpl_start[] = "export default JSON.parse(`";
-    static const char json_tpl_end[] = "`);";
-    static const char txt_tpl_start[] = "export default `";
-    static const char txt_tpl_end[] = "`;";
-
     DynBuf dbuf;
 
     char* fs_path = static_cast<char*>(js_malloc(ctx, PATH_MAX));
@@ -140,13 +137,6 @@ static JSModuleDef* mik_module_load_from_fs(JSContext* ctx, const char* module_n
     int is_json = js__has_suffix(module_name, ".json");
     int is_txt = js__has_suffix(module_name, ".txt");
 
-    /* Wrap JSON/text imports in a template that default-exports the content */
-    if (is_json) {
-        dbuf_put(&dbuf, (const uint8_t*)json_tpl_start, strlen(json_tpl_start));
-    } else if (is_txt) {
-        dbuf_put(&dbuf, (const uint8_t*)txt_tpl_start, strlen(txt_tpl_start));
-    }
-
     if (mik__load_file(ctx, &dbuf, fs_path) != 0) {
         js_free(ctx, fs_path);
         dbuf_free(&dbuf);
@@ -155,20 +145,24 @@ static JSModuleDef* mik_module_load_from_fs(JSContext* ctx, const char* module_n
     }
     js_free(ctx, fs_path);
 
-    if (is_json) {
-        dbuf_put(&dbuf, (const uint8_t*)json_tpl_end, strlen(json_tpl_end));
-    } else if (is_txt) {
-        dbuf_put(&dbuf, (const uint8_t*)txt_tpl_end, strlen(txt_tpl_end));
-    }
-
-    /* Add null termination, required by JS_Eval. */
+    /* Add null termination, required by JS_Eval and JS_ParseJSON. */
     dbuf_putc(&dbuf, '\0');
+
+    /* JSON and text imports default-export the content as-is. */
+    if (is_json || is_txt) {
+        const char* buf = (const char*)dbuf.buf;
+        size_t len = dbuf.size - 1;
+        JSValue val = is_json ? JS_ParseJSON(ctx, buf, len, module_name)
+                              : JS_NewStringLen(ctx, buf, len);
+        dbuf_free(&dbuf);
+        return mik__new_value_module(ctx, module_name, val);
+    }
 
     /* Run preprocessor on source files (e.g. TypeScript type stripping) */
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
     char* pp_source = NULL;
     size_t pp_len = 0;
-    if (!is_json && !is_txt && mik_rt && mik_rt->preprocess_fn) {
+    if (mik_rt && mik_rt->preprocess_fn) {
         pp_source = mik_rt->preprocess_fn(module_name, (char*)dbuf.buf, dbuf.size - 1, &pp_len,
                                           mik_rt->preprocess_opaque);
         if (!pp_source && JS_HasException(ctx)) {

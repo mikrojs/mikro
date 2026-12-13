@@ -287,6 +287,23 @@ TEST_CASE_FIXTURE(ModFixture, "json and txt imports default-export content" *
     CHECK(read_global_string(ctx, "__note") == "plain text payload");
 }
 
+// They used to be pasted into a template literal, which ran ${...} and
+// interpreted escapes.
+TEST_CASE_FIXTURE(ModFixture, "json and txt imports keep backslashes, backticks and ${}" *
+                                  doctest::test_suite("modules-fs")) {
+    write("/app/path.json", "{\"dir\": \"C:\\\\new\", \"q\": \"a\\\"b\"}");
+    write("/app/raw.txt", "a\\nb `tick` ${globalThis.__ran = 'yes'}");
+    CHECK(eval_main(ctx,
+                    "import cfg from './path.json'\n"
+                    "import raw from './raw.txt'\n"
+                    "globalThis.__dir = cfg.dir + '|' + cfg.q\n"
+                    "globalThis.__raw = raw\n"
+                    "globalThis.__ran = String(globalThis.__ran)\n") == "ok");
+    CHECK(read_global_string(ctx, "__dir") == "C:\\new|a\"b");
+    CHECK(read_global_string(ctx, "__raw") == "a\\nb `tick` ${globalThis.__ran = 'yes'}");
+    CHECK(read_global_string(ctx, "__ran") == "undefined");
+}
+
 TEST_CASE_FIXTURE(ModFixture, "missing and malformed modules reject" *
                                   doctest::test_suite("modules-fs")) {
     std::string missing = eval_main(ctx, "import './nope.js'\n");
