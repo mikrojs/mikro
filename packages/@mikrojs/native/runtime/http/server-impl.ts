@@ -236,13 +236,17 @@ export function createServerFromNative(native: NativeHttpServerModule): CreateSe
   return (handler, opts = {}) => {
     const cap = opts.maxBodySize ?? DEFAULT_MAX_BODY
     let running = false
+    // Each listen() gets its own loop. A loop still in a handler when close()
+    // and listen() run must not ask for the next request: the new loop owns it.
+    let generation = 0
     return {
       listen({port}) {
         if (running) return err(ServerError.AlreadyListening())
         const started = native.start(port, opts.maxBodySize)
         if (!started.ok) return started
         running = true
-        void serveLoop(native, handler, () => running, cap)
+        const mine = ++generation
+        void serveLoop(native, handler, () => running && generation === mine, cap)
         return ok()
       },
       close() {

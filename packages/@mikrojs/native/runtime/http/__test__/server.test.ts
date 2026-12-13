@@ -64,11 +64,16 @@ function createFakeNative(opts: {startError?: ServerError; disconnectAfter?: num
       started = true
       return ok()
     },
+    // Like the native module: stop() wakes only a pending nextRequest(), and a
+    // second nextRequest() while one is pending throws.
     stop: () => {
       started = false
-      deliver({closed: true})
+      queue.length = 0
+      if (nextWaiter) deliver({closed: true})
     },
     nextRequest: () => {
+      if (!started) return Promise.resolve({closed: true} as never)
+      if (nextWaiter) throw new TypeError('nextRequest already pending')
       const d = queue.shift()
       if (d) return Promise.resolve(d as never)
       return new Promise((resolve) => {
@@ -407,6 +412,38 @@ describe('createServerFromNative', () => {
     const r = server.listen({port: 80})
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.error.name).toBe('StartFailed')
+  })
+
+  it('a loop left in a handler by close() and listen() ends quietly', async () => {
+    const fake = createFakeNative()
+    const createServer = createServerFromNative(fake.native)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let calls = 0
+    const server = createServer(async () => {
+      if (++calls === 1) await held
+      return {status: 200, body: `r${calls}`}
+    })
+    const panics: unknown[] = []
+    const listeners = process.listeners('unhandledRejection')
+    process.removeAllListeners('unhandledRejection')
+    process.on('unhandledRejection', (reason) => panics.push(reason))
+    try {
+      server.listen({port: 80})
+      void fake.inject({url: '/slow'})
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      server.close()
+      expect(server.listen({port: 80}).ok).toBe(true)
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      const res = await fake.inject({url: '/next'})
+      expect(decode(res.body)).toBe('r2')
+      expect(panics).toEqual([])
+    } finally {
+      process.removeAllListeners('unhandledRejection')
+      for (const listener of listeners) process.on('unhandledRejection', listener)
+    }
   })
 
   it('close() stops the serve loop without leaking respond calls', async () => {
