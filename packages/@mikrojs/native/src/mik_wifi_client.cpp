@@ -243,6 +243,14 @@ JSValue wc_disconnect_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* ar
                          JSValue* func_data) {
     (void)this_val;
     (void)magic;
+    /* A connect waiting out its retry delay stops: it settles with the last
+     * attempt's error, and its timer finds it cancelled. */
+    MIKValue waiting(ctx, JS_GetPropertyStr(ctx, func_data[1], "wait"));
+    if (JS_IsObject(waiting.get())) {
+        JS_SetPropertyStr(ctx, func_data[1], "wait", JS_UNDEFINED);
+        JS_SetPropertyStr(ctx, waiting.get(), "off", JS_TRUE);
+        wc_settle_prop(ctx, waiting.get(), "res", JS_GetPropertyStr(ctx, waiting.get(), "last"));
+    }
     /* options?.shutdown — nullish options collapse to undefined. */
     JSValue shutdown = JS_UNDEFINED;
     if (argc > 0 && JS_IsObject(argv[0])) {
@@ -333,7 +341,9 @@ JSValue wc_scan_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv, in
 /* ── connect (C-driven retry loop) ──────────────────────────────────────── */
 
 /* Connect state object props: nat (native instance), ssid, pass, att (int),
- * res/rej (capability settle functions). */
+ * res/rej (capability settle functions), cs (the holder shared with
+ * disconnect, whose `wait` is the state while its retry delay runs), last
+ * (that attempt's error) and off (set when disconnect cancelled the retry). */
 
 void wc_connect_attempt(JSContext* ctx, JSValue st);
 
@@ -343,7 +353,12 @@ JSValue wc_connect_retry_cf(JSContext* ctx, JSValue this_val, int argc, JSValue*
     (void)argc;
     (void)argv;
     (void)magic;
-    wc_connect_attempt(ctx, func_data[0]);
+    JSValue st = func_data[0];
+    MIKValue off(ctx, JS_GetPropertyStr(ctx, st, "off"));
+    if (JS_IsBool(off.get()) && JS_VALUE_GET_BOOL(off.get())) return JS_UNDEFINED;
+    MIKValue cs(ctx, JS_GetPropertyStr(ctx, st, "cs"));
+    JS_SetPropertyStr(ctx, cs.get(), "wait", JS_UNDEFINED);
+    wc_connect_attempt(ctx, st);
     return JS_UNDEFINED;
 }
 
@@ -403,10 +418,17 @@ JSValue wc_connect_on_result(JSContext* ctx, JSValue this_val, int argc, JSValue
     }
 
     MIKValue retry_fn(ctx, JS_NewCFunctionData(ctx, wc_connect_retry_cf, 0, 0, 1, &st));
+    if (JS_IsException(retry_fn.get())) {
+        wc_connect_reject_pending(ctx, st);
+        return JS_UNDEFINED;
+    }
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
     /* MIK_FreeRuntime nulls timers before JS_FreeContext; skip scheduling in
      * that window (the connect promise stays pending, matching http). */
     if (mik_rt->timers) {
+        JS_SetPropertyStr(ctx, st, "last", JS_DupValue(ctx, ar));
+        MIKValue cs(ctx, JS_GetPropertyStr(ctx, st, "cs"));
+        JS_SetPropertyStr(ctx, cs.get(), "wait", JS_DupValue(ctx, st));
         MIK_Timer_Schedule(mik_rt->timers, ctx, retry_fn.get(), 0, nullptr, kRetryDelayMs * 1000,
                            false, MIK_GetPlatform()->get_boot_us());
     }
@@ -490,12 +512,19 @@ JSValue wc_connect_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv,
     JSValue promise = JS_NewPromiseCapability(ctx, rfuncs);
     if (JS_IsException(promise)) return promise;
     MIKValue st(ctx, JS_NewObjectProto(ctx, JS_NULL));
+    if (JS_IsException(st.get())) {
+        JS_FreeValue(ctx, rfuncs[0]);
+        JS_FreeValue(ctx, rfuncs[1]);
+        JS_FreeValue(ctx, promise);
+        return wc_reject_pending_exception(ctx);
+    }
     JS_SetPropertyStr(ctx, st.get(), "nat", JS_DupValue(ctx, func_data[0]));
     JS_SetPropertyStr(ctx, st.get(), "ssid", ssid.release());
     JS_SetPropertyStr(ctx, st.get(), "pass", pass.release());
     JS_SetPropertyStr(ctx, st.get(), "att", JS_NewInt32(ctx, 0));
     JS_SetPropertyStr(ctx, st.get(), "res", rfuncs[0]);
     JS_SetPropertyStr(ctx, st.get(), "rej", rfuncs[1]);
+    JS_SetPropertyStr(ctx, st.get(), "cs", JS_DupValue(ctx, func_data[1]));
     wc_connect_attempt(ctx, st.get());
     return promise;
 }
@@ -591,13 +620,20 @@ int wc_module_init(JSContext* ctx, JSModuleDef* m) {
     /* Property definition order mirrors the TS object literal so
      * Object.keys(wifi) snapshots stay identical across the port. */
     MIKValue wifi(ctx, JS_NewObject(ctx));
+    /* Shared by connect and disconnect: see the connect state comment. */
+    MIKValue cs(ctx, JS_NewObjectProto(ctx, JS_NULL));
+    if (JS_IsException(cs.get())) {
+        JS_FreeValue(ctx, nat);
+        return -1;
+    }
+    JSValue nat_cs[2] = {nat, cs.get()};
     JS_DefinePropertyValueStr(
         ctx, wifi.get(), "connect",
-        wc_named(ctx, JS_NewCFunctionData(ctx, wc_connect_cf, 1, 0, 1, &nat), "connect"),
+        wc_named(ctx, JS_NewCFunctionData(ctx, wc_connect_cf, 1, 0, 2, nat_cs), "connect"),
         JS_PROP_C_W_E);
     JS_DefinePropertyValueStr(
         ctx, wifi.get(), "disconnect",
-        wc_named(ctx, JS_NewCFunctionData(ctx, wc_disconnect_cf, 0, 0, 1, &nat), "disconnect"),
+        wc_named(ctx, JS_NewCFunctionData(ctx, wc_disconnect_cf, 0, 0, 2, nat_cs), "disconnect"),
         JS_PROP_C_W_E);
     JS_DefinePropertyValueStr(ctx, wifi.get(), "rssi",
                               wc_named(ctx, wc_forward_fn(ctx, nat, 0, 0), "rssi"), JS_PROP_C_W_E);
