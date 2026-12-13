@@ -75,12 +75,7 @@ static std::string mik__format(JSContext* ctx, int argc, JSValue* argv, bool col
         }
 
         switch (next) {
-            case 's': {
-                append_string(argv[arg_idx]);
-                arg_idx++;
-                p++;
-                break;
-            }
+            case 's':
             case 'd': {
                 append_string(argv[arg_idx]);
                 arg_idx++;

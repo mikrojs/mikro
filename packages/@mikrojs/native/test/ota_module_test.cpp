@@ -2,7 +2,11 @@
  * in-memory store and a stand-in HTTP transport (ota_stubs.cpp). Covers app
  * code that calls back into the module from its own callbacks. */
 
+#include <ftw.h>
+#include <sys/stat.h>
+
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <string>
@@ -12,7 +16,15 @@
 #include <mikrojs/http_native.h>
 #include <mikrojs/mikrojs.h>
 #include <mikrojs/private.h>
+/* utils.h has its own CHECK macros; drop them so doctest's win without warnings. */
 #include <mikrojs/utils.h>
+#undef CHECK
+#undef CHECK_EQ
+#undef CHECK_GE
+#undef CHECK_GT
+#undef CHECK_LE
+#undef CHECK_LT
+#undef CHECK_NE
 
 #include <doctest.h>
 
@@ -20,6 +32,8 @@
 #include "temp_dir.h"
 
 namespace {
+
+int rm_cb(const char* path, const struct stat*, int, struct FTW*) { return remove(path); }
 
 std::map<std::string, std::vector<uint8_t>> s_kv;
 std::map<std::string, std::string> s_state;
@@ -60,7 +74,7 @@ bool state_commit(void*) {
 bool state_get_u8(void*, const char* key, uint8_t* out) {
     auto it = s_state.find(key);
     if (it == s_state.end()) return false;
-    *out = static_cast<uint8_t>(atoi(it->second.c_str()));
+    *out = static_cast<uint8_t>(strtoul(it->second.c_str(), nullptr, 10));
     return true;
 }
 bool state_set_u8(void*, const char* key, uint8_t value) {
@@ -70,7 +84,7 @@ bool state_set_u8(void*, const char* key, uint8_t value) {
 bool state_get_u32(void*, const char* key, uint32_t* out) {
     auto it = s_state.find(key);
     if (it == s_state.end()) return false;
-    *out = static_cast<uint32_t>(atol(it->second.c_str()));
+    *out = static_cast<uint32_t>(strtoul(it->second.c_str(), nullptr, 10));
     return true;
 }
 bool state_set_u32(void*, const char* key, uint32_t value) {
@@ -104,7 +118,8 @@ uint32_t answer_with_config(const MIKHttpNativeSink* sink) {
     return ++id;
 }
 
-const std::string kChecksum(64, 'a');
+/* 64 hex digits, the length of a SHA-256 */
+constexpr char kChecksum[] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 struct OtaModuleFixture {
     std::string root;
@@ -118,7 +133,7 @@ struct OtaModuleFixture {
         s_kv["mik.sys/ota.updateKey"] = cbor_text("key");
         g_ota_stub_install_ok = true;
         g_ota_stub_installs = 0;
-        g_ota_stub_sha = kChecksum.c_str();
+        g_ota_stub_sha = kChecksum;
         g_ota_stub_http = nullptr;
         write_file("/package.json", R"({"name":"x","version":"1.0.0"})");
         write_file("/mikro.app.json", R"({"configDefaults":{"a":0}})");
@@ -144,8 +159,7 @@ struct OtaModuleFixture {
         g_ota_stub_http = nullptr;
         g_ota_stub_sha = nullptr;
         MIK_SetDeviceStore(nullptr);
-        std::string cmd = "rm -rf '" + root + "'";
-        (void)system(cmd.c_str());
+        nftw(root.c_str(), rm_cb, 8, FTW_DEPTH | FTW_PHYS);
     }
 
     void write_file(const char* rel, const char* text) const {
