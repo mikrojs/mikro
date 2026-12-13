@@ -79,6 +79,30 @@ namespace clusters = chip::app::Clusters;
 using esp_matter::endpoint_t;
 using esp_matter::node_t;
 
+/* The clusters the device types below use. Without its server code a
+ * cluster still links, but does nothing. sdkconfig.matter turns the rest off. */
+#if !defined(CONFIG_SUPPORT_IDENTIFY_CLUSTER) ||                        \
+    !defined(CONFIG_SUPPORT_GROUPS_CLUSTER) ||                          \
+    !defined(CONFIG_SUPPORT_SCENES_CLUSTER) ||                          \
+    !defined(CONFIG_SUPPORT_ON_OFF_CLUSTER) ||                          \
+    !defined(CONFIG_SUPPORT_LEVEL_CONTROL_CLUSTER) ||                   \
+    !defined(CONFIG_SUPPORT_COLOR_CONTROL_CLUSTER) ||                   \
+    !defined(CONFIG_SUPPORT_SWITCH_CLUSTER) ||                          \
+    !defined(CONFIG_SUPPORT_BOOLEAN_STATE_CLUSTER) ||                   \
+    !defined(CONFIG_SUPPORT_OCCUPANCY_SENSING_CLUSTER) ||               \
+    !defined(CONFIG_SUPPORT_TEMPERATURE_MEASUREMENT_CLUSTER) ||         \
+    !defined(CONFIG_SUPPORT_RELATIVE_HUMIDITY_MEASUREMENT_CLUSTER) ||   \
+    !defined(CONFIG_SUPPORT_PRESSURE_MEASUREMENT_CLUSTER) ||            \
+    !defined(CONFIG_SUPPORT_ILLUMINANCE_MEASUREMENT_CLUSTER) ||         \
+    !defined(CONFIG_SUPPORT_FLOW_MEASUREMENT_CLUSTER) ||                \
+    !defined(CONFIG_SUPPORT_AIR_QUALITY_CLUSTER) ||                     \
+    !defined(CONFIG_SUPPORT_FAN_CONTROL_CLUSTER) ||                     \
+    !defined(CONFIG_SUPPORT_WINDOW_COVERING_CLUSTER) ||                 \
+    !defined(CONFIG_SUPPORT_VALVE_CONFIGURATION_AND_CONTROL_CLUSTER) || \
+    !defined(CONFIG_SUPPORT_THERMOSTAT_CLUSTER)
+#error "mikro/matter needs a cluster that CONFIG_SUPPORT_*_CLUSTER turned off"
+#endif
+
 namespace {
 
 /* Numeric ids keep this file off the zap-generated id headers, which move
