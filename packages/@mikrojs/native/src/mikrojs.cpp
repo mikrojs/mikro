@@ -1208,12 +1208,14 @@ JSValue MIK_EvalModule(JSContext* ctx, const char* filename, bool is_main) {
     if (!is_bjs && js__has_suffix(filename, ".js")) {
         char bjs_path[PATH_MAX];
         size_t len = strlen(fs_path);
-        memcpy(bjs_path, fs_path, len - 3);
-        strcpy(bjs_path + len - 3, ".bjs");
         struct stat st;
-        if (stat(bjs_path, &st) == 0) {
-            memcpy(fs_path, bjs_path, strlen(bjs_path) + 1);
-            is_bjs = true;
+        if (len >= 3 && len - 3 + sizeof(".bjs") <= sizeof(bjs_path)) {
+            memcpy(bjs_path, fs_path, len - 3);
+            memcpy(bjs_path + len - 3, ".bjs", sizeof(".bjs"));
+            if (stat(bjs_path, &st) == 0) {
+                memcpy(fs_path, bjs_path, strlen(bjs_path) + 1);
+                is_bjs = true;
+            }
         }
     }
 

@@ -177,6 +177,15 @@ static JSValue mik__text_decoder_decode(JSContext* ctx, JSValue this_val, int ar
         static_cast<MIKTextDecoder*>(JS_GetOpaque2(ctx, this_val, textdecoder_class_id));
     if (!state) return JS_EXCEPTION;
 
+    /* Before taking the data pointer: the `stream` getter can detach the buffer. */
+    bool stream = false;
+    if (argc >= 2 && JS_IsObject(argv[1])) {
+        JSValue sv = JS_GetPropertyStr(ctx, argv[1], "stream");
+        if (JS_IsException(sv)) return JS_EXCEPTION;
+        stream = JS_ToBool(ctx, sv);
+        JS_FreeValue(ctx, sv);
+    }
+
     const uint8_t* data = nullptr;
     size_t len = 0;
     if (argc >= 1 && !JS_IsUndefined(argv[0])) {
@@ -185,14 +194,6 @@ static JSValue mik__text_decoder_decode(JSContext* ctx, JSValue this_val, int ar
         }
         data = JS_GetUint8Array(ctx, &len, argv[0]);
         if (!data) return JS_EXCEPTION;
-    }
-
-    bool stream = false;
-    if (argc >= 2 && JS_IsObject(argv[1])) {
-        JSValue sv = JS_GetPropertyStr(ctx, argv[1], "stream");
-        if (JS_IsException(sv)) return JS_EXCEPTION;
-        stream = JS_ToBool(ctx, sv);
-        JS_FreeValue(ctx, sv);
     }
 
     /* Common fast path: no pending bytes, scan `data` in place. Slow path

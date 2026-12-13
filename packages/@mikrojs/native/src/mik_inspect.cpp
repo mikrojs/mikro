@@ -93,13 +93,38 @@ static std::string indent_continuation(const std::string& s);
 
 /* ── Custom inspect callback state (single-threaded JS) ──────────── */
 
+/* Recursion here has no stack check, and the device's JS task stack is small:
+ * a deeper request is clamped. */
+static const int MAX_DEPTH = 10;
+/* Elements shown per array, typed array, Map or Set; the rest are counted. */
+static const uint32_t MAX_ITEMS = 100;
+
+static int clamp_depth(int depth) {
+    return depth < 0 ? 0 : depth > MAX_DEPTH ? MAX_DEPTH : depth;
+}
+
+/* A depth argument: a number is clamped (Infinity, or anything past the cap,
+ * is the cap; NaN is 0); anything else keeps `fallback`. Never throws. */
+static int depth_arg(JSContext* ctx, JSValue v, int fallback) {
+    if (!JS_IsNumber(v)) return fallback;
+    double dd = 0;
+    JS_ToFloat64(ctx, &dd, v);
+    return dd >= MAX_DEPTH ? MAX_DEPTH : dd > 0 ? static_cast<int>(dd) : 0;
+}
+
+/* ", ... N more items" for a list cut at MAX_ITEMS, or "". */
+static std::string more_items(uint64_t total) {
+    if (total <= MAX_ITEMS) return "";
+    uint64_t rest = total - MAX_ITEMS;
+    return ", ... " + std::to_string(rest) + (rest == 1 ? " more item" : " more items");
+}
+
 static InspectOpts* s_inspect_opts = nullptr;
 
 static JSValue mik__custom_inspect_cb(JSContext* ctx, JSValue /*this_val*/, int argc,
                                       JSValue* argv) {
     if (argc < 1 || !s_inspect_opts) return JS_NewString(ctx, "undefined");
-    int32_t depth = 2;
-    if (argc >= 2) JS_ToInt32(ctx, &depth, argv[1]);
+    int depth = argc >= 2 ? depth_arg(ctx, argv[1], 2) : 2;
     std::string result = inspect_value(ctx, argv[0], *s_inspect_opts, depth);
     return JS_NewString(ctx, result.c_str());
 }
@@ -272,7 +297,8 @@ static bool is_seen(const InspectOpts& opts, JSValue value) {
 static std::string inspect_array_items(JSContext* ctx, JSValue arr, uint32_t len,
                                        InspectOpts& opts, int depth) {
     std::string out;
-    for (uint32_t i = 0; i < len; i++) {
+    uint32_t shown = len < MAX_ITEMS ? len : MAX_ITEMS;
+    for (uint32_t i = 0; i < shown; i++) {
         if (i > 0) out += ", ";
         MIKValue item(ctx, JS_GetPropertyUint32(ctx, arr, i));
         if (JS_IsException(item.get())) {
@@ -281,7 +307,7 @@ static std::string inspect_array_items(JSContext* ctx, JSValue arr, uint32_t len
             out += indent_continuation(inspect_value(ctx, item.get(), opts, depth));
         }
     }
-    return out;
+    return out + more_items(len);
 }
 
 /* ── Inspect object properties ───────────────────────────────────── */
@@ -653,7 +679,8 @@ static std::string inspect_map(JSContext* ctx, JSValue value, InspectOpts& opts,
 
     std::string items;
     bool first = true;
-    for (int i = 0; i < size; i++) {
+    int shown = size < (int)MAX_ITEMS ? size : (int)MAX_ITEMS;
+    for (int i = 0; i < shown; i++) {
         MIKValue step(ctx, JS_Call(ctx, next_fn.get(), iterator.get(), 0, nullptr));
         if (JS_IsException(step.get())) {
             drain_exception(ctx);
@@ -674,6 +701,7 @@ static std::string inspect_map(JSContext* ctx, JSValue value, InspectOpts& opts,
         items += " => ";
         items += indent_continuation(inspect_value(ctx, val.get(), opts, depth));
     }
+    items += more_items(size);
 
     opts.seen.pop_back();
 
@@ -707,7 +735,8 @@ static std::string inspect_set(JSContext* ctx, JSValue value, InspectOpts& opts,
 
     MIKValue next_fn(ctx, JS_GetPropertyStr(ctx, iterator.get(), "next"));
     bool first = true;
-    for (int i = 0; i < size; i++) {
+    int shown = size < (int)MAX_ITEMS ? size : (int)MAX_ITEMS;
+    for (int i = 0; i < shown; i++) {
         MIKValue step(ctx, JS_Call(ctx, next_fn.get(), iterator.get(), 0, nullptr));
         if (JS_IsException(step.get())) {
             drain_exception(ctx);
@@ -723,6 +752,7 @@ static std::string inspect_set(JSContext* ctx, JSValue value, InspectOpts& opts,
         first = false;
         items += indent_continuation(inspect_value(ctx, val.get(), opts, depth));
     }
+    items += more_items(size);
 
     opts.seen.pop_back();
 
@@ -749,7 +779,8 @@ static std::string inspect_typed_array(JSContext* ctx, JSValue value, const std:
     if (len == 0) return type_name + "[]";
 
     std::string items;
-    for (uint32_t i = 0; i < len; i++) {
+    uint32_t shown = len < MAX_ITEMS ? len : MAX_ITEMS;
+    for (uint32_t i = 0; i < shown; i++) {
         if (i > 0) items += ", ";
         MIKValue elem(ctx, JS_GetPropertyUint32(ctx, value, i));
         if (JS_IsException(elem.get())) {
@@ -761,7 +792,7 @@ static std::string inspect_typed_array(JSContext* ctx, JSValue value, const std:
         if (str) JS_FreeCString(ctx, str);
     }
 
-    return type_name + "[ " + items + " ]";
+    return type_name + "[ " + items + more_items(len) + " ]";
 }
 
 static std::string inspect_object(JSContext* ctx, JSValue value, InspectOpts& opts, int depth) {
@@ -930,6 +961,7 @@ static std::string inspect_value(JSContext* ctx, JSValue value, InspectOpts& opt
 /* ── Public API ──────────────────────────────────────────────────── */
 
 std::string mik_inspect(JSContext* ctx, JSValue value, int depth, bool colors, bool show_hidden) {
+    depth = clamp_depth(depth);
     InspectOpts opts;
     opts.depth = depth;
     opts.truncate = 0;  /* 0 = unlimited */
@@ -951,11 +983,7 @@ static JSValue mik__inspect_js(JSContext* ctx, JSValue this_val, int argc, JSVal
     if (argc >= 2 && JS_IsObject(argv[1])) {
         MIKValue d(ctx, JS_GetPropertyStr(ctx, argv[1], "depth"));
         if (JS_IsException(d.get())) drain_exception(ctx);
-        if (JS_IsNumber(d.get())) {
-            int32_t d32;
-            JS_ToInt32(ctx, &d32, d.get());
-            depth = d32;
-        }
+        depth = depth_arg(ctx, d.get(), depth);
 
         MIKValue c(ctx, JS_GetPropertyStr(ctx, argv[1], "colors"));
         if (JS_IsException(c.get())) drain_exception(ctx);

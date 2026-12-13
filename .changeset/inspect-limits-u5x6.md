@@ -1,0 +1,1 @@
+The console and `inspect` show at most 10 levels of nesting, also when you ask for `Infinity`, and at most 100 items of an array, typed array, `Map` or `Set`, followed by a count of the rest, such as `... 200 more items`.

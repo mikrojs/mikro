@@ -642,11 +642,13 @@ static char* mik__try_resolve_pkg(JSContext* ctx, const char* dir, const MIKPkgS
 
     JSValue pkg_json = JS_UNDEFINED;
 
-    /* Prefer pre-compiled .bjson over source .json when available */
+    /* Prefer pre-compiled .bjson over source .json when available. A path
+     * that does not fit is no package: the specifier was too long. */
     char bjson_fs_path[PATH_MAX];
     size_t len = strlen(pkg_json_fs_path);
+    if (len < 5 || len - 5 + sizeof(".bjson") > sizeof(bjson_fs_path)) return NULL;
     memcpy(bjson_fs_path, pkg_json_fs_path, len - 5); /* strip ".json" */
-    strcpy(bjson_fs_path + len - 5, ".bjson");
+    memcpy(bjson_fs_path + len - 5, ".bjson", sizeof(".bjson"));
 
     DynBuf dbuf;
     struct stat st;

@@ -40,6 +40,7 @@ static void IRAM_ATTR mik__uart_rx_notify(uart_port_t port, uart_select_notif_t 
  * state holds a non-owning backpointer so end() can mark the active iterator
  * as exhausted without having to reach through JS. */
 struct MIKUartIterState;
+static void mik__uart_iter_detach(MIKUartIterState* it);
 
 /* ── State ────────────────────────────────────────────────────────── */
 
@@ -120,6 +121,8 @@ static void mik__uart_finalizer(JSRuntime* rt, JSValue val) {
     if (s->active) mik__uart_release(static_cast<MIKRuntime*>(JS_GetRuntimeOpaque(rt)), s);
     /* Only at runtime teardown can a handle with a pending read be collected. */
     if (!JS_IsUndefined(s->read_promise.p)) MIK_FreePromiseRT(rt, &s->read_promise);
+    /* Teardown frees a cycle in list order, so an iterator can outlive us. */
+    if (s->iter) mik__uart_iter_detach(s->iter);
     free(s);
 }
 
@@ -300,10 +303,9 @@ static JSValue js_uart_write(JSContext* ctx, JSValue this_val, int argc, JSValue
 static JSClassID mik_uart_iter_class_id;
 
 struct MIKUartIterState {
-    /* Borrowed pointer into the Uart instance's opaque state. Kept alive
-     * for the iterator's lifetime by `uart_jsval` below — without that
-     * strong ref, QuickJS finalization order isn't guaranteed and the
-     * iterator could outlive its parent Uart, leading to a UAF here. */
+    /* Borrowed pointer into the Uart instance's opaque state. `uart_jsval`
+     * keeps the Uart alive, except when runtime teardown frees both as a
+     * cycle: then the Uart's finalizer nulls this pointer. */
     MIKUartState* uart;
     JSValue uart_jsval;
     bool ended;  // sticky: once true, next() returns {done:true} immediately
@@ -312,8 +314,7 @@ struct MIKUartIterState {
 static void mik__uart_iter_finalizer(JSRuntime* rt, JSValue val) {
     auto* it = static_cast<MIKUartIterState*>(JS_GetOpaque(val, mik_uart_iter_class_id));
     if (!it) return;
-    /* uart_jsval keeps the Uart alive, so accessing it->uart->reading is
-     * safe here — except after iterator.return() nulled it out. */
+    /* it->uart is null after iterator.return() or the Uart's finalizer. */
     if (it->uart && it->uart->iter == it) {
         it->uart->reading = false;
         it->uart->iter = nullptr;
@@ -325,6 +326,8 @@ static void mik__uart_iter_finalizer(JSRuntime* rt, JSValue val) {
 static void mik__uart_iter_mark_ended(MIKUartIterState* it) {
     if (it) it->ended = true;
 }
+
+static void mik__uart_iter_detach(MIKUartIterState* it) { it->uart = nullptr; }
 
 static void mik__uart_iter_gc_mark(JSRuntime* rt, JSValue val, JS_MarkFunc* mark_func) {
     auto* it = static_cast<MIKUartIterState*>(JS_GetOpaque(val, mik_uart_iter_class_id));

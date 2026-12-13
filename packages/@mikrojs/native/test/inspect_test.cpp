@@ -106,6 +106,19 @@ TEST_CASE_FIXTURE(DirectFixture, "inspect renders symbol descriptions" *
 
 /* ── Custom hooks and type tags ──────────────────────────────────── */
 
+/* The hook's inspect(value, depth) takes any value as the depth: a non-number
+ * keeps the default and Infinity is the cap. */
+TEST_CASE_FIXTURE(DirectFixture, "custom hook's inspect takes any depth without throwing" *
+                                     doctest::test_suite("inspect")) {
+    CHECK(inspect_eval("({[Symbol.for('mikrojs.inspect')](d, inspect) {"
+                       " return inspect({a: {b: 1}}, Symbol()) }})") == "{ a: { b: 1 } }");
+    CHECK_FALSE(JS_HasException(ctx));
+    CHECK(inspect_eval("({[Symbol.for('mikrojs.inspect')](d, inspect) {"
+                       " return inspect({a: {b: {c: {d: 1}}}}, Infinity) }})") ==
+          "{ a: { b: { c: { d: 1 } } } }");
+    CHECK_FALSE(JS_HasException(ctx));
+}
+
 TEST_CASE_FIXTURE(DirectFixture, "custom hook is keyed by the registered mikrojs.inspect symbol" *
                                      doctest::test_suite("inspect")) {
     CHECK(inspect_eval("({[Symbol.for('mikrojs.inspect')]() { return 'hi' }})") == "hi");
@@ -237,17 +250,35 @@ TEST_CASE_FIXTURE(BuiltinFixture, "typed arrays, DataView, getters, and custom h
     CHECK(global_str("__custom") == "custom<{ inner: 1 }>");
 }
 
-TEST_CASE_FIXTURE(BuiltinFixture, "large collections render in full" *
+TEST_CASE_FIXTURE(BuiltinFixture, "large collections show the first 100 items" *
                                       doctest::test_suite("inspect")) {
     run("const show = (label, v) => { globalThis['__' + label] = inspect(v) }\n"
         "show('bigarr', Array.from({length: 150}, (_, i) => i))\n"
         "show('bigmap', new Map(Array.from({length: 120}, (_, i) => [i, i])))\n"
-        "show('bigset', new Set(Array.from({length: 120}, (_, i) => i)))\n"
+        "show('bigset', new Set(Array.from({length: 101}, (_, i) => i)))\n"
+        "show('bytes', new Uint8Array(50000))\n"
+        "const sparse = []; sparse.length = 2e6; show('sparse', sparse)\n"
         "globalThis.__strlen = String(inspect('x'.repeat(500)).length)\n");
-    CHECK(contains(global_str("__bigarr"), ", 149 ]"));
-    CHECK(contains(global_str("__bigmap"), "119 => 119"));
-    CHECK(contains(global_str("__bigset"), ", 119 }"));
+    CHECK(contains(global_str("__bigarr"), ", 99, ... 50 more items ]"));
+    CHECK(contains(global_str("__bigmap"), "99 => 99, ... 20 more items }"));
+    CHECK(contains(global_str("__bigset"), ", 99, ... 1 more item }"));
+    CHECK(contains(global_str("__bytes"), ", 0, ... 49900 more items ]"));
+    CHECK(global_str("__bytes").size() < 400);
+    CHECK(contains(global_str("__sparse"), "... 1999900 more items ]"));
     CHECK(global_str("__strlen") == "502"); /* 500 chars + surrounding quotes */
+}
+
+/* Recursion has no stack check, so a deep request is clamped; Infinity used
+ * to become 0. */
+TEST_CASE_FIXTURE(BuiltinFixture, "depth is clamped to 10, Infinity included" *
+                                      doctest::test_suite("inspect")) {
+    run("let deep = {}; for (let i = 0; i < 50000; i++) deep = {n: deep}\n"
+        "globalThis.__huge = inspect(deep, {depth: 1e9})\n"
+        "globalThis.__inf = inspect({a: {b: {c: {d: 1}}}}, {depth: Infinity})\n");
+    std::string huge = global_str("__huge");
+    CHECK(contains(huge, "[Object]"));
+    CHECK(huge.size() < 400);
+    CHECK(contains(global_str("__inf"), "d: 1"));
 }
 
 TEST_CASE_FIXTURE(BuiltinFixture, "the builtin path drains getter exceptions too" *

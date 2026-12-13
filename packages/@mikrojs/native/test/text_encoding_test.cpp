@@ -526,3 +526,32 @@ TEST_CASE("TextEncoder.encode keeps the bytes after an embedded NUL" *
     CHECK(te_global("__nulLen") == "3");
     teardown();
 }
+
+/* The `stream` getter detaching the input used to leave decode reading the
+ * freed buffer. */
+TEST_CASE("TextDecoder.decode reads options before the input bytes" *
+          doctest::test_suite("text_encoding")) {
+    setup();
+    JSValue r = eval(R"(
+        const u = new Uint8Array(4096).fill(0x61);
+        let out;
+        try {
+            const s = new TextDecoder().decode(u, {get stream() {
+                u.buffer.transfer();
+                globalThis.keep = new Uint8Array(4096).fill(0x5a);
+                return false;
+            }});
+            out = 'decoded ' + s.length;
+        } catch (e) {
+            out = e.name;
+        }
+        out;
+    )");
+    REQUIRE_FALSE(JS_IsException(r));
+    const char* str = JS_ToCString(ctx, r);
+    std::string out = str ? str : "";
+    JS_FreeCString(ctx, str);
+    JS_FreeValue(ctx, r);
+    CHECK((out == "decoded 0" || out == "TypeError"));
+    teardown();
+}

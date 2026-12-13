@@ -792,3 +792,29 @@ TEST_CASE("Module that throws at top level caches the error across imports" *
 
     MIK_FreeRuntime(mik_rt);
 }
+
+/* A bare specifier long enough to fill the package.json path used to
+ * overflow the .bjson path buffer by one byte. */
+TEST_CASE("a bare specifier too long for a path fails to resolve" *
+          doctest::test_suite("modules")) {
+    std::string root = mik_test_temp_dir("mik_longspec");
+    const auto mik_rt = MIK_NewRuntime();
+    MIK_SetFSBasePath(mik_rt, root.c_str());
+    const auto ctx = MIK_GetJSContext(mik_rt);
+
+    std::string src = "import x from '" + std::string(PATH_MAX + 100, 'p') + "'\n";
+    JSValue v = MIK_EvalModuleContent(ctx, "/main.js", src.c_str(), src.size());
+    CHECK(JS_IsException(v));
+    JS_FreeValue(ctx, JS_GetException(ctx));
+    JS_FreeValue(ctx, v);
+
+    /* The entry path's .js to .bjs rewrite had the same overflow. */
+    std::string name = "/" + std::string(PATH_MAX + 100, 'e') + ".js";
+    v = MIK_EvalModule(ctx, name.c_str(), true);
+    CHECK(JS_IsException(v));
+    JS_FreeValue(ctx, JS_GetException(ctx));
+    JS_FreeValue(ctx, v);
+
+    MIK_FreeRuntime(mik_rt);
+    rmdir(root.c_str());
+}
