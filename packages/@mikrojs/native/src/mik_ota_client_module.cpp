@@ -70,6 +70,8 @@ struct MIKOtaClientState {
     JSValue on_config = JS_UNDEFINED;
     std::vector<std::unique_ptr<PendingCheck>> pending;
     bool watching = false;
+    /* True while onConfig runs; watch() refuses then, as it would free it mid-call. */
+    bool in_on_config = false;
     /* The reconcile diagnostic, held for report() the way the built-in client
      * holds it for its own rounds: env->reconcile is read-once, so this is the
      * only copy left after ota.reconcile() ran. settle() marks it delivered. */
@@ -253,6 +255,12 @@ JSValue mik__ota_client_watch(JSContext* ctx, JSValue this_val, int argc, JSValu
         return JS_ThrowTypeError(
             ctx, "ota.watch() is already running; call stop() on its watcher first");
     }
+    /* The round state reads idle in both callbacks, so ask them directly. */
+    if (state->in_on_config || (state->hooks && state->hooks->in_call())) {
+        return JS_ThrowTypeError(ctx,
+                                 "ota.watch() cannot be called from beforeCheck, its teardown, "
+                                 "or onConfig; call it after the round, e.g. with setTimeout");
+    }
     if (state->client && state->client->state() != mikrojs::MIKOtaClientState::kIdle) {
         return JS_ThrowTypeError(
             ctx, "ota.watch(): the previous round is still finishing; try again shortly");
@@ -293,8 +301,11 @@ JSValue mik__ota_client_watch(JSContext* ctx, JSValue this_val, int argc, JSValu
                     return;
                 }
                 JSValueConst args[] = {config.get()};
+                MIKValue on_config(state->ctx, JS_DupValue(state->ctx, state->on_config));
+                state->in_on_config = true;
                 MIKValue ignored(state->ctx,
-                                 JS_Call(state->ctx, state->on_config, JS_UNDEFINED, 1, args));
+                                 JS_Call(state->ctx, on_config.get(), JS_UNDEFINED, 1, args));
+                state->in_on_config = false;
                 if (JS_IsException(ignored.get())) mik_dump_error(state->ctx);
             };
         } else {

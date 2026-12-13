@@ -28,9 +28,11 @@ bool mik__install_build(const char*, const char*, const char** err, MIKBuildErr*
 
 void mik__http_ensure_native(JSContext*) {}
 
+MIKHttpStubFn g_ota_stub_http = nullptr;
+
 uint32_t mik__http_start_native(MIKRuntime*, const MIKHttpNativeRequest*,
-                                const MIKHttpNativeSink*) {
-    return 0;
+                                const MIKHttpNativeSink* sink) {
+    return g_ota_stub_http ? g_ota_stub_http(sink) : 0;
 }
 
 void mik__http_cancel_native(MIKRuntime*, uint32_t) {}
