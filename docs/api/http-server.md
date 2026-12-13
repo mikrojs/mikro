@@ -105,6 +105,22 @@ const server = createServer(() => ({
 
 A chunk may be a `string` (UTF-8 encoded) or a `Uint8Array`.
 
+Read the request headers you need in the handler, before it returns the streamed response. ESP-IDF drops the request headers once the response headers are sent, so a lookup from inside the body generator returns `undefined` and logs a warning:
+
+```ts twoslash
+import {createServer} from 'mikro/http/server'
+// ---cut---
+const server = createServer((req) => {
+  const lang = req.headers.get('accept-language') ?? 'en' // read here
+  async function* page() {
+    yield `<html lang="${lang}">`
+    // req.headers.get() here would return undefined
+    yield '</html>'
+  }
+  return {status: 200, headers: {'content-type': 'text/html'}, body: page()}
+})
+```
+
 ## Handling errors
 
 A handler that throws or rejects, or a body generator that throws, is a [panic](/error-handling#what-about-exceptions), the same as a throw anywhere else. It is reported with its stack, the client gets no response, and the device then does whatever [`onPanic`](/config#onpanic) says: by default it restarts.
