@@ -428,7 +428,8 @@ export function formatBytes(n: number): string {
     return Number.isInteger(kb) ? `${kb}KB` : `${kb.toFixed(1)}KB`
   }
   const mb = n / (1024 * 1024)
-  return Number.isInteger(mb) ? `${mb}MB` : `${mb.toFixed(1)}MB`
+  // Two decimals: on PSRAM boards a 64KB memReserved is 0.06MB.
+  return Number.isInteger(mb) ? `${mb}MB` : `${mb.toFixed(2)}MB`
 }
 
 /**
@@ -478,7 +479,7 @@ function figure(label: string, now: number, before: number | undefined): string 
  * The boot reading as one line, shared by `mikro test` and `mikro profile` so
  * the same figure doesn't render two ways:
  *
- *   esp32c6  js 218KB → 221KB (+3KB)   system 249.1KB → 252.4KB (+3.3KB)
+ *   esp32c6 free RAM at boot: js 218KB → 221KB (+3KB)   system 249.1KB → 252.4KB (+3.3KB)
  *
  * `updateFlag` is the option that would record the reading, which differs
  * between the two commands.
@@ -513,7 +514,7 @@ export function formatBootLine(result: BootSnapshotResult, updateFlag: string): 
             : result.action === 'stale'
               ? dim(` (re-run with ${updateFlag} to record it)`)
               : ''
-  return `${result.chip}  ${body}${suffix}`
+  return `${result.chip} free RAM at boot: ${body}${suffix}`
 }
 
 /**

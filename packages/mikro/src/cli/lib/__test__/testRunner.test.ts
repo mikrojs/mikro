@@ -31,6 +31,7 @@ import {
   applyHeapSnapshot,
   collectManifestEvents,
   formatBootLine,
+  formatBytes,
   formatHeapExceeded,
   formatHeapStale,
   formatSuiteBreakdown,
@@ -613,6 +614,13 @@ describe('stale rendering', () => {
   })
 })
 
+describe('formatBytes', () => {
+  it('shows MB with two decimals so a 64KB reserve shows on PSRAM boards', () => {
+    expect(formatBytes(8.25 * 1024 * 1024)).toBe('8.25MB')
+    expect(formatBytes(8.25 * 1024 * 1024 - 65536)).toBe('8.19MB')
+  })
+})
+
 describe('boot line across a memReserved change', () => {
   const stored = {heapFree: 223232, systemFree: 241664, memReserved: 65536}
 
@@ -624,7 +632,7 @@ describe('boot line across a memReserved change', () => {
       memReserved: stored.memReserved + 16384,
     }
     const line = formatBootLine({chip: 'esp32c6', measured, stored, action: 'ok'}, '-u')
-    expect(line).toContain('js 202KB')
+    expect(line).toContain('esp32c6 free RAM at boot: js 202KB')
     expect(line).not.toContain('→')
     expect(line).toContain('stored at memReserved 64KB, shown at 80KB')
   })

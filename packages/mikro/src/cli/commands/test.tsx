@@ -511,9 +511,9 @@ function renderAlertSummary(
     console.error(`  ${dim(`heap stale: ${items}`)}`)
   }
   if (bootExceeded) {
-    // The line carries its own ⚠ and instruction, so this only labels it.
+    // The line carries its own label, ⚠ and instruction.
     // eslint-disable-next-line no-console
-    console.error(`  ${dim('boot:')} ${formatBootLine(bootExceeded, '-u')}`)
+    console.error(`  ${formatBootLine(bootExceeded, '-u')}`)
   }
   if (timerLeaks.length > 0) {
     const items = timerLeaks.map((r) => `${rel(r.file)} (${r.timerDelta})`).join(', ')

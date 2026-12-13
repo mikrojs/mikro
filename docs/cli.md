@@ -413,7 +413,7 @@ mikro profile
 ```
 
 ```
-  esp32c6  js 218KB   system 252.4KB
+  esp32c6 free RAM at boot: js 218KB   system 252.4KB
 ```
 
 There are two ceilings, and either one can be the first you hit:
