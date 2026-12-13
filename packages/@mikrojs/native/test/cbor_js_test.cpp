@@ -84,6 +84,15 @@ TEST_CASE_FIXTURE(CborFixture, "integers round-trip across encoding widths" *
     CHECK(read_global_bool(ctx, "__same"));
 }
 
+TEST_CASE_FIXTURE(CborFixture, "a lone surrogate encodes as U+FFFD" * doctest::test_suite("cbor")) {
+    run(ctx, (std::string(PRELUDE) +
+              "const bytes = encode('a\\ud800').value\n"
+              "globalThis.__hex = Array.from(bytes, (b) => b.toString(16)).join(' ')\n")
+                 .c_str());
+    /* text string of length 4: "a" + EF BF BD */
+    CHECK(read_global_string(ctx, "__hex") == "64 61 ef bf bd");
+}
+
 TEST_CASE_FIXTURE(CborFixture, "floats, booleans, and null round-trip" *
                                    doctest::test_suite("cbor")) {
     run(ctx, (std::string(PRELUDE) +

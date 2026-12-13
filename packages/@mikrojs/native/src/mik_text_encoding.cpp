@@ -24,6 +24,10 @@ static JSValue mik__text_encoder_constructor(JSContext* ctx, JSValue new_target,
 
 static JSValue mik__text_encoder_encode(JSContext* ctx, JSValue this_val, int argc,
                                         JSValue* argv) {
+    if (argc < 1 || JS_IsUndefined(argv[0])) {
+        static const uint8_t empty = 0;
+        return JS_NewUint8ArrayCopy(ctx, &empty, 0);
+    }
     size_t len = 0;
     const char* str = JS_ToCStringLen(ctx, &len, argv[0]);
     if (!str) {
@@ -31,6 +35,11 @@ static JSValue mik__text_encoder_encode(JSContext* ctx, JSValue this_val, int ar
     }
     JSValue ret = JS_NewUint8ArrayCopy(ctx, (const uint8_t*)str, len);
     JS_FreeCString(ctx, str);
+    if (!JS_IsException(ret)) {
+        size_t n = 0;
+        uint8_t* bytes = JS_GetUint8Array(ctx, &n, ret);
+        if (bytes) mik__utf8_replace_lone_surrogates(bytes, n);
+    }
     return ret;
 }
 
@@ -43,6 +52,7 @@ static const JSCFunctionListEntry mik__text_encoder_proto_funcs[] = {
 typedef struct {
     uint8_t pending[4];   /* up to 3 bytes of a leading incomplete sequence */
     uint8_t pending_len;  /* 0..3 */
+    bool bom_seen;        /* the stream's start is past: a BOM is no longer stripped */
 } MIKTextDecoder;
 
 static JSClassID textdecoder_class_id;
@@ -103,40 +113,6 @@ static JSValue mik__text_decoder_constructor(JSContext* ctx, JSValue new_target,
     return obj;
 }
 
-/* Return the expected UTF-8 sequence length given a lead byte, or 0 if the
- * byte is not a valid lead. */
-static int utf8_seq_len(uint8_t b) {
-    if (b < 0x80) return 1;
-    if ((b & 0xE0) == 0xC0) return 2;
-    if ((b & 0xF0) == 0xE0) return 3;
-    if ((b & 0xF8) == 0xF0) return 4;
-    return 0;
-}
-
-/* Validate a complete UTF-8 sequence of the given length. Checks continuation
- * bytes, overlong encodings, surrogate range, and max codepoint. */
-static bool utf8_seq_valid(const uint8_t* p, int len) {
-    if (len == 1) return p[0] < 0x80;
-    for (int i = 1; i < len; i++) {
-        if ((p[i] & 0xC0) != 0x80) return false;
-    }
-    if (len == 2) {
-        return p[0] >= 0xC2;  /* reject overlong */
-    }
-    if (len == 3) {
-        if (p[0] == 0xE0 && p[1] < 0xA0) return false;  /* overlong */
-        if (p[0] == 0xED && p[1] >= 0xA0) return false;  /* surrogate */
-        return true;
-    }
-    if (len == 4) {
-        if (p[0] == 0xF0 && p[1] < 0x90) return false;  /* overlong */
-        if (p[0] == 0xF4 && p[1] >= 0x90) return false;  /* > U+10FFFF */
-        if (p[0] > 0xF4) return false;
-        return true;
-    }
-    return false;
-}
-
 /* Copy `n` bytes to the output when there is one; always count them. */
 static void utf8_put(uint8_t* out, size_t* out_len, const uint8_t* src, size_t n) {
     if (out) memcpy(out + *out_len, src, n);
@@ -144,31 +120,78 @@ static void utf8_put(uint8_t* out, size_t* out_len, const uint8_t* src, size_t n
 }
 
 size_t mik__utf8_replace(const uint8_t* in, size_t len, bool hold_tail, uint8_t* out,
-                         size_t* tail) {
+                         size_t* tail, bool* replaced) {
     static const uint8_t replacement[3] = {0xEF, 0xBF, 0xBD};
     size_t out_len = 0;
     size_t i = 0;
     *tail = 0;
+    *replaced = false;
     while (i < len) {
-        int seq = utf8_seq_len(in[i]);
-        if (seq > 0 && i + seq > len) {
-            /* Incomplete trailing sequence: hold it, or one U+FFFD per byte. */
-            if (hold_tail) {
-                *tail = len - i;
-                break;
-            }
-            for (; i < len; i++) utf8_put(out, &out_len, replacement, 3);
-            break;
-        }
-        if (seq == 0 || !utf8_seq_valid(in + i, seq)) {
-            utf8_put(out, &out_len, replacement, 3);
+        uint8_t b = in[i];
+        if (b < 0x80) {
+            utf8_put(out, &out_len, in + i, 1);
             i++;
             continue;
         }
-        utf8_put(out, &out_len, in + i, seq);
-        i += seq;
+        /* Continuation bytes still needed, and the allowed range of the next
+         * one: the narrow ranges rule out overlongs, surrogates and values
+         * above U+10FFFF. */
+        int need;
+        uint8_t lo = 0x80, hi = 0xBF;
+        if (b >= 0xC2 && b <= 0xDF) {
+            need = 1;
+        } else if (b >= 0xE0 && b <= 0xEF) {
+            need = 2;
+            if (b == 0xE0) lo = 0xA0;
+            if (b == 0xED) hi = 0x9F;
+        } else if (b >= 0xF0 && b <= 0xF4) {
+            need = 3;
+            if (b == 0xF0) lo = 0x90;
+            if (b == 0xF4) hi = 0x8F;
+        } else {
+            utf8_put(out, &out_len, replacement, 3);
+            *replaced = true;
+            i++;
+            continue;
+        }
+        size_t j = i + 1;
+        while (need > 0 && j < len && in[j] >= lo && in[j] <= hi) {
+            lo = 0x80;
+            hi = 0xBF;
+            need--;
+            j++;
+        }
+        if (need == 0) {
+            utf8_put(out, &out_len, in + i, j - i);
+        } else if (j == len && hold_tail) {
+            *tail = len - i;
+            break;
+        } else {
+            /* One U+FFFD for the valid prefix; a byte that broke it starts over. */
+            utf8_put(out, &out_len, replacement, 3);
+            *replaced = true;
+        }
+        i = j;
     }
     return out_len;
+}
+
+bool mik__utf8_has_lone_surrogate(const uint8_t* p, size_t len) {
+    for (size_t i = 0; i + 2 < len; i++) {
+        if (p[i] == 0xED && p[i + 1] >= 0xA0) return true;
+    }
+    return false;
+}
+
+void mik__utf8_replace_lone_surrogates(uint8_t* p, size_t len) {
+    for (size_t i = 0; i + 2 < len; i++) {
+        if (p[i] == 0xED && p[i + 1] >= 0xA0) {
+            p[i] = 0xEF;
+            p[i + 1] = 0xBF;
+            p[i + 2] = 0xBD;
+            i += 2;
+        }
+    }
 }
 
 static JSValue mik__text_decoder_decode(JSContext* ctx, JSValue this_val, int argc,
@@ -219,21 +242,30 @@ static JSValue mik__text_decoder_decode(JSContext* ctx, JSValue this_val, int ar
     /* Valid input (the usual case) becomes a string as is; only invalid input
      * pays for a repaired copy, sized by the counting pass. */
     size_t tail = 0;
-    size_t out_len = mik__utf8_replace(input, total, stream, nullptr, &tail);
+    bool replaced = false;
+    size_t out_len = mik__utf8_replace(input, total, stream, nullptr, &tail, &replaced);
     size_t used = total - tail;
-    JSValue ret;
-    if (out_len == used) {
-        ret = JS_NewStringLen(ctx, (const char*)input, used);
-    } else {
-        uint8_t* out = static_cast<uint8_t*>(js_malloc(ctx, out_len));
+    const uint8_t* text = input;
+    uint8_t* out = nullptr;
+    if (replaced) {
+        out = static_cast<uint8_t*>(js_malloc(ctx, out_len));
         if (!out) {
             if (heap_input) js_free(ctx, heap_input);
             return JS_EXCEPTION;
         }
-        mik__utf8_replace(input, total, stream, out, &tail);
-        ret = JS_NewStringLen(ctx, (const char*)out, out_len);
-        js_free(ctx, out);
+        mik__utf8_replace(input, total, stream, out, &tail, &replaced);
+        text = out;
     }
+    /* A byte-order mark at the start of the stream is not part of the text. */
+    if (!state->bom_seen && out_len >= 3 && text[0] == 0xEF && text[1] == 0xBB &&
+        text[2] == 0xBF) {
+        text += 3;
+        out_len -= 3;
+    }
+    if (used > 0) state->bom_seen = true;
+    if (!stream) state->bom_seen = false;
+    JSValue ret = JS_NewStringLen(ctx, (const char*)text, out_len);
+    if (out) js_free(ctx, out);
     if (tail) memcpy(state->pending, input + used, tail);
     state->pending_len = (uint8_t)tail;
     if (heap_input) js_free(ctx, heap_input);

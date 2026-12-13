@@ -447,7 +447,7 @@ TEST_CASE("invalid UTF-8 becomes replacement characters" * doctest::test_suite("
     CHECK(te_global("__surrogate") == "���");
     CHECK(te_global("__tooBig") == "����");
     CHECK(te_global("__badLead") == "�B");
-    CHECK(te_global("__truncated") == "��"); /* one U+FFFD per consumed byte */
+    CHECK(te_global("__truncated") == "�"); /* one U+FFFD for the incomplete sequence */
     CHECK(te_global("__valid4") == "😀");
     teardown();
 }
@@ -553,5 +553,39 @@ TEST_CASE("TextDecoder.decode reads options before the input bytes" *
     JS_FreeCString(ctx, str);
     JS_FreeValue(ctx, r);
     CHECK((out == "decoded 0" || out == "TypeError"));
+    teardown();
+}
+
+TEST_CASE("encoding follows WHATWG for no input, lone surrogates and the BOM" *
+          doctest::test_suite("text_encoding")) {
+    setup();
+    te_run("const enc = new TextEncoder()\n"
+           "const hex = (u8) => Array.from(u8, (b) => b.toString(16)).join(' ')\n"
+           "globalThis.__none = hex(enc.encode())\n"
+           "globalThis.__lone = hex(enc.encode('a\\ud800b\\udc00'))\n"
+           "globalThis.__pair = hex(enc.encode('\\ud83d\\ude00'))\n"
+           "const d = (bytes) => new TextDecoder().decode(new Uint8Array(bytes))\n"
+           "globalThis.__subpart = d([0xE2, 0x82, 0x41])\n"
+           /* a 3-byte prefix: its U+FFFD is the same length as the bytes */
+           "globalThis.__sameLen = d([0xF0, 0x90, 0x80, 0x41])\n"
+           "globalThis.__sameLenEnd = d([0xF0, 0x90, 0x80])\n"
+           "globalThis.__bom = d([0xEF, 0xBB, 0xBF, 0x41])\n"
+           "globalThis.__bomTwice = d([0xEF, 0xBB, 0xBF, 0xEF, 0xBB, 0xBF])\n"
+           "const dec = new TextDecoder()\n"
+           "let s = dec.decode(new Uint8Array([0xEF, 0xBB]), {stream: true})\n"
+           "s += dec.decode(new Uint8Array([0xBF, 0x41]), {stream: true})\n"
+           "s += dec.decode(new Uint8Array([0xEF, 0xBB, 0xBF]))\n"
+           "s += '|' + dec.decode(new Uint8Array([0xEF, 0xBB, 0xBF, 0x42]))\n"
+           "globalThis.__streamed = s\n");
+    CHECK(te_global("__none") == "");
+    CHECK(te_global("__lone") == "61 ef bf bd 62 ef bf bd");
+    CHECK(te_global("__pair") == "f0 9f 98 80");
+    CHECK(te_global("__subpart") == "\xEF\xBF\xBD" "A");
+    CHECK(te_global("__sameLen") == "\xEF\xBF\xBD" "A");
+    CHECK(te_global("__sameLenEnd") == "\xEF\xBF\xBD");
+    CHECK(te_global("__bom") == "A");
+    CHECK(te_global("__bomTwice") == "\xEF\xBB\xBF");
+    /* stripped once per stream, even split across chunks; a new decode() starts over */
+    CHECK(te_global("__streamed") == "A\xEF\xBB\xBF|B");
     teardown();
 }

@@ -708,14 +708,21 @@ TEST_CASE("text() and json() repair invalid UTF-8 like the runtime's TextDecoder
         /* {"a":"<0xff>"} */
         const json = await make([0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xff, 0x22, 0x7d]).json()
         const bad = await make([0x7b, 0xff]).json()
+        /* a 3-byte invalid prefix: its U+FFFD is the same length */
+        const same = await make([0xf0, 0x90, 0x80, 0x41]).text()
+        /* a leading BOM is dropped: {"b":1} */
+        const bom = await make([0xef, 0xbb, 0xbf, 0x7b, 0x22, 0x62, 0x22, 0x3a, 0x31, 0x7d]).json()
         __finish({
           text: text.ok ? text.value : 'FAIL',
           json: json.ok ? json.value : 'FAIL',
           badName: bad.ok ? 'FAIL' : bad.error.name,
+          same: same.ok ? same.value : 'FAIL',
+          bom: bom.ok ? bom.value : 'FAIL',
         })
     )JS"));
-    CHECK_EQ(f.result(), "{\"text\":\"a\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\","
-                         "\"json\":{\"a\":\"\xef\xbf\xbd\"},\"badName\":\"InvalidJson\"}");
+    CHECK_EQ(f.result(), "{\"text\":\"a\xef\xbf\xbd\xef\xbf\xbd\","
+                         "\"json\":{\"a\":\"\xef\xbf\xbd\"},\"badName\":\"InvalidJson\","
+                         "\"same\":\"\xef\xbf\xbd" "A\",\"bom\":{\"b\":1}}");
 }
 
 TEST_CASE("a 64 KB body drains through bytes(), text() and json()" *

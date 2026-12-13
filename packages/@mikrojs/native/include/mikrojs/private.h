@@ -233,12 +233,19 @@ const char* mik__firmware_name(void);
  * never NULL. */
 const char* mik__board_name(void);
 void mik__text_encoding_init(JSContext* ctx, JSValue global);
-/* UTF-8 pass shared by TextDecoder and the http body drain: each invalid byte
- * becomes U+FFFD. A null `out` only counts; returns the output length. With
- * `hold_tail`, an incomplete final sequence is left out and its byte count
- * stored in *tail. */
+/* UTF-8 pass shared by TextDecoder and the http body drain: each maximal
+ * invalid subpart becomes one U+FFFD, as in WHATWG decoding. A null `out` only
+ * counts; returns the output length. With `hold_tail`, an incomplete final
+ * sequence is left out and its byte count stored in *tail. *replaced reports
+ * whether anything was replaced: the length alone can't tell, since a 3-byte
+ * invalid prefix and its U+FFFD are the same size. */
 size_t mik__utf8_replace(const uint8_t* in, size_t len, bool hold_tail, uint8_t* out,
-                         size_t* tail);
+                         size_t* tail, bool* replaced);
+/* QuickJS encodes a lone surrogate as a 3-byte ED A0..BF sequence, which is
+ * not UTF-8. The first reports whether `p` has one; the second replaces each
+ * with U+FFFD (also 3 bytes) in place. */
+bool mik__utf8_has_lone_surrogate(const uint8_t* p, size_t len);
+void mik__utf8_replace_lone_surrogates(uint8_t* p, size_t len);
 void mik__abort_init(JSContext* ctx, JSValue global_obj);
 
 [[nodiscard]] JSValue mik_new_error(JSContext* ctx, int err);
