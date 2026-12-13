@@ -138,6 +138,58 @@ TEST_CASE("Module import.meta.main is true for entry module" * doctest::test_sui
     MIK_FreeRuntime(mik_rt);
 }
 
+TEST_CASE("import.meta setup rejects a module path too long for its buffer" *
+          doctest::test_suite("modules")) {
+    const auto mik_rt = MIK_NewRuntime();
+    const auto ctx = MIK_GetJSContext(mik_rt);
+
+    std::string name = "/" + std::string(PATH_MAX + 16, 'a') + ".js";
+    const char* code = "export {};";
+    JSValue mod = JS_Eval(ctx, code, strlen(code), name.c_str(),
+                          JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    REQUIRE_FALSE(JS_IsException(mod));
+
+    CHECK_EQ(js_module_set_import_meta(ctx, mod, true, true), -1);
+    JSValue exc = JS_GetException(ctx);
+    CHECK(JS_IsError(exc));
+    JSValue msg = JS_GetPropertyStr(ctx, exc, "message");
+    const char* msg_str = JS_ToCString(ctx, msg);
+    REQUIRE(msg_str != nullptr);
+    CHECK(strstr(msg_str, "module path too long") != nullptr);
+    JS_FreeCString(ctx, msg_str);
+    JS_FreeValue(ctx, msg);
+    JS_FreeValue(ctx, exc);
+    JS_FreeValue(ctx, mod);
+
+    MIK_FreeRuntime(mik_rt);
+}
+
+TEST_CASE("import.meta setup fills url and paths for a module that fits" *
+          doctest::test_suite("modules")) {
+    const auto mik_rt = MIK_NewRuntime();
+    const auto ctx = MIK_GetJSContext(mik_rt);
+
+    const char* code =
+        "globalThis.__meta = [import.meta.url, import.meta.path, import.meta.dirname, "
+        "import.meta.basename].join('|');";
+    JSValue ret = MIK_EvalModuleContent(ctx, "/test/dir/main.js", code, strlen(code));
+    REQUIRE_FALSE(JS_IsException(ret));
+    JS_FreeValue(ctx, ret);
+    mik__execute_jobs(ctx);
+
+    JSValue global = JS_GetGlobalObject(ctx);
+    JSValue meta = JS_GetPropertyStr(ctx, global, "__meta");
+    const char* meta_str = JS_ToCString(ctx, meta);
+    REQUIRE(meta_str != nullptr);
+    CHECK_EQ(std::string(meta_str),
+             "file:///test/dir/main.js|/test/dir/main.js|/test/dir|main.js");
+    JS_FreeCString(ctx, meta_str);
+    JS_FreeValue(ctx, meta);
+    JS_FreeValue(ctx, global);
+
+    MIK_FreeRuntime(mik_rt);
+}
+
 TEST_CASE("Bytecode roundtrip preserves filename for dynamic import" * doctest::test_suite("modules")) {
     JSRuntime* rt = JS_NewRuntime();
     JSContext* ctx = JS_NewContext(rt);

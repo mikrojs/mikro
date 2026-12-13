@@ -393,12 +393,11 @@ JSModuleDef* mik_module_loader(JSContext* ctx, const char* module_name, void* op
 
 int js_module_set_import_meta(JSContext* ctx, JSValue func_val, bool use_realpath, bool is_main) {
     JSModuleDef* m;
-    char buf[PATH_MAX + 16] = {0};
+    char buf[PATH_MAX + 16];
     JSValue meta_obj;
     JSAtom module_name_atom;
     const char* module_name;
-    char module_dirname[PATH_MAX] = {0};
-    char module_basename[PATH_MAX] = {0};
+    int len;
 
     CHECK_EQ(JS_VALUE_GET_TAG(func_val), JS_TAG_MODULE);
     m = static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(func_val));
@@ -414,25 +413,17 @@ int js_module_set_import_meta(JSContext* ctx, JSValue func_val, bool use_realpat
         /* On LittleFS paths are already absolute, so construct file:// URL directly.
          * A rooted module name is relative to the app dir; the url and paths carry
          * the dir, so they work as JS fs paths. */
-        js__pstrcpy(buf, sizeof(buf), "file://");
         MIKRuntime* rt = MIK_GetRuntime(ctx);
-        if (rt && rt->app_dir && module_name[0] == MIK__PATHSEP) {
-            js__pstrcat(buf, sizeof(buf), rt->app_dir);
-        }
-        js__pstrcat(buf, sizeof(buf), module_name);
-
-        /* Extract dirname and basename from the absolute path */
-        const char* start = buf + 7; /* skip file:// */
-        const char* p = strrchr(start, MIK__PATHSEP);
-        if (p) {
-            strncpy(module_dirname, start, p - start);
-            strcpy(module_basename, p + 1);
-        } else {
-            module_dirname[0] = '\0';
-            strcpy(module_basename, start);
-        }
+        const char* app_dir =
+            rt && rt->app_dir && module_name[0] == MIK__PATHSEP ? rt->app_dir : "";
+        len = snprintf(buf, sizeof(buf), "file://%s%s", app_dir, module_name);
     } else {
-        js__pstrcpy(buf, sizeof(buf), module_name);
+        len = snprintf(buf, sizeof(buf), "%s", module_name);
+    }
+    if (len < 0 || static_cast<size_t>(len) >= sizeof(buf)) {
+        JS_ThrowRangeError(ctx, "module path too long: %s", module_name);
+        JS_FreeCString(ctx, module_name);
+        return -1;
     }
 
     JS_FreeCString(ctx, module_name);
@@ -444,12 +435,16 @@ int js_module_set_import_meta(JSContext* ctx, JSValue func_val, bool use_realpat
     JS_DefinePropertyValueStr(ctx, meta_obj, "url", JS_NewString(ctx, buf), JS_PROP_C_W_E);
     JS_DefinePropertyValueStr(ctx, meta_obj, "main", JS_NewBool(ctx, is_main), JS_PROP_C_W_E);
     if (use_realpath) {
-        JS_DefinePropertyValueStr(ctx, meta_obj, "dirname", JS_NewString(ctx, module_dirname),
+        /* Split the absolute path (after file://) at its last separator */
+        const char* path = buf + 7;
+        const char* sep = strrchr(path, MIK__PATHSEP);
+        size_t dirname_len = sep ? static_cast<size_t>(sep - path) : 0;
+        const char* basename = sep ? sep + 1 : path;
+        JS_DefinePropertyValueStr(ctx, meta_obj, "dirname",
+                                  JS_NewStringLen(ctx, path, dirname_len), JS_PROP_C_W_E);
+        JS_DefinePropertyValueStr(ctx, meta_obj, "basename", JS_NewString(ctx, basename),
                                   JS_PROP_C_W_E);
-        JS_DefinePropertyValueStr(ctx, meta_obj, "basename", JS_NewString(ctx, module_basename),
-                                  JS_PROP_C_W_E);
-        JS_DefinePropertyValueStr(ctx, meta_obj, "path", JS_NewString(ctx, buf + 7),
-                                  JS_PROP_C_W_E);
+        JS_DefinePropertyValueStr(ctx, meta_obj, "path", JS_NewString(ctx, path), JS_PROP_C_W_E);
     }
     /* Set import.meta.env from cached frozen env object. */
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
