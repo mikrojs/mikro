@@ -13,6 +13,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "lwip/sockets.h"
 #include "mik_http_internal.h"
 #include "mikrojs/value.h"
 #include "private.h"
@@ -54,7 +55,8 @@ struct MIKHttpTaskArgs {
     MIKHttpRequest req;
     QueueHandle_t result_queue;
     SemaphoreHandle_t inflight;
-    std::atomic<bool>* cancelled;
+    SemaphoreHandle_t sock_mutex;
+    MIKHttpConn* conn;
 };
 
 static esp_http_client_method_t mik__method_from_string(const char* method) {
@@ -165,7 +167,15 @@ static void mik__post_error(QueueHandle_t q, uint32_t id, const char* msg, bool 
 }
 
 static bool mik__task_cancelled(MIKHttpTaskArgs* args) {
-    return args->cancelled->load(std::memory_order_relaxed);
+    return args->conn->cancelled.load(std::memory_order_relaxed);
+}
+
+/* Set the fd that cancel() may shut down. Under the mutex, so cancel() never
+ * shuts down a descriptor this task closed and the OS handed out again. */
+static void mik__publish_fd(MIKHttpTaskArgs* args, int fd) {
+    xSemaphoreTake(args->sock_mutex, portMAX_DELAY);
+    args->conn->fd = fd;
+    xSemaphoreGive(args->sock_mutex);
 }
 
 /* Heap headroom note: sequential HTTPS requests on a 260KB heap produce
@@ -190,10 +200,8 @@ static void mik__http_task(void* arg) {
     esp_http_client_config_t config = {};
     config.url = args->req.url;
     config.method = args->req.method;
-    // 10s socket-level timeout. Lower than the default 30s so that a
-    // blocking read can't hold the BG task hostage past any reasonable
-    // JS-level timeoutMs (our cancel polling can't interrupt a blocking
-    // read — it only checks between reads).
+    // 10s socket-level timeout, lower than the default 30s: cancel() can't
+    // interrupt connect or the TLS handshake, which wait for it.
     config.timeout_ms = 10000;
     config.disable_auto_redirect = false;
     config.max_redirection_count = 10;
@@ -259,6 +267,9 @@ static void mik__http_task(void* arg) {
             have_error = true;
             goto cleanup;
         }
+
+        /* The client never reconnects after open, so the fd is valid until cleanup. */
+        mik__publish_fd(args, esp_http_client_get_socket(client));
 
         if (mik__task_cancelled(args)) {
             cancelled = true;
@@ -354,10 +365,16 @@ static void mik__http_task(void* arg) {
     }
 
 cleanup:
+    mik__publish_fd(args, -1);
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
 
 done:
+    /* A read woken by cancel()'s shutdown() fails like a network error. */
+    if (have_error && mik__task_cancelled(args)) {
+        cancelled = true;
+        have_error = false;
+    }
     if (cancelled) {
         if (!headers_posted) {
             mik__http_free_headers(event_data.headers, event_data.header_count);
@@ -373,11 +390,11 @@ done:
     }
 
     mik__http_free_request(&args->req);
-    /* Ownership of the `cancelled` atomic transfers to the JS side once the
+    /* Ownership of `conn` transfers to the JS side once the
      * terminal message is posted. The BG task no longer reads it after this
      * point, so it's safe for JS (consume / pending_drop / destroy) to free
      * it whenever it sees fit — and JS holding the pointer via
-     * pending[].cancelled guarantees there's no UAF window when JS calls
+     * pending[].conn guarantees there's no UAF window when JS calls
      * cancel() between our xQueueSend and vTaskDelete. */
     free(args);
     vTaskDelete(nullptr);
@@ -404,8 +421,8 @@ static void mik__free_queued_msg(MIKHttpQueuedMsg* m) {
  * to free them defensively. */
 static void mik__pending_drop(MIKHttpState* state, size_t idx) {
     MIKHttpPending* p = &state->pending[idx];
-    delete p->cancelled;
-    p->cancelled = nullptr;
+    delete p->conn;
+    p->conn = nullptr;
     MIKHttpQueuedMsg* m = p->queue_head;
     while (m) {
         MIKHttpQueuedMsg* next = m->next;
@@ -501,6 +518,17 @@ static bool mik__enqueue_msg(MIKHttpPending* p, const MIKHttpMsg& m) {
     return true;
 }
 
+/* Mark a request cancelled and shut its socket down, which wakes a worker
+ * blocked on it. The worker still closes the socket itself. */
+static void mik__cancel_pending(MIKHttpState* state, MIKHttpPending* p) {
+    p->js_cancelled = true;
+    if (!p->conn) return;
+    p->conn->cancelled.store(true, std::memory_order_relaxed);
+    xSemaphoreTake(state->sock_mutex, portMAX_DELAY);
+    if (p->conn->fd >= 0) shutdown(p->conn->fd, SHUT_RDWR);
+    xSemaphoreGive(state->sock_mutex);
+}
+
 /* ── Native requests ───────────────────────────────────────────────── */
 /* Native code (the OTA client) shares this module's task, TLS setup, inflight
  * ceiling and chunk budget rather than standing up a second esp_http_client
@@ -559,26 +587,27 @@ uint32_t mik__http_start_native(MIKRuntime* rt, const MIKHttpNativeRequest* spec
             ? esp_timer_get_time() + static_cast<int64_t>(spec->timeout_ms) * 1000
             : 0;
 
-    auto* cancelled = new std::atomic<bool>(false);
-    pending.cancelled = cancelled;
+    auto* conn = new MIKHttpConn;
+    pending.conn = conn;
 
     auto* task_args = static_cast<MIKHttpTaskArgs*>(malloc(sizeof(MIKHttpTaskArgs)));
     if (!task_args) {
         mik__http_free_request(&req);
-        delete cancelled;
+        delete conn;
         return 0;
     }
     task_args->id = pending.id;
     task_args->req = req;
     task_args->result_queue = state->result_queue;
     task_args->inflight = state->inflight;
-    task_args->cancelled = cancelled;
+    task_args->sock_mutex = state->sock_mutex;
+    task_args->conn = conn;
 
     if (xTaskCreate(mik__http_task, "mik_http", MIK_HTTP_TASK_STACK_SIZE, task_args,
                     tskIDLE_PRIORITY + 1, nullptr) != pdPASS) {
         mik__http_free_request(&task_args->req);
         free(task_args);
-        delete cancelled;
+        delete conn;
         return 0;
     }
 
@@ -591,12 +620,11 @@ void mik__http_cancel_native(MIKRuntime* rt, uint32_t id) {
     MIKHttpState* state = mik__http_st(rt);
     MIKHttpPending* p = mik__find_pending(state, id);
     if (!p || !p->sink.done) return;
-    if (p->cancelled) p->cancelled->store(true, std::memory_order_relaxed);
+    mik__cancel_pending(state, p);
     /* Stop delivering entirely: the task still emits a terminal message, which
      * the consume loop then drops along with the pending entry. */
     p->sink.headers = nullptr;
     p->sink.data = nullptr;
-    p->js_cancelled = true;
 }
 
 static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSValue* argv) {
@@ -701,8 +729,8 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
 
     MIKHttpPending pending = {};
     pending.id = mik__http_st(mik_rt)->next_id++;
-    JSValue headers_promise = MIK_InitPromise(ctx, &pending.headers_promise);
-    if (JS_IsException(headers_promise)) {
+    MIKValue headers_promise(ctx, MIK_InitPromise(ctx, &pending.headers_promise));
+    if (JS_IsException(headers_promise.get())) {
         /* OOM building the promise. Nothing is registered yet, so just free the
          * request and propagate. Do NOT register this pending entry: its
          * headers_promise.rfuncs are unwritten on failure, and a later
@@ -711,28 +739,29 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
         return JS_EXCEPTION;
     }
 
-    auto* cancelled = new std::atomic<bool>(false);
-    pending.cancelled = cancelled;
+    auto* conn = new MIKHttpConn;
+    pending.conn = conn;
 
     auto* task_args = static_cast<MIKHttpTaskArgs*>(malloc(sizeof(MIKHttpTaskArgs)));
     if (!task_args) {
         mik__http_free_request(&req);
         MIK_FreePromise(ctx, &pending.headers_promise);
-        delete cancelled;
+        delete conn;
         return JS_ThrowOutOfMemory(ctx);
     }
     task_args->id = pending.id;
     task_args->req = req;
     task_args->result_queue = mik__http_st(mik_rt)->result_queue;
     task_args->inflight = mik__http_st(mik_rt)->inflight;
-    task_args->cancelled = cancelled;
+    task_args->sock_mutex = mik__http_st(mik_rt)->sock_mutex;
+    task_args->conn = conn;
 
     BaseType_t ret = xTaskCreate(mik__http_task, "mik_http", MIK_HTTP_TASK_STACK_SIZE, task_args,
                                  tskIDLE_PRIORITY + 1, nullptr);
     if (ret != pdPASS) {
         mik__http_free_request(&task_args->req);
         free(task_args);
-        delete cancelled;
+        delete conn;
         MIK_FreePromise(ctx, &pending.headers_promise);
         return mik__result_err_named(ctx, "Network",
                                      "failed to create HTTP background task");
@@ -743,7 +772,7 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
     JSValue obj = JS_NewObject(ctx);
     JS_DefinePropertyValueStr(ctx, obj, "ok", JS_TRUE, JS_PROP_C_W_E);
     JS_DefinePropertyValueStr(ctx, obj, "id", JS_NewUint32(ctx, pending.id), JS_PROP_C_W_E);
-    JS_DefinePropertyValueStr(ctx, obj, "headers", headers_promise, JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(ctx, obj, "headers", headers_promise.release(), JS_PROP_C_W_E);
     return obj;
 }
 
@@ -867,10 +896,7 @@ static JSValue mik__http_cancel(JSContext* ctx, JSValue this_val, int argc, JSVa
     MIKHttpState* state = mik__http_st(mik_rt);
     for (size_t i = 0; i < state->pending_count; i++) {
         if (state->pending[i].id == id) {
-            if (state->pending[i].cancelled) {
-                state->pending[i].cancelled->store(true, std::memory_order_relaxed);
-            }
-            state->pending[i].js_cancelled = true;
+            mik__cancel_pending(state, &state->pending[i]);
             return JS_UNDEFINED;
         }
     }
@@ -921,7 +947,9 @@ static void mik__http_ensure_initialized(JSContext* ctx) {
     state->inflight =
         xSemaphoreCreateCounting(MIK_HTTP_MAX_CHUNKS_INFLIGHT, MIK_HTTP_MAX_CHUNKS_INFLIGHT);
     CHECK_NOT_NULL(state->result_queue);
+    state->sock_mutex = xSemaphoreCreateMutex();
     CHECK_NOT_NULL(state->inflight);
+    CHECK_NOT_NULL(state->sock_mutex);
     mik__http_st(mik_rt) = state;
 }
 
@@ -983,9 +1011,8 @@ void mik__http_consume(JSContext* ctx) {
          * JS branch, onto promises a native entry never created. */
         p->sink.headers = nullptr;
         p->sink.data = nullptr;
-        p->js_cancelled = true;
         p->deadline_us = 0;
-        if (p->cancelled) p->cancelled->store(true, std::memory_order_relaxed);
+        mik__cancel_pending(state, p);
         sink.done(sink.user_data, 0, "timeout");
     }
 
@@ -1105,11 +1132,11 @@ void mik__http_consume(JSContext* ctx) {
             /* chunk_data / error_message ownership transferred to queue entry
              * (or already freed on the OOM drop above). */
             /* Terminal message means the background task has exited its loop
-             * and will never read the shared cancelled atomic again. Free and
+             * and will never read the shared conn again. Free and
              * null it so destroy/cancel don't touch stale memory. */
             if (msg.kind == MIK_HTTP_MSG_END || msg.kind == MIK_HTTP_MSG_ERROR) {
-                delete p->cancelled;
-                p->cancelled = nullptr;
+                delete p->conn;
+                p->conn = nullptr;
             }
         }
     }
@@ -1125,9 +1152,8 @@ void mik__http_destroy(JSContext* ctx) {
     /* Signal all pending requests to cancel so background tasks clean up. */
     size_t remaining = 0;
     for (size_t i = 0; i < state->pending_count; i++) {
-        if (state->pending[i].cancelled) {
-            state->pending[i].cancelled->store(true, std::memory_order_relaxed);
-            state->pending[i].js_cancelled = true;
+        if (state->pending[i].conn) {
+            mik__cancel_pending(state, &state->pending[i]);
             remaining++;
         }
     }
@@ -1154,8 +1180,8 @@ void mik__http_destroy(JSContext* ctx) {
      * promises that were never resolved. */
     for (size_t i = 0; i < state->pending_count; i++) {
         MIKHttpPending* p = &state->pending[i];
-        delete p->cancelled;
-        p->cancelled = nullptr;
+        delete p->conn;
+        p->conn = nullptr;
         MIKHttpQueuedMsg* m = p->queue_head;
         while (m) {
             MIKHttpQueuedMsg* next = m->next;
@@ -1169,6 +1195,7 @@ void mik__http_destroy(JSContext* ctx) {
 
     vQueueDelete(state->result_queue);
     vSemaphoreDelete(state->inflight);
+    vSemaphoreDelete(state->sock_mutex);
     delete state;
     mik__http_st(mik_rt) = nullptr;
 }

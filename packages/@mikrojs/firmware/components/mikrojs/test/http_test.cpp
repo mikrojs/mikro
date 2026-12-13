@@ -1,8 +1,12 @@
+#include <unistd.h>
+
 #include <atomic>
 
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
+#include "lwip/sockets.h"
 #include "mik_http_internal.h"
 #include "mikrojs.h"
 #include "mikrojs/value.h"
@@ -206,7 +210,7 @@ TEST_CASE("http consume with no messages is a no-op", "[http]") {
 /* ── Streaming protocol tests ─────────────────────────────────────── */
 
 /* Seed a pending entry that isn't backed by a real background task.
- * The `cancelled` flag is intentionally null so `mik__http_destroy`
+ * `conn` is intentionally null so `mik__http_destroy`
  * doesn't wait for a terminator message that will never arrive.
  * Tests that exercise the cancel path allocate it themselves. */
 static JSValue seed_pending(uint32_t* out_id) {
@@ -434,12 +438,12 @@ TEST_CASE("cancel sets the pending cancelled flag", "[http]") {
         if (mik__http(rt)->pending[i].id == id) p = &mik__http(rt)->pending[i];
     }
     bool foundPending = (p != nullptr);
-    /* Allocate the cancel flag that a real background task would own.
+    /* Allocate the conn that a real background task would share.
      * Ownership transfers to the pending entry: mik__pending_drop (called
      * from the ERROR-before-HEADERS path in mik__http_consume below) will
      * free it. Do not delete it from the test. */
-    auto* flag = new std::atomic<bool>(false);
-    if (p) p->cancelled = flag;
+    auto* conn = new MIKHttpConn;
+    if (p) p->conn = conn;
 
     /* JS calls cancel(id) and also awaits nextMessage so the pending entry
      * drains cleanly once we simulate the task's ERROR response. */
@@ -450,7 +454,7 @@ TEST_CASE("cancel sets the pending cancelled flag", "[http]") {
              "(async () => { await nextMessage(%u); })();",
              id, id);
     eval_module(code);
-    bool flagAfterCancel = flag->load();
+    bool flagAfterCancel = conn->cancelled.load();
 
     /* Simulate the task posting an error after seeing the cancelled flag.
      * consume resolves via the pre-headers-error path and drops the pending. */
@@ -480,7 +484,7 @@ static void native_sink_done(void*, int status, const char* error_msg) {
 
 /* Install a native pending whose deadline has already passed, the way
  * mik__http_start_native would minus the background task. Ownership of
- * `cancelled` transfers to the entry; mik__pending_drop frees it. */
+ * `conn` transfers to the entry; mik__pending_drop frees it. */
 static uint32_t seed_expired_native_pending() {
     native_done_calls = 0;
     native_done_status = -1;
@@ -489,7 +493,7 @@ static uint32_t seed_expired_native_pending() {
     MIKHttpState* state = mik__http(rt);
     MIKHttpPending p = {};
     p.id = state->next_id++;
-    p.cancelled = new std::atomic<bool>(false);
+    p.conn = new MIKHttpConn;
     p.sink.done = native_sink_done;
     p.deadline_us = 1; /* in the past for any running device */
     state->pending[state->pending_count++] = p;
@@ -545,6 +549,72 @@ TEST_CASE("destroy skips promises on a timed-out native request", "[http]") {
     teardown();
 
     TEST_ASSERT_EQUAL(1, callsBeforeTeardown);
+}
+
+/* A loopback listener that accepts and never answers parks a real worker in
+ * fetch_headers, where only shutdown() wakes it before the 10 s socket timeout. */
+TEST_CASE("cancel wakes a native request blocked on the socket", "[http]") {
+    setup();
+    ensure_http_initialized();
+    native_done_calls = 0;
+
+    int listener = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in addr = {};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t addr_len = sizeof(addr);
+    bool listening = listener >= 0 &&
+                     bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0 &&
+                     listen(listener, 1) == 0 &&
+                     getsockname(listener, reinterpret_cast<sockaddr*>(&addr), &addr_len) == 0;
+
+    char url[48];
+    snprintf(url, sizeof(url), "http://127.0.0.1:%u/", ntohs(addr.sin_port));
+    MIKHttpNativeRequest req = {};
+    req.url = url;
+    req.method = "GET";
+    MIKHttpNativeSink sink = {};
+    sink.done = native_sink_done;
+    uint32_t id = listening ? mik__http_start_native(rt, &req, &sink) : 0;
+
+    /* Wait for the request bytes: the worker has then written and moves on to
+     * fetch_headers. The delay lets it get past its last cancel check. */
+    int server = -1;
+    bool gotRequest = false;
+    if (id) {
+        timeval tv = {5, 0};
+        fd_set fds;
+        FD_ZERO(&fds);
+        FD_SET(listener, &fds);
+        if (select(listener + 1, &fds, nullptr, nullptr, &tv) == 1) {
+            server = accept(listener, nullptr, nullptr);
+        }
+        if (server >= 0) {
+            setsockopt(server, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+            char buf[64];
+            gotRequest = recv(server, buf, sizeof(buf), 0) > 0;
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+
+    int64_t start_us = esp_timer_get_time();
+    if (id) mik__http_cancel_native(rt, id);
+    while (mik__http(rt)->pending_count > 0 && esp_timer_get_time() - start_us < 5000000) {
+        mik__http_consume(ctx);
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    size_t pendingCount = mik__http(rt)->pending_count;
+    int doneCalls = native_done_calls;
+
+    if (server >= 0) close(server);
+    if (listener >= 0) close(listener);
+    teardown();
+
+    TEST_ASSERT_TRUE_MESSAGE(listening, "loopback listener");
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(0, id, "request started");
+    TEST_ASSERT_TRUE_MESSAGE(gotRequest, "worker sent its request");
+    TEST_ASSERT_EQUAL_MESSAGE(0, pendingCount, "worker ended long before the socket timeout");
+    TEST_ASSERT_EQUAL_MESSAGE(0, doneCalls, "a cancelled native request never calls back");
 }
 
 TEST_CASE("the http module slot is stable across runtimes", "[http]") {
