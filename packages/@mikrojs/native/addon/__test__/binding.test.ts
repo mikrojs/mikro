@@ -76,6 +76,27 @@ describe('MikroRuntime', () => {
     expect(() => runtime!.evalModule('/nonexistent.js')).toThrow()
   })
 
+  // Formatting the error used to read properties of a primitive or run a
+  // throwing getter and leave that exception pending; the next loop pass then
+  // reported it as uncaught and returned nonzero.
+  it('reports odd thrown values without leaving an exception pending', () => {
+    runtime = new MikroRuntime()
+    const throws = [
+      'throw null',
+      'throw undefined',
+      "throw Symbol('s')",
+      "throw {get name() { throw new Error('inner') }, message: 'outer'}",
+    ]
+    for (const code of throws) {
+      expect(() => runtime!.evalScript(code)).toThrow()
+      expect(runtime.loopOnce()).toBe(0)
+    }
+    expect(() => runtime!.evalScript(throws[3]!)).toThrow('outer')
+    // evalForRepl also leaves the async wrapper's rejection unhandled, so only
+    // the error text is checked here.
+    expect(() => runtime!.evalForRepl(throws[3]!)).toThrow('outer')
+  })
+
   it('mikro/result prototype methods work end-to-end', () => {
     mkdirSync(TEST_DIR, {recursive: true})
 

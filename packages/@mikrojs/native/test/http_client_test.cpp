@@ -831,6 +831,31 @@ TEST_CASE("makeResponse close() invokes the underlying iterator return()" *
     CHECK_EQ(f.result(), R"({"returned":1,"thrown":"BodyConsumed"})");
 }
 
+/* A throwing `return` getter used to resolve close() and leave the
+ * exception pending. */
+TEST_CASE("makeResponse close() rejects when the iterator's return getter throws" *
+          doctest::test_suite("http_client")) {
+    HttpFixture f;
+    REQUIRE(f.run(R"JS(
+        const body = {
+          [Symbol.asyncIterator]() {
+            return {
+              next: async () => ({done: true, value: undefined}),
+              get return() { throw new Error('r') },
+            }
+          },
+        }
+        const r = makeResponse({
+          status: 200, statusText: '', url: '', redirected: false, headers: [], body,
+        })
+        let closeError = ''
+        try { await r.close() } catch (e) { closeError = e.message }
+        __finish({closeError})
+    )JS"));
+    CHECK_EQ(f.result(), R"({"closeError":"r"})");
+    CHECK_FALSE(JS_HasException(f.ctx));
+}
+
 /* ── mikro/http/helpers: error values ───────────────────────────────────── */
 
 TEST_CASE("RequestError factories produce the tagged shapes" *
