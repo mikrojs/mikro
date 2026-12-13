@@ -17,10 +17,10 @@ import * as pathlib from 'node:path'
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
+import {firstMikroOnPath} from '../pkgManager.ts'
 import {
   completionHint,
   dismissShimTip,
-  firstMikroOnPath,
   installShim,
   isOnPath,
   noticeOutdatedShim,

@@ -1,5 +1,5 @@
 import pkg from 'mikro/package.json' with {type: 'json'}
-import {describe, expect, it} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {
   checkFirmwareCompat,
@@ -10,6 +10,14 @@ import {
 } from '../firmwareCompat.ts'
 
 const cliVersion = pkg.version
+
+// no `mikro` on the PATH, so the hints name the package manager
+beforeEach(() => {
+  vi.stubEnv('PATH', '')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 describe('checkFirmwareCompat', () => {
   it('returns "match" when device matches the CLI version exactly', () => {

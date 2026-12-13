@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process'
-import {readFileSync} from 'node:fs'
+import {existsSync, readFileSync} from 'node:fs'
 import * as pathlib from 'node:path'
 
 import {concat, Observable} from 'rxjs'
@@ -51,13 +51,39 @@ export class HookError extends UserError {
   }
 }
 
+/** The workspace `root` is in: the nearest folder at or above it with a
+ *  pnpm-workspace.yaml or a package.json that has `workspaces`. */
+function workspaceRoot(root: string): string | undefined {
+  for (let dir = root; ; dir = pathlib.dirname(dir)) {
+    if (existsSync(pathlib.join(dir, 'pnpm-workspace.yaml'))) return dir
+    try {
+      const pkg = JSON.parse(readFileSync(pathlib.join(dir, 'package.json'), 'utf-8')) as {
+        workspaces?: unknown
+      }
+      if (pkg.workspaces !== undefined) return dir
+    } catch {
+      // no package.json here, or not one to read
+    }
+    if (pathlib.dirname(dir) === dir) return undefined
+  }
+}
+
+/** The PATH a package manager gives a hook: the project's node_modules/.bin,
+ *  then the workspace root's. Also set when the shell helper started mikro. */
+export function hookPath(root: string, pathVar: string | undefined): string {
+  const bins = [pathlib.join(root, 'node_modules', '.bin')]
+  const workspace = workspaceRoot(root)
+  if (workspace !== undefined && workspace !== root) {
+    bins.push(pathlib.join(workspace, 'node_modules', '.bin'))
+  }
+  return [...bins, ...(pathVar ? [pathVar] : [])].join(pathlib.delimiter)
+}
+
 function runHook(command: string, cwd: string): Observable<HookEvent> {
   return new Observable<HookEvent>((subscriber) => {
     const abort = new AbortController()
-    // Prepend <projectRoot>/node_modules/.bin so `tsc`, `eslint`, etc.
-    // resolve without requiring `npx` / `pnpm exec` in the command string.
-    const binDir = pathlib.join(cwd, 'node_modules', '.bin')
-    const env = {...process.env, PATH: `${binDir}${pathlib.delimiter}${process.env.PATH ?? ''}`}
+    // So `tsc`, `eslint`, etc. resolve without `npx` / `pnpm exec` in the command
+    const env = {...process.env, PATH: hookPath(cwd, process.env.PATH)}
 
     subscriber.next({type: 'start', command})
 

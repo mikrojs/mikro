@@ -1,6 +1,10 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {chmodSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import * as pathlib from 'node:path'
 
-import {pmFromUserAgent, rerunCommand} from '../pkgManager.ts'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+
+import {mikroCommand, pmFromUserAgent, rerunCommand} from '../pkgManager.ts'
 
 const originalArgv = process.argv
 
@@ -9,6 +13,11 @@ function stubInvocation(opts: {argv: string[]; lifecycleEvent?: string; userAgen
   vi.stubEnv('npm_lifecycle_event', opts.lifecycleEvent)
   vi.stubEnv('npm_config_user_agent', opts.userAgent)
 }
+
+// no `mikro` on the PATH, whatever this machine has
+beforeEach(() => {
+  vi.stubEnv('PATH', '')
+})
 
 afterEach(() => {
   process.argv = originalArgv
@@ -64,6 +73,29 @@ describe('rerunCommand', () => {
   it('falls back to a mikro invocation with the full argv when not run via a script', () => {
     stubInvocation({argv: ['deploy', '--yes']})
     expect(rerunCommand('pnpm')).to.equal('pnpm mikro deploy --yes')
+  })
+})
+
+describe('mikroCommand', () => {
+  let dir: string
+  beforeEach(() => {
+    dir = mkdtempSync(pathlib.join(tmpdir(), 'mikro-pm-'))
+  })
+  afterEach(() => {
+    rmSync(dir, {recursive: true, force: true})
+  })
+
+  it('goes through the package manager when no `mikro` is on the PATH', () => {
+    expect(mikroCommand('pnpm', 'dev')).to.equal('pnpm mikro dev')
+    expect(mikroCommand('npm', 'dev')).to.equal('npx mikro dev')
+  })
+
+  it('names plain `mikro` when the shell finds one', () => {
+    const file = pathlib.join(dir, 'mikro')
+    writeFileSync(file, '#!/bin/sh\n')
+    chmodSync(file, 0o755)
+    vi.stubEnv('PATH', dir)
+    expect(mikroCommand('pnpm', 'dev')).to.equal('mikro dev')
   })
 })
 

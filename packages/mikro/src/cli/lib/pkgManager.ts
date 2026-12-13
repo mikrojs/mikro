@@ -1,3 +1,6 @@
+import {accessSync, constants, realpathSync, statSync} from 'node:fs'
+import * as pathlib from 'node:path'
+
 import {preferredPM} from 'preferred-pm'
 
 export type PkgManager = 'npm' | 'pnpm' | 'yarn' | 'bun'
@@ -17,11 +20,41 @@ export function detectPreferredPm(cwd: string = process.cwd()): Promise<PkgManag
   return cachedPmPromise
 }
 
-/** Render a `mikro <cmd>` invocation appropriate for the given pm. */
-export function mikroCommand(pm: PkgManager, cmd: string): string {
+/** The `mikro` a shell finds first. Skips `node_modules/.bin` entries: package
+ *  managers put those in front for the commands they run, shells do not. */
+export function firstMikroOnPath(pathVar: string | undefined): string | undefined {
+  for (const entry of (pathVar ?? '').split(pathlib.delimiter)) {
+    if (entry === '') continue
+    if (pathlib.resolve(entry).endsWith(pathlib.join('node_modules', '.bin'))) continue
+    const candidate = pathlib.join(entry, 'mikro')
+    try {
+      accessSync(candidate, constants.X_OK)
+      if (statSync(candidate).isFile()) return realpathSync(candidate)
+    } catch {
+      // not in this entry
+    }
+  }
+  return undefined
+}
+
+/** Render a `mikro <cmd>` invocation through the given pm. */
+export function pmCommand(pm: PkgManager, cmd: string): string {
   if (pm === 'npm') return `npx mikro ${cmd}`
   if (pm === 'bun') return `bunx mikro ${cmd}`
   return `${pm} mikro ${cmd}`
+}
+
+let onPath: {path: string | undefined; found: boolean} | undefined
+
+/** Render a `mikro <cmd>` invocation to suggest: plain `mikro` when a shell
+ *  finds one (the shell helper or a global install), else through the pm. */
+export function mikroCommand(pm: PkgManager, cmd: string): string {
+  const path = process.env.PATH
+  // Ink calls this on every render; look the PATH up again only when it changes
+  if (onPath === undefined || onPath.path !== path) {
+    onPath = {path, found: firstMikroOnPath(path) !== undefined}
+  }
+  return onPath.found ? `mikro ${cmd}` : pmCommand(pm, cmd)
 }
 
 /** Reconstruct the command the user originally ran, for "re-run" hints.
