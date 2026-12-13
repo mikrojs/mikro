@@ -389,6 +389,10 @@ static JSValue js_uart_iter_next(JSContext* ctx, JSValue this_val, int argc, JSV
 
     MIKUartState* s = it->uart;
 
+    /* A next() still waiting gets the data first; a second call shares its
+     * promise instead of dropping it (Promise.race in a loop). */
+    if (MIK_IsPromisePending(ctx, &s->read_promise)) return JS_DupValue(ctx, s->read_promise.p);
+
     /* Try synchronous read first */
     JSValue sync_result = mik__uart_try_read(ctx, s);
     if (JS_IsException(sync_result)) return sync_result;
