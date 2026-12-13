@@ -663,6 +663,11 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
         if (!JS_IsUndefined(body_val) && !JS_IsNull(body_val)) {
             size_t body_size;
             const uint8_t* body_ptr = JS_GetUint8Array(ctx, &body_size, body_val);
+            if (!body_ptr && JS_HasException(ctx)) {
+                JS_FreeValue(ctx, body_val);
+                mik__http_free_request(&req);
+                return JS_EXCEPTION;
+            }
             if (body_ptr && body_size > 0) {
                 req.body = static_cast<uint8_t*>(malloc(body_size));
                 if (!req.body) {

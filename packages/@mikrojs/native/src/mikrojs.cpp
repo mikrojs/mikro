@@ -70,11 +70,8 @@ static JSValue mik__build_env_object(JSContext* ctx) {
                                   JS_PROP_ENUMERABLE);
     }
 
-    /* Freeze to prevent mutation */
-    MIKValue global(ctx, JS_GetGlobalObject(ctx));
-    MIKValue object_ctor(ctx, JS_GetPropertyStr(ctx, global.get(), "Object"));
-    MIKValue freeze(ctx, JS_GetPropertyStr(ctx, object_ctor.get(), "freeze"));
-    MIKValue frozen(ctx, JS_Call(ctx, freeze.get(), object_ctor.get(), 1, &env));
+    /* Natively: app code can replace Object.freeze. */
+    JS_FreezeObject(ctx, env);
 
     return env;
 }

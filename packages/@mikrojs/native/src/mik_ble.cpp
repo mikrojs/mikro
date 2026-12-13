@@ -466,6 +466,10 @@ static int mik__ble_build_gatt_table(JSContext* ctx, JSValue services_val,
                 if (!JS_IsUndefined(value_val.get()) && !JS_IsNull(value_val.get())) {
                     size_t vlen = 0;
                     const uint8_t* vbuf = JS_GetUint8Array(ctx, &vlen, value_val.get());
+                    if (!vbuf && JS_HasException(ctx)) {
+                        mik__ble_free_gatt_table(ctx, table);
+                        return MIK_ERR_BLE_GATT_REGISTRATION_FAILED;
+                    }
                     if (vbuf && vlen > 0) {
                         chr.value.assign(vbuf, vbuf + vlen);
                     }
@@ -985,6 +989,7 @@ static JSValue mik__ble_advertise(JSContext* ctx, JSValue this_val, int argc, JS
         if (JS_IsArray(services_val.get())) {
             int build_err = mik__ble_build_gatt_table(ctx, services_val.get(), &new_table);
             if (build_err != 0) {
+                if (JS_HasException(ctx)) return JS_EXCEPTION; /* e.g. a value not a Uint8Array */
                 return mik__result_err_named(ctx, mik__ble_code_to_name(build_err),
                                              "failed to build GATT service table");
             }
@@ -1054,6 +1059,10 @@ static JSValue mik__ble_advertise(JSContext* ctx, JSValue this_val, int argc, JS
         if (!JS_IsUndefined(mfr_val) && !JS_IsNull(mfr_val)) {
             size_t mfr_len = 0;
             const uint8_t* mfr_buf = JS_GetUint8Array(ctx, &mfr_len, mfr_val);
+            if (!mfr_buf && JS_HasException(ctx)) {
+                JS_FreeValue(ctx, mfr_val);
+                return JS_EXCEPTION;
+            }
             if (mfr_buf && mfr_len > 0) {
                 fields.mfg_data = mfr_buf;
                 fields.mfg_data_len = static_cast<uint8_t>(mfr_len);
@@ -1275,6 +1284,7 @@ static JSValue mik__ble_notify(JSContext* ctx, JSValue this_val, int argc, JSVal
     const uint8_t* value_buf = JS_GetUint8Array(ctx, &value_len, argv[2]);
     if (!value_buf) {
         JS_FreeCString(ctx, chr_uuid);
+        if (JS_HasException(ctx)) return JS_EXCEPTION;
         return mik__result_err_named(ctx, "SetFailed",
                                "invalid value argument, expected Uint8Array");
     }
@@ -1375,6 +1385,7 @@ static JSValue mik__ble_set_value(JSContext* ctx, JSValue this_val, int argc, JS
     size_t value_len = 0;
     const uint8_t* value_buf = JS_GetUint8Array(ctx, &value_len, argv[2]);
     if (!value_buf) {
+        if (JS_HasException(ctx)) return JS_EXCEPTION;
         return mik__result_err_named(ctx, "SetFailed",
                                "invalid value argument, expected Uint8Array");
     }

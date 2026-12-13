@@ -643,6 +643,7 @@ static JSValue mik__wifi_scan(JSContext* ctx, JSValue this_val, int argc, JSValu
 
         {
             MIKValue ssid_val(ctx, JS_GetPropertyStr(ctx, opts, "ssid"));
+            if (JS_IsException(ssid_val.get())) return JS_EXCEPTION;
             if (JS_IsString(ssid_val.get())) {
                 const char* ssid_str = JS_ToCString(ctx, ssid_val.get());
                 if (ssid_str) {
@@ -655,6 +656,7 @@ static JSValue mik__wifi_scan(JSContext* ctx, JSValue this_val, int argc, JSValu
 
         {
             MIKValue ch_val(ctx, JS_GetPropertyStr(ctx, opts, "channel"));
+            if (JS_IsException(ch_val.get())) return JS_EXCEPTION;
             if (JS_IsNumber(ch_val.get())) {
                 int32_t ch;
                 JS_ToInt32(ctx, &ch, ch_val.get());
@@ -663,6 +665,7 @@ static JSValue mik__wifi_scan(JSContext* ctx, JSValue this_val, int argc, JSValu
         }
 
         MIKValue passive_val(ctx, JS_GetPropertyStr(ctx, opts, "passive"));
+        if (JS_IsException(passive_val.get())) return JS_EXCEPTION;
         if (JS_ToBool(ctx, passive_val.get())) {
             scan_config.scan_type = WIFI_SCAN_TYPE_PASSIVE;
         }
@@ -812,21 +815,22 @@ static JSValue mik__wifi_set_ip_config(JSContext* ctx, JSValue this_val, int arg
     // Check for dhcp: true
     {
         MIKValue dhcp_val(ctx, JS_GetPropertyStr(ctx, opts, "dhcp"));
+        if (JS_IsException(dhcp_val.get())) return JS_EXCEPTION;
         if (JS_ToBool(ctx, dhcp_val.get())) {
             esp_netif_dhcpc_start(s_sta_netif);
             return mik__result_ok_void(ctx);
         }
     }
 
-    // Stop DHCP before setting static IP
-    esp_netif_dhcpc_stop(s_sta_netif);
-
     esp_netif_ip_info_t ip_info = {};
 
     {
         MIKValue ip_val(ctx, JS_GetPropertyStr(ctx, opts, "ip"));
+        if (JS_IsException(ip_val.get())) return JS_EXCEPTION;
         MIKValue netmask_val(ctx, JS_GetPropertyStr(ctx, opts, "netmask"));
+        if (JS_IsException(netmask_val.get())) return JS_EXCEPTION;
         MIKValue gw_val(ctx, JS_GetPropertyStr(ctx, opts, "gateway"));
+        if (JS_IsException(gw_val.get())) return JS_EXCEPTION;
 
         const char* ip_str = JS_ToCString(ctx, ip_val.get());
         const char* netmask_str = JS_ToCString(ctx, netmask_val.get());
@@ -841,6 +845,8 @@ static JSValue mik__wifi_set_ip_config(JSContext* ctx, JSValue this_val, int arg
         if (gw_str) JS_FreeCString(ctx, gw_str);
     }
 
+    // Stop DHCP before setting static IP; after the reads, which can throw.
+    esp_netif_dhcpc_stop(s_sta_netif);
     esp_err_t err = esp_netif_set_ip_info(s_sta_netif, &ip_info);
     if (err != ESP_OK) {
         return mik__result_err_named(ctx, "SetFailed",
@@ -849,6 +855,7 @@ static JSValue mik__wifi_set_ip_config(JSContext* ctx, JSValue this_val, int arg
 
     // Set DNS if provided
     MIKValue dns_val(ctx, JS_GetPropertyStr(ctx, opts, "dns"));
+    if (JS_IsException(dns_val.get())) return JS_EXCEPTION;
     if (JS_IsString(dns_val.get())) {
         const char* dns_str = JS_ToCString(ctx, dns_val.get());
         if (dns_str) {
@@ -904,6 +911,7 @@ static JSValue mik__wifi_ap_start(JSContext* ctx, JSValue this_val, int argc, JS
     // SSID (required)
     {
         MIKValue ssid_val(ctx, JS_GetPropertyStr(ctx, opts, "ssid"));
+        if (JS_IsException(ssid_val.get())) return JS_EXCEPTION;
         const char* ssid = JS_ToCString(ctx, ssid_val.get());
         if (!ssid) return JS_EXCEPTION;
         strncpy(reinterpret_cast<char*>(ap_config.ap.ssid), ssid, sizeof(ap_config.ap.ssid) - 1);
@@ -914,6 +922,7 @@ static JSValue mik__wifi_ap_start(JSContext* ctx, JSValue this_val, int argc, JS
     // Passphrase (optional — omit for open network)
     {
         MIKValue pass_val(ctx, JS_GetPropertyStr(ctx, opts, "passphrase"));
+        if (JS_IsException(pass_val.get())) return JS_EXCEPTION;
         if (JS_IsString(pass_val.get())) {
             const char* pass = JS_ToCString(ctx, pass_val.get());
             if (pass && strlen(pass) > 0) {
@@ -928,6 +937,7 @@ static JSValue mik__wifi_ap_start(JSContext* ctx, JSValue this_val, int argc, JS
     // authMode override (optional)
     {
         MIKValue auth_val(ctx, JS_GetPropertyStr(ctx, opts, "authMode"));
+        if (JS_IsException(auth_val.get())) return JS_EXCEPTION;
         if (JS_IsString(auth_val.get())) {
             const char* auth_str = JS_ToCString(ctx, auth_val.get());
             if (auth_str) {
@@ -940,6 +950,7 @@ static JSValue mik__wifi_ap_start(JSContext* ctx, JSValue this_val, int argc, JS
     // Channel (optional, default 1)
     {
         MIKValue ch_val(ctx, JS_GetPropertyStr(ctx, opts, "channel"));
+        if (JS_IsException(ch_val.get())) return JS_EXCEPTION;
         if (JS_IsNumber(ch_val.get())) {
             int32_t ch;
             JS_ToInt32(ctx, &ch, ch_val.get());
@@ -952,12 +963,14 @@ static JSValue mik__wifi_ap_start(JSContext* ctx, JSValue this_val, int argc, JS
     // Hidden (optional)
     {
         MIKValue hidden_val(ctx, JS_GetPropertyStr(ctx, opts, "hidden"));
+        if (JS_IsException(hidden_val.get())) return JS_EXCEPTION;
         ap_config.ap.ssid_hidden = JS_ToBool(ctx, hidden_val.get());
     }
 
     // Max connections (optional, default 4)
     {
         MIKValue max_val(ctx, JS_GetPropertyStr(ctx, opts, "maxConnections"));
+        if (JS_IsException(max_val.get())) return JS_EXCEPTION;
         if (JS_IsNumber(max_val.get())) {
             int32_t max_conn;
             JS_ToInt32(ctx, &max_conn, max_val.get());
