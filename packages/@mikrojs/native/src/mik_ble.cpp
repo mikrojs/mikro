@@ -1488,6 +1488,18 @@ static JSValue mik__ble_build_mtu_info(JSContext* ctx, uint16_t conn_handle, uin
     return info;
 }
 
+/* Calls a snapshot: a listener that calls ble.on/off/stop changes the vector mid-loop. */
+static void mik__ble_emit(JSContext* ctx, const std::vector<JSValue>& listeners,
+                          JSValueConst arg) {
+    std::vector<JSValue> snapshot;
+    snapshot.reserve(listeners.size());
+    for (JSValue l : listeners) snapshot.push_back(JS_DupValue(ctx, l));
+    for (JSValue l : snapshot) {
+        mik_call_handler(ctx, l, 1, &arg);
+        JS_FreeValue(ctx, l);
+    }
+}
+
 void mik__ble_consume(JSContext* ctx) {
     if (!s_ble_event_queue) return;
 
@@ -1498,26 +1510,20 @@ void mik__ble_consume(JSContext* ctx) {
                 MIKValue info(ctx, mik__ble_build_conn_info(ctx, evt.conn_handle,
                                                             evt.peer_addr, evt.mtu));
                 JSValueConst arg = info.get();
-                for (auto& listener : s_on_connect) {
-                    mik_call_handler(ctx, listener, 1, &arg);
-                }
+                mik__ble_emit(ctx, s_on_connect, arg);
                 break;
             }
             case MIK_BLE_EVT_DISCONNECT: {
                 MIKValue info(ctx, mik__ble_build_conn_info(ctx, evt.conn_handle,
                                                             evt.peer_addr, evt.mtu));
                 JSValueConst arg = info.get();
-                for (auto& listener : s_on_disconnect) {
-                    mik_call_handler(ctx, listener, 1, &arg);
-                }
+                mik__ble_emit(ctx, s_on_disconnect, arg);
                 break;
             }
             case MIK_BLE_EVT_MTU: {
                 MIKValue info(ctx, mik__ble_build_mtu_info(ctx, evt.conn_handle, evt.mtu));
                 JSValueConst arg = info.get();
-                for (auto& listener : s_on_mtu) {
-                    mik_call_handler(ctx, listener, 1, &arg);
-                }
+                mik__ble_emit(ctx, s_on_mtu, arg);
                 break;
             }
             case MIK_BLE_EVT_WRITE: {

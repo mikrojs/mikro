@@ -147,6 +147,22 @@ TEST_CASE_FIXTURE(CaptureFixture, "console format specifiers" * doctest::test_su
     CHECK(contains(out, "1, false, null")); /* non-string first arg: inspect-join */
 }
 
+/* A failed conversion used to stay pending and stop the app on the next loop turn. */
+TEST_CASE_FIXTURE(CaptureFixture, "console format specifiers survive failed conversions" *
+                                      doctest::test_suite("console")) {
+    run(ctx,
+        "console.log('a %s', Symbol('sym'))\n"
+        "console.log('b %d', Symbol('num'))\n"
+        "console.log('c %f', 10n)\n"
+        "console.log('d %s', {toString() { throw new Error('boom') }})\n");
+    CHECK_FALSE(JS_HasException(ctx));
+    std::string out = strip_ansi(g_stdout);
+    CHECK(contains(out, "a Symbol(sym)"));
+    CHECK(contains(out, "b Symbol(num)"));
+    CHECK(contains(out, "c 10n"));
+    CHECK(contains(out, "d {"));
+}
+
 TEST_CASE_FIXTURE(CaptureFixture, "console single-string output is byte-exact" *
                                       doctest::test_suite("console")) {
     /* With no extra args only %% collapses; other specifiers stay literal */

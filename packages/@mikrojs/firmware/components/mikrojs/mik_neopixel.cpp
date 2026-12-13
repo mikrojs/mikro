@@ -281,28 +281,27 @@ static JSValue js_neopixel(JSContext* ctx, JSValue this_val, int argc, JSValue* 
 static JSValue js_neopixel_set_pixel(JSContext* ctx, JSValue this_val, int argc, JSValue* argv) {
     auto* s = mik__neopixel_get(ctx, this_val);
     if (!s) return JS_EXCEPTION;
-    if (mik__neopixel_ended(s, "setPixel()")) return mik__result_ok_void(ctx);
 
-    int32_t index;
+    /* Convert every argument before the ended check: a valueOf can call end(). */
+    int32_t index, r, g, b;
+    int32_t w = 0;
     if (JS_ToInt32(ctx, &index, argv[0])) return JS_EXCEPTION;
-    if (index < 0 || index >= s->num_leds) return mik__result_err_tag(ctx, "IndexOutOfRange");
-
-    int32_t r, g, b;
     if (JS_ToInt32(ctx, &r, argv[1])) return JS_EXCEPTION;
     if (JS_ToInt32(ctx, &g, argv[2])) return JS_EXCEPTION;
     if (JS_ToInt32(ctx, &b, argv[3])) return JS_EXCEPTION;
+    if (s->bytes_per_led == 4 && argc >= 5) {
+        if (JS_ToInt32(ctx, &w, argv[4])) return JS_EXCEPTION;
+    }
+
+    if (mik__neopixel_ended(s, "setPixel()")) return mik__result_ok_void(ctx);
+    if (index < 0 || index >= s->num_leds) return mik__result_err_tag(ctx, "IndexOutOfRange");
 
     uint8_t* p = s->pixel_buf + index * s->bytes_per_led;
     // WS2812 wire order: GRB
     p[0] = static_cast<uint8_t>(g & 0xFF);
     p[1] = static_cast<uint8_t>(r & 0xFF);
     p[2] = static_cast<uint8_t>(b & 0xFF);
-
     if (s->bytes_per_led == 4) {
-        int32_t w = 0;
-        if (argc >= 5) {
-            if (JS_ToInt32(ctx, &w, argv[4])) return JS_EXCEPTION;
-        }
         p[3] = static_cast<uint8_t>(w & 0xFF);
     }
 
@@ -313,8 +312,8 @@ static JSValue js_neopixel_set_pixel(JSContext* ctx, JSValue this_val, int argc,
 static JSValue js_neopixel_fill(JSContext* ctx, JSValue this_val, int argc, JSValue* argv) {
     auto* s = mik__neopixel_get(ctx, this_val);
     if (!s) return JS_EXCEPTION;
-    if (mik__neopixel_ended(s, "fill()")) return mik__result_ok_void(ctx);
 
+    /* Convert every argument before the ended check: a valueOf can call end(). */
     int32_t r, g, b;
     if (JS_ToInt32(ctx, &r, argv[0])) return JS_EXCEPTION;
     if (JS_ToInt32(ctx, &g, argv[1])) return JS_EXCEPTION;
@@ -324,6 +323,8 @@ static JSValue js_neopixel_fill(JSContext* ctx, JSValue this_val, int argc, JSVa
     if (s->bytes_per_led == 4 && argc >= 4) {
         if (JS_ToInt32(ctx, &w, argv[3])) return JS_EXCEPTION;
     }
+
+    if (mik__neopixel_ended(s, "fill()")) return mik__result_ok_void(ctx);
 
     for (int i = 0; i < s->num_leds; i++) {
         uint8_t* p = s->pixel_buf + i * s->bytes_per_led;

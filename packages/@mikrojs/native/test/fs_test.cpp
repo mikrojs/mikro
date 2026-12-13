@@ -484,3 +484,16 @@ TEST_CASE_FIXTURE(FsFixture, "quota limits writes and frees on unlink" *
     CHECK(read_global_string(ctx, "__freed") == "ok");
     CHECK(read_global_string(ctx, "__handle") == "NoSpace");
 }
+
+/* read(0) used to throw an uncatchable out-of-memory error (js_malloc(0) is NULL). */
+TEST_CASE_FIXTURE(FsFixture, "read(0) returns an error Result" * doctest::test_suite("fs")) {
+    run(ctx, (std::string(PRELUDE) +
+              "fs.writeFile('/zero.dat', 'abc')\n"
+              "const f = open('/zero.dat').value\n"
+              "globalThis.__zero = tag(f.read(0))\n"
+              "globalThis.__after = f.read(3).value.byteLength\n"
+              "f.close()\n")
+                 .c_str());
+    CHECK(read_global_string(ctx, "__zero") == "Unknown");
+    CHECK(read_global_int(ctx, "__after") == 3);
+}

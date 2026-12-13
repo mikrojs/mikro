@@ -283,6 +283,10 @@ static JSValue mik__file_read(JSContext* ctx, JSValue this_val, int argc, JSValu
     if (JS_ToUint32(ctx, &size, argv[0])) {
         return JS_EXCEPTION;
     }
+    /* js_malloc(0) returns NULL, which would read as out of memory. */
+    if (size == 0) {
+        return mik__fs_err_result(ctx, EINVAL, nullptr);
+    }
 
     uint8_t* buf = static_cast<uint8_t*>(js_malloc(ctx, size));
     if (!buf) {

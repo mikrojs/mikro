@@ -1,5 +1,6 @@
 #include <cstring>
 #include <string>
+#include <utility>
 
 #include <mikrojs/mikrojs.h>
 #include <mikrojs/platform.h>
@@ -385,4 +386,45 @@ TEST_CASE("Registering the same loop consumer twice registers it once" *
 
     MIK_FreeRuntime(rt);
     CHECK(destroyed == 1);
+}
+
+namespace {
+int g_added_ran = 0;
+template <int N>
+void added_consumer(JSContext*) {
+    g_added_ran++;
+}
+template <int... N>
+void register_added(MIKRuntime* rt, std::integer_sequence<int, N...>) {
+    (MIK_RegisterLoopConsumer(rt, added_consumer<N>, nullptr), ...);
+}
+}  // namespace
+
+/* A consumer's JS can register another consumer (a first UDP bind() from a
+ * wifi event); the push_back reallocates the vector the loop walks. */
+TEST_CASE("A loop consumer can register more consumers while the loop runs" *
+          doctest::test_suite("runtime")) {
+    auto rt = MIK_NewRuntime();
+    REQUIRE(rt != nullptr);
+
+    static MIKRuntime* s_rt = nullptr;
+    static int registering_ran = 0;
+    s_rt = rt;
+    registering_ran = 0;
+    g_added_ran = 0;
+    auto registering = [](JSContext*) {
+        registering_ran++;
+        register_added(s_rt, std::make_integer_sequence<int, 32>{});
+    };
+    MIK_RegisterLoopConsumer(rt, registering, nullptr);
+    /* One entry after it, so the loop reads past the reallocation. */
+    MIK_RegisterLoopConsumer(rt, added_consumer<-1>, nullptr);
+    rt->loop_consumers.shrink_to_fit();
+
+    MIK_Loop(rt);
+    CHECK(registering_ran == 1);
+    CHECK(g_added_ran >= 1);
+    CHECK(rt->loop_consumers.size() >= 34);
+
+    MIK_FreeRuntime(rt);
 }

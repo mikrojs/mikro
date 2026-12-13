@@ -405,6 +405,35 @@ TEST_CASE("from(iterable) drains synchronously" *
     MIK_FreeRuntime(rt);
 }
 
+/* from() of an unsupported source used to drop the iterator check's
+ * exception without freeing it: one leaked error object per call. */
+TEST_CASE("from(unsupported) does not leak the iterator check's exception" *
+          doctest::test_suite("observable")) {
+    auto* rt = MIK_NewRuntime();
+    auto* ctx = MIK_GetJSContext(rt);
+    JSRuntime* jrt = JS_GetRuntime(ctx);
+
+    const char* src =
+        "import {from} from 'mikro/observable'\n"
+        "for (let i = 0; i < 500; i++) { try { from({}) } catch {} }\n";
+    JSValue rv = eval_module(ctx, src);
+    CHECK_FALSE(JS_IsException(rv));
+    JS_FreeValue(ctx, rv);
+    JS_RunGC(jrt);
+    JSMemoryUsage before;
+    JS_ComputeMemoryUsage(jrt, &before);
+
+    rv = eval_module(ctx, src);
+    CHECK_FALSE(JS_IsException(rv));
+    JS_FreeValue(ctx, rv);
+    JS_RunGC(jrt);
+    JSMemoryUsage after;
+    JS_ComputeMemoryUsage(jrt, &after);
+    CHECK(after.obj_count - before.obj_count < 100);
+
+    MIK_FreeRuntime(rt);
+}
+
 TEST_CASE("from(promise) emits then completes" *
           doctest::test_suite("observable")) {
     auto* rt = MIK_NewRuntime();
