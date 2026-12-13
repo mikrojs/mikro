@@ -117,8 +117,11 @@ private:
                                         bool allow_insecure, MIKOtaOffer* out_offer,
                                         std::string* out_warn_reason);
 
-/* Reconcile on-boot outcome and manage retry budget */
-MIKOtaReconcileOutcome mik__ota_policy_reconcile(const MIKOtaEnv* env);
+/* Reconcile on-boot outcome and manage retry budget. Moves the config slots
+ * with the build: an install promotes `next`, a rollback restores `prev`.
+ * `config_changed`, when given, is set if the current document changed. */
+MIKOtaReconcileOutcome mik__ota_policy_reconcile(const MIKOtaEnv* env,
+                                                 bool* config_changed = nullptr);
 
 /* Query currently running build information */
 MIKOtaRunningBuild mik__ota_policy_running(const MIKOtaEnv* env);

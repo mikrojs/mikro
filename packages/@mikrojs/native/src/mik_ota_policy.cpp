@@ -4,8 +4,10 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "mikrojs/ota_config.h"
+#include "mikrojs/ota_slots.h"
 #include "mikrojs/platform.h"
 
 namespace mikrojs {
@@ -226,7 +228,7 @@ bool mik__ota_parse_offer(const char* url, const char* checksum, int64_t size, b
 
 // ── Policy Operations ────────────────────────────────────────────────────────
 
-MIKOtaReconcileOutcome mik__ota_policy_reconcile(const MIKOtaEnv* env) {
+MIKOtaReconcileOutcome mik__ota_policy_reconcile(const MIKOtaEnv* env, bool* config_changed) {
     MIKOtaStore store(env);
     if (store.GetInFlight()) {
         store.SetInFlight(false);
@@ -239,6 +241,54 @@ MIKOtaReconcileOutcome mik__ota_policy_reconcile(const MIKOtaEnv* env) {
     MIKOtaReconcileOutcome outcome = {};
     if (env && env->reconcile) {
         env->reconcile(env->opaque, &outcome);
+    }
+
+    bool touches_config = outcome.installed[0] != '\0' || outcome.reverted;
+    std::vector<uint8_t> before;
+    if (touches_config) before = mik__ota_load_slot(env, MIK_OTA_CFG_CURRENT).bytes;
+
+    // Promote before restore: a trial that crashed before its first check-in
+    // reports installed AND reverted on the same boot, and the promote is what
+    // writes the `prev` baseline the restore reads back. Restoring first would
+    // find `prev` empty and wipe every slot instead.
+    if (outcome.installed[0] != '\0') {
+        MIKOtaLoadedConfig previous = mik__ota_load_slot(env, MIK_OTA_CFG_CURRENT);
+        if (previous.present) {
+            mik__ota_store_slot(env, MIK_OTA_CFG_PREV, previous.cfg);
+        } else {
+            mik__ota_clear_slot(env, MIK_OTA_CFG_PREV);
+        }
+        MIKOtaLoadedConfig next = mik__ota_load_slot(env, MIK_OTA_CFG_NEXT);
+        if (next.present) {
+            mik__ota_store_slot(env, MIK_OTA_CFG_CURRENT, next.cfg);
+        } else {
+            mik__ota_clear_slot(env, MIK_OTA_CFG_CURRENT);
+        }
+        mik__ota_clear_slot(env, MIK_OTA_CFG_NEXT);
+        // The staged document rides the BUILD trial; a running-release trial or
+        // rollback report from the previous build is settled by the install.
+        mik__ota_clear_trial(env);
+        mik__ota_clear_config_error(env);
+    }
+
+    if (outcome.reverted) {
+        // The config pairs with the build: restore the document the previous
+        // build ran with, exactly as the build itself was restored.
+        MIKOtaLoadedConfig previous = mik__ota_load_slot(env, MIK_OTA_CFG_PREV);
+        if (previous.present) {
+            mik__ota_store_slot(env, MIK_OTA_CFG_CURRENT, previous.cfg);
+        } else {
+            mik__ota_clear_slot(env, MIK_OTA_CFG_CURRENT);
+        }
+        mik__ota_clear_slot(env, MIK_OTA_CFG_PREV);
+        mik__ota_clear_slot(env, MIK_OTA_CFG_NEXT);
+        mik__ota_clear_trial(env);
+        mik__ota_clear_config_error(env);
+    }
+
+    if (config_changed) {
+        *config_changed =
+            touches_config && mik__ota_load_slot(env, MIK_OTA_CFG_CURRENT).bytes != before;
     }
     return outcome;
 }
@@ -314,22 +364,26 @@ public:
         return true;
     }
 
+    /* Runs once: the download callback may call it, and apply_end calls it
+     * again. A later call returns the first call's outcome. */
     bool finish(const MIKOtaInstallOptions& opts, MIKOtaError* out_err) override {
-        char eb[256] = {};
-        int err_kind = 0;
-        if (!env_ || !env_->stage_finish ||
-            !env_->stage_finish(env_->opaque, opts.trial_boots, opts.require_confirm,
-                                opts.install_now, eb, sizeof(eb), &err_kind)) {
-            if (out_err) {
-                out_err->name = "InstallFailed";
-                out_err->kind = (err_kind == MIK_OTA_ERR_CORRUPT) ? "corrupt"
-                                : (err_kind == MIK_OTA_ERR_OOM)   ? "oom"
-                                                                  : "transient";
-                out_err->message = eb[0] ? eb : "install failed";
+        if (!finished_) {
+            finished_ = true;
+            char eb[256] = {};
+            int err_kind = 0;
+            finish_ok_ = env_ && env_->stage_finish &&
+                         env_->stage_finish(env_->opaque, opts.trial_boots, opts.require_confirm,
+                                            opts.install_now, eb, sizeof(eb), &err_kind);
+            if (!finish_ok_) {
+                finish_err_.name = "InstallFailed";
+                finish_err_.kind = (err_kind == MIK_OTA_ERR_CORRUPT) ? "corrupt"
+                                   : (err_kind == MIK_OTA_ERR_OOM)   ? "oom"
+                                                                     : "transient";
+                finish_err_.message = eb[0] ? eb : "install failed";
             }
-            return false;
         }
-        return true;
+        if (!finish_ok_ && out_err) *out_err = finish_err_;
+        return finish_ok_;
     }
 
     void abort() override {
@@ -343,6 +397,9 @@ private:
     size_t size_;
     size_t resume_offset_;
     size_t written_;
+    bool finished_ = false;
+    bool finish_ok_ = false;
+    MIKOtaError finish_err_;
 };
 
 }  // namespace

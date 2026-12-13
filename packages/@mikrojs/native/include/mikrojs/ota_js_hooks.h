@@ -49,9 +49,12 @@ public:
 
     /* True once beforeCheck has handed back a teardown to run. */
     bool has_teardown() const;
+    /* True while beforeCheck or the teardown is running app code. */
+    bool in_call() const { return in_call_; }
 
 private:
     void Call(JSValue fn);
+    void CallInner(JSValue fn);
     /* Interpret a settled value from app code. */
     void Settle(JSValue value);
     static JSValue OnFulfilled(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv,
@@ -62,6 +65,7 @@ private:
     JSValue teardown_ = JS_UNDEFINED;
     MIKOtaHookState state_ = MIKOtaHookState::kOk;
     bool awaiting_before_check_ = false;
+    bool in_call_ = false;
     /* Identifies this instance to a promise callback that outlives it. Never
      * reused, so a continuation from a destroyed hooks object cannot land on
      * whatever was allocated at the same address afterwards. */

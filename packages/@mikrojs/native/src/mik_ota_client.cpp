@@ -554,60 +554,19 @@ void MIKOtaClient::NoteDecline(MIKOtaDeclineReason reason, const std::string& de
 void MIKOtaClient::ReconcileOnce() {
     if (reconciled_) return;
     reconciled_ = true;
-    MIKOtaReconcileOutcome report = mik__ota_policy_reconcile(env_);
+    bool config_changed = false;
+    MIKOtaReconcileOutcome report = mik__ota_policy_reconcile(env_, &config_changed);
     if (report.has_diagnostic) {
         has_last_install_ = true;
         last_install_ = report.diagnostic;
     }
-
-    bool touches_config = report.installed[0] != '\0' || report.reverted;
-    std::vector<uint8_t> before;
-    if (touches_config) before = mik__ota_load_slot(env_, MIK_OTA_CFG_CURRENT).bytes;
-
-    // Promote before restore: a trial that crashed before its first check-in
-    // reports installed AND reverted on the same boot, and the promote is what
-    // writes the `prev` baseline the restore reads back. Restoring first would
-    // find `prev` empty and wipe every slot instead.
     if (report.installed[0] != '\0') {
         Log(MIK_LOG_INFO, "ota: installed build %.12s on this boot", report.installed);
-        MIKOtaLoadedConfig previous = mik__ota_load_slot(env_, MIK_OTA_CFG_CURRENT);
-        if (previous.present) {
-            mik__ota_store_slot(env_, MIK_OTA_CFG_PREV, previous.cfg);
-        } else {
-            mik__ota_clear_slot(env_, MIK_OTA_CFG_PREV);
-        }
-        MIKOtaLoadedConfig next = mik__ota_load_slot(env_, MIK_OTA_CFG_NEXT);
-        if (next.present) {
-            mik__ota_store_slot(env_, MIK_OTA_CFG_CURRENT, next.cfg);
-        } else {
-            mik__ota_clear_slot(env_, MIK_OTA_CFG_CURRENT);
-        }
-        mik__ota_clear_slot(env_, MIK_OTA_CFG_NEXT);
-        // The staged document rides the BUILD trial; a running-release trial or
-        // rollback report from the previous build is settled by the install.
-        mik__ota_clear_trial(env_);
-        mik__ota_clear_config_error(env_);
     }
-
     if (report.reverted) {
         Log(MIK_LOG_WARN, "ota: previous update failed its trial and was rolled back");
-        // The config pairs with the build: restore the document the previous
-        // build ran with, exactly as the build itself was restored.
-        MIKOtaLoadedConfig previous = mik__ota_load_slot(env_, MIK_OTA_CFG_PREV);
-        if (previous.present) {
-            mik__ota_store_slot(env_, MIK_OTA_CFG_CURRENT, previous.cfg);
-        } else {
-            mik__ota_clear_slot(env_, MIK_OTA_CFG_CURRENT);
-        }
-        mik__ota_clear_slot(env_, MIK_OTA_CFG_PREV);
-        mik__ota_clear_slot(env_, MIK_OTA_CFG_NEXT);
-        mik__ota_clear_trial(env_);
-        mik__ota_clear_config_error(env_);
     }
-
-    if (touches_config && mik__ota_load_slot(env_, MIK_OTA_CFG_CURRENT).bytes != before) {
-        boot_config_changed_ = true;
-    }
+    if (config_changed) boot_config_changed_ = true;
 }
 
 void MIKOtaClient::BeginCheckIn() {

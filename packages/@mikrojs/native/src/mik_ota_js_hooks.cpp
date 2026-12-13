@@ -96,7 +96,14 @@ bool MIKOtaJsHooks::BeginTeardown() {
 
 MIKOtaHookState MIKOtaJsHooks::PollTeardown() { return state_; }
 
+/* watch() refuses to run while this is set: it would destroy this object mid-call. */
 void MIKOtaJsHooks::Call(JSValue fn) {
+    in_call_ = true;
+    CallInner(fn);
+    in_call_ = false;
+}
+
+void MIKOtaJsHooks::CallInner(JSValue fn) {
     MIKValue result(ctx_, JS_Call(ctx_, fn, JS_UNDEFINED, 0, nullptr));
     if (JS_IsException(result.get())) {
         /* A hook that threw is a hook that failed. Report it on serial rather
