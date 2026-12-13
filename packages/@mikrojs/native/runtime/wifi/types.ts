@@ -122,7 +122,7 @@ export interface WifiAp {
 export interface WifiConnectOptions {
   ssid: string
   passphrase: string
-  /** Max transmit power in dBm. Applies to the radio; quantized by the driver. */
+  /** Max transmit power in dBm, 2 to 21. Applies to the radio; quantized by the driver. */
   txPower?: number
 }
 

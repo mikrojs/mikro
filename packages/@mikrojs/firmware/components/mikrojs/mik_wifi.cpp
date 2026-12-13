@@ -457,6 +457,15 @@ static JSValue mik__wifi_constructor(JSContext* ctx, JSValue new_target, int arg
     return JS_NewObjectClass(ctx, mik_wifi_class_id);
 }
 
+/* Copy a credential into a fixed IDF field. A 32-byte SSID and a 64-digit hex
+ * PSK fill their fields with no NUL, which IDF accepts. Returns false, copying
+ * nothing, when the value does not fit: a cut value would never match. */
+static bool mik__wifi_copy_field(uint8_t* dst, size_t cap, const char* src, size_t len) {
+    if (len > cap) return false;
+    memcpy(dst, src, len);
+    return true;
+}
+
 static JSValue mik__wifi_connect(JSContext* ctx, JSValue this_val, int argc, JSValue* argv) {
     esp_err_t init_err = mik__wifi_ensure_initialized(ctx);
     if (init_err != ESP_OK) {
@@ -482,21 +491,34 @@ static JSValue mik__wifi_connect(JSContext* ctx, JSValue this_val, int argc, JSV
         return mik__result_err_tag(ctx, "ConnectInProgress");
     }
 
-    const char* ssid = JS_ToCString(ctx, argv[0]);
+    size_t ssid_len = 0;
+    const char* ssid = JS_ToCStringLen(ctx, &ssid_len, argv[0]);
     if (!ssid) return JS_EXCEPTION;
-    const char* pass = JS_ToCString(ctx, argv[1]);
+    size_t pass_len = 0;
+    const char* pass = JS_ToCStringLen(ctx, &pass_len, argv[1]);
     if (!pass) {
         JS_FreeCString(ctx, ssid);
         return JS_EXCEPTION;
     }
 
     wifi_config_t wifi_config = {};
-    strncpy(reinterpret_cast<char*>(wifi_config.sta.ssid), ssid, sizeof(wifi_config.sta.ssid) - 1);
-    strncpy(reinterpret_cast<char*>(wifi_config.sta.password), pass,
-            sizeof(wifi_config.sta.password) - 1);
+    bool ssid_fits =
+        mik__wifi_copy_field(wifi_config.sta.ssid, sizeof(wifi_config.sta.ssid), ssid, ssid_len);
+    bool pass_fits = mik__wifi_copy_field(wifi_config.sta.password,
+                                          sizeof(wifi_config.sta.password), pass, pass_len);
 
     JS_FreeCString(ctx, ssid);
     JS_FreeCString(ctx, pass);
+
+    if (!ssid_fits) {
+        return mik__result_err_named(ctx, "ConfigFailed", "SSID is %u bytes, the limit is %u",
+                                     (unsigned)ssid_len, (unsigned)sizeof(wifi_config.sta.ssid));
+    }
+    if (!pass_fits) {
+        return mik__result_err_named(ctx, "ConfigFailed",
+                                     "password is %u bytes, the limit is %u", (unsigned)pass_len,
+                                     (unsigned)sizeof(wifi_config.sta.password));
+    }
 
     esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
     if (err != ESP_OK) {
@@ -913,11 +935,18 @@ static JSValue mik__wifi_ap_start(JSContext* ctx, JSValue this_val, int argc, JS
     {
         MIKValue ssid_val(ctx, JS_GetPropertyStr(ctx, opts, "ssid"));
         if (JS_IsException(ssid_val.get())) return JS_EXCEPTION;
-        const char* ssid = JS_ToCString(ctx, ssid_val.get());
+        size_t ssid_len = 0;
+        const char* ssid = JS_ToCStringLen(ctx, &ssid_len, ssid_val.get());
         if (!ssid) return JS_EXCEPTION;
-        strncpy(reinterpret_cast<char*>(ap_config.ap.ssid), ssid, sizeof(ap_config.ap.ssid) - 1);
-        ap_config.ap.ssid_len = strlen(ssid);
+        bool fits =
+            mik__wifi_copy_field(ap_config.ap.ssid, sizeof(ap_config.ap.ssid), ssid, ssid_len);
         JS_FreeCString(ctx, ssid);
+        if (!fits) {
+            return mik__result_err_named(ctx, "ApStartFailed",
+                                         "SSID is %u bytes, the limit is %u", (unsigned)ssid_len,
+                                         (unsigned)sizeof(ap_config.ap.ssid));
+        }
+        ap_config.ap.ssid_len = ssid_len;
     }
 
     // Passphrase (optional — omit for open network)
@@ -925,13 +954,19 @@ static JSValue mik__wifi_ap_start(JSContext* ctx, JSValue this_val, int argc, JS
         MIKValue pass_val(ctx, JS_GetPropertyStr(ctx, opts, "passphrase"));
         if (JS_IsException(pass_val.get())) return JS_EXCEPTION;
         if (JS_IsString(pass_val.get())) {
-            const char* pass = JS_ToCString(ctx, pass_val.get());
-            if (pass && strlen(pass) > 0) {
-                strncpy(reinterpret_cast<char*>(ap_config.ap.password), pass,
-                        sizeof(ap_config.ap.password) - 1);
-                ap_config.ap.authmode = WIFI_AUTH_WPA2_PSK;
+            size_t pass_len = 0;
+            const char* pass = JS_ToCStringLen(ctx, &pass_len, pass_val.get());
+            if (!pass) return JS_EXCEPTION;
+            bool fits = mik__wifi_copy_field(ap_config.ap.password,
+                                             sizeof(ap_config.ap.password), pass, pass_len);
+            JS_FreeCString(ctx, pass);
+            if (!fits) {
+                return mik__result_err_named(ctx, "ApStartFailed",
+                                             "passphrase is %u bytes, the limit is %u",
+                                             (unsigned)pass_len,
+                                             (unsigned)sizeof(ap_config.ap.password));
             }
-            if (pass) JS_FreeCString(ctx, pass);
+            if (pass_len > 0) ap_config.ap.authmode = WIFI_AUTH_WPA2_PSK;
         }
     }
 
@@ -1120,12 +1155,19 @@ static JSValue mik__wifi_get_tx_power(JSContext* ctx, JSValue this_val, int argc
 static JSValue mik__wifi_set_tx_power(JSContext* ctx, JSValue this_val, int argc, JSValue* argv) {
     double dbm;
     if (JS_ToFloat64(ctx, &dbm, argv[0])) return JS_EXCEPTION;
+    /* IDF takes 0.25 dBm steps in [8, 84]. The check comes before the radio
+     * starts and keeps NaN and huge values out of the int8_t conversion. */
+    double quarters = dbm * 4.0;
+    if (!(quarters >= 8 && quarters <= 84)) {
+        return mik__result_err_named(ctx, "SetFailed", "TX power must be 2 to 21 dBm, got %g",
+                                     dbm);
+    }
     esp_err_t start_err = mik__wifi_ensure_started(ctx);
     if (start_err != ESP_OK) {
         return mik__result_err_named(ctx, "SetFailed",
                                "Failed to set TX power: %s", esp_err_to_name(start_err));
     }
-    auto power = static_cast<int8_t>(dbm * 4.0);
+    auto power = static_cast<int8_t>(quarters);
     esp_err_t err = esp_wifi_set_max_tx_power(power);
     if (err != ESP_OK) {
         return mik__result_err_named(ctx, "SetFailed",

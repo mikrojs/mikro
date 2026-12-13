@@ -32,7 +32,7 @@ if (!result.ok) {
 connect(options: WifiConnectOptions): Promise<Result<WifiConnectionInfo, WifiError>>
 ```
 
-Connects to a WiFi network. Returns connection info with IP, netmask, and gateway on success. Set `txPower` to cap the radio's transmit power (in dBm) for this session; the driver quantizes it to an allowed level.
+Connects to a WiFi network. Returns connection info with IP, netmask, and gateway on success. Set `txPower` to cap the radio's transmit power (in dBm) for this session; the driver quantizes it to an allowed level. Outside 2 to 21 dBm, `connect()` fails with `SetFailed` before it connects. An SSID can be up to 32 bytes and a passphrase up to 64 (a 64-digit hex key); a longer one fails with `ConfigFailed`.
 
 ```ts
 interface WifiConnectOptions {
@@ -260,19 +260,19 @@ type WifiDisconnectReason = 'no-ssid' | 'auth-failed' | 'connection-lost' | 'dis
 
 ### WifiError
 
-| Variant             | Fields    | Description                       |
-| ------------------- | --------- | --------------------------------- |
-| `InitFailed`        | `message` | Failed to initialize WiFi         |
-| `CountryNotSet`     | —         | Regulatory country not configured |
-| `StartFailed`       | `message` | Failed to start WiFi              |
-| `ConnectFailed`     | `message` | Connection attempt failed         |
-| `ConnectInProgress` | —         | Already connecting                |
-| `DisconnectFailed`  | `message` | Failed to disconnect              |
-| `ScanFailed`        | `message` | Scan failed                       |
-| `ScanInProgress`    | —         | Already scanning                  |
-| `NotInitialized`    | —         | WiFi not started                  |
-| `ConfigFailed`      | `message` | IP configuration failed           |
-| `ApStartFailed`     | `message` | Failed to start AP                |
-| `ApStopFailed`      | `message` | Failed to stop AP                 |
-| `SetFailed`         | `message` | Failed to set property            |
-| `GetFailed`         | `message` | Failed to get property            |
+| Variant             | Fields    | Description                        |
+| ------------------- | --------- | ---------------------------------- |
+| `InitFailed`        | `message` | Failed to initialize WiFi          |
+| `CountryNotSet`     | —         | Regulatory country not configured  |
+| `StartFailed`       | `message` | Failed to start WiFi               |
+| `ConnectFailed`     | `message` | Connection attempt failed          |
+| `ConnectInProgress` | —         | Already connecting                 |
+| `DisconnectFailed`  | `message` | Failed to disconnect               |
+| `ScanFailed`        | `message` | Scan failed                        |
+| `ScanInProgress`    | —         | Already scanning                   |
+| `NotInitialized`    | —         | WiFi not started                   |
+| `ConfigFailed`      | `message` | IP or network configuration failed |
+| `ApStartFailed`     | `message` | Failed to start AP                 |
+| `ApStopFailed`      | `message` | Failed to stop AP                  |
+| `SetFailed`         | `message` | Failed to set property             |
+| `GetFailed`         | `message` | Failed to get property             |
