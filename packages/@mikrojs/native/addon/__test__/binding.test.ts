@@ -1,12 +1,25 @@
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {setImmediate as tick} from 'node:timers/promises'
+import {setFlagsFromString} from 'node:v8'
+import {runInNewContext} from 'node:vm'
 
 import {afterEach, describe, expect, it} from 'vitest'
 
 import {compileBytecode, MikroRuntime} from '../../addon/index.ts'
 
 const TEST_DIR = join(tmpdir(), 'mikrojs-native-test')
+
+setFlagsFromString('--expose-gc')
+const gc = runInNewContext('gc') as () => void
+
+// Imports from native:mikro/host work only in modules named native:*.
+const callHost = (rt: MikroRuntime, expr: string) =>
+  rt.evalModuleContent(
+    'native:dev_bootstrap',
+    `import {call} from 'native:mikro/host'; globalThis.r = ${expr}`,
+  )
 
 describe('MikroRuntime', () => {
   let runtime: MikroRuntime | undefined
@@ -105,6 +118,117 @@ describe('MikroRuntime', () => {
     expect(() => runtime!.evalForRepl('await Promise.reject(new Error("later"))')).toThrow('later')
     expect(runtime.loopOnce()).toBe(0)
     expect(runtime.evalForRepl('1 + 1')).toBe('2')
+  })
+
+  // The Node callbacks of an async RPC wrote into the deleted host bridge.
+  it('survives an RPC that settles after the runtime is collected', async () => {
+    let settle: (value: string) => void = () => {}
+    ;(() => {
+      const rt = new MikroRuntime()
+      rt.setRpcHandler(() => new Promise<string>((resolve) => (settle = resolve)))
+      callHost(rt, "call('x', '[]')")
+      rt.loopOnce()
+      rt.dispose()
+    })()
+    for (let i = 0; i < 3; i++) {
+      gc()
+      await tick()
+    }
+    settle('"done"')
+    await tick()
+  })
+
+  it('settles an async RPC', async () => {
+    runtime = new MikroRuntime()
+    runtime.setRpcHandler(() => Promise.resolve('"ok"'))
+    callHost(runtime, "call('x', '[]').then((v) => (globalThis.v = v))")
+    await tick()
+    runtime.loopOnce()
+    expect(runtime.evalScript('globalThis.v')).toBe('"ok"')
+  })
+
+  it('ignores a forged RPC reply', () => {
+    runtime = new MikroRuntime()
+    for (const type of [
+      '__rpc:resolve:x',
+      '__rpc:reject:',
+      '__rpc:resolve:1x',
+      '__rpc:reject:9999999999',
+    ]) {
+      runtime.postMessage(type, '')
+      expect(runtime.loopOnce()).toBe(0)
+    }
+  })
+
+  it('throws a TypeError when the RPC handler returns a non-string', () => {
+    runtime = new MikroRuntime()
+    runtime.setRpcHandler((() => 42) as never)
+    callHost(runtime, "(() => { try { call('x', '[]') } catch (e) { return e.name } })()")
+    expect(runtime.evalScript('globalThis.r')).toBe('TypeError')
+  })
+
+  it('fails the import when the preprocessor throws', () => {
+    mkdirSync(TEST_DIR, {recursive: true})
+    writeFileSync(join(TEST_DIR, 'bad.ts'), 'export const x = 1\n')
+    writeFileSync(
+      join(TEST_DIR, 'main.js'),
+      "import('./bad.ts').catch((e) => (globalThis.err = e.name + ': ' + e.message))\n",
+    )
+    runtime = new MikroRuntime({fsBasePath: TEST_DIR})
+    runtime.setPreprocessor((filename) => {
+      if (filename.endsWith('.ts')) throw new Error('cannot strip')
+      return undefined
+    })
+    runtime.evalModule('/main.js')
+    expect(runtime.loopOnce()).toBe(0)
+    expect(runtime.evalScript('globalThis.err')).toBe('SyntaxError: /bad.ts: cannot strip')
+  })
+
+  it('throws from evalModule when the preprocessor throws for the entry module', () => {
+    mkdirSync(TEST_DIR, {recursive: true})
+    writeFileSync(join(TEST_DIR, 'main.ts'), 'globalThis.ran = true\n')
+    runtime = new MikroRuntime({fsBasePath: TEST_DIR})
+    runtime.setPreprocessor(() => {
+      throw new Error('cannot strip')
+    })
+    expect(() => runtime!.evalModule('/main.ts')).toThrow('/main.ts: cannot strip')
+    expect(() => runtime!.evalModuleContent('/inline.ts', 'globalThis.ran = true')).toThrow(
+      '/inline.ts: cannot strip',
+    )
+    expect(runtime.loopOnce()).toBe(0)
+    expect(runtime.evalScript('String(globalThis.ran)')).toBe('undefined')
+  })
+
+  it('throws instead of crashing when used after dispose', () => {
+    const rt = new MikroRuntime()
+    rt.dispose()
+    const calls = [
+      () => rt.evalScript('1'),
+      () => rt.evalModule('/x.js'),
+      () => rt.evalModuleContent('/x.js', ''),
+      () => rt.evalForRepl('1'),
+      () => rt.loopOnce(),
+      () => rt.registerModuleSource('a', 'export {}'),
+      () => rt.setPreprocessor(() => undefined),
+    ]
+    for (const call of calls) expect(call).toThrow('runtime disposed')
+  })
+
+  // An uncaught error stops the app, so each case gets its own runtime.
+  it('sends uncaught errors as valid JSON', () => {
+    const cases = [
+      ['setTimeout(() => { throw \'a "q"\\tb\' })', 'a "q"\tb'],
+      ['setTimeout(() => { throw new Error(\'m\\t"x"\') })', 'm\t"x"'],
+      ['Promise.reject(null)', 'null'],
+    ]
+    for (const [code, message] of cases) {
+      runtime?.dispose()
+      runtime = new MikroRuntime()
+      runtime.evalScript(code!)
+      expect(runtime.loopOnce()).toBe(1)
+      const [error] = runtime.drainMessages().filter((m) => m.type === 'error:uncaught')
+      expect((JSON.parse(error!.data) as {message: string}).message).toBe(message)
+    }
   })
 
   it('mikro/result prototype methods work end-to-end', () => {

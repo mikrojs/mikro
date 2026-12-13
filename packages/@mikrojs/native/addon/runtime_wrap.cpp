@@ -2,6 +2,9 @@
 
 #include <quickjs.h>
 
+#include <charconv>
+#include <string_view>
+
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
 #include "mikrojs/value.h"
@@ -73,6 +76,52 @@ static JSValue mik__host_on_message(JSContext* ctx, JSValue this_val, int argc, 
     return JS_UNDEFINED;
 }
 
+/* Bridges the Node promise an RPC handler returned to a QuickJS promise. The
+ * resolve/reject functions go into the bridge's table now, so freeing the
+ * runtime frees them; the Node callbacks carry only the id and post a message,
+ * and check `alive` because they can run after the bridge is deleted. */
+static JSValue mik__host_bridge_promise(JSContext* ctx, Napi::Env env, HostBridge* bridge,
+                                        Napi::Object promise) {
+    static uint32_t rpc_id_counter = 0;
+    uint32_t rpc_id = rpc_id_counter++;
+    std::shared_ptr<bool> alive = bridge->alive;
+
+    Napi::Function on_fulfilled =
+        Napi::Function::New(env, [alive, bridge, rpc_id](const Napi::CallbackInfo& info) {
+            if (!*alive) return;
+            std::string result_json = "null";
+            if (info.Length() > 0 && info[0].IsString()) {
+                result_json = info[0].As<Napi::String>().Utf8Value();
+            }
+            bridge->inbound_messages.emplace_back("__rpc:resolve:" + std::to_string(rpc_id),
+                                                  result_json);
+        });
+    Napi::Function on_rejected =
+        Napi::Function::New(env, [alive, bridge, rpc_id](const Napi::CallbackInfo& info) {
+            if (!*alive) return;
+            std::string err_msg = "RPC error";
+            if (info.Length() > 0 && info[0].IsString()) {
+                err_msg = info[0].As<Napi::String>().Utf8Value();
+            } else if (info.Length() > 0 && info[0].IsObject()) {
+                Napi::Value message = info[0].As<Napi::Object>().Get("message");
+                if (message.IsString()) err_msg = message.As<Napi::String>().Utf8Value();
+            }
+            bridge->inbound_messages.emplace_back("__rpc:reject:" + std::to_string(rpc_id),
+                                                  err_msg);
+        });
+    /* Then callbacks never run synchronously, so the table entry below is in
+     * place before either one posts. */
+    Napi::Value then = promise.Get("then");
+    if (!then.IsFunction()) return JS_ThrowTypeError(ctx, "RPC handler returned a bad Promise");
+    then.As<Napi::Function>().Call(promise, {on_fulfilled, on_rejected});
+
+    JSValue resolving_funcs[2];
+    JSValue qjs_promise = JS_NewPromiseCapability(ctx, resolving_funcs);
+    if (JS_IsException(qjs_promise)) return JS_EXCEPTION;
+    bridge->pending_rpc[rpc_id] = {resolving_funcs[0], resolving_funcs[1]};
+    return qjs_promise;
+}
+
 static JSValue mik__host_call(JSContext* ctx, JSValue this_val, int argc, JSValue* argv) {
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
     auto* bridge = static_cast<HostBridge*>(MIK_GetModuleData(mik_rt, s_host_slot));
@@ -83,109 +132,38 @@ static JSValue mik__host_call(JSContext* ctx, JSValue this_val, int argc, JSValu
         return JS_ThrowInternalError(ctx, "native:mikro/host RPC handler not set");
     }
 
-    const char* method = JS_ToCString(ctx, argv[0]);
-    if (!method) return JS_EXCEPTION;
-    const char* args_json = argc > 1 ? JS_ToCString(ctx, argv[1]) : nullptr;
+    const char* method_c = JS_ToCString(ctx, argv[0]);
+    if (!method_c) return JS_EXCEPTION;
+    std::string method = method_c;
+    JS_FreeCString(ctx, method_c);
+    std::string args_json = "[]";
+    if (argc > 1) {
+        const char* args_c = JS_ToCString(ctx, argv[1]);
+        if (!args_c) return JS_EXCEPTION;
+        args_json = args_c;
+        JS_FreeCString(ctx, args_c);
+    }
 
-    napi_env nenv = bridge->current_env;
-    Napi::Env env(nenv);
+    Napi::Env env(bridge->current_env);
     Napi::HandleScope scope(env);
 
-    Napi::Value result;
+    /* A C++ exception must not unwind through the QuickJS frames above us,
+     * so everything that can throw a Napi::Error stays inside the try. */
     try {
-        result = bridge->rpc_handler.Call(
-            {Napi::String::New(env, method),
-             Napi::String::New(env, args_json ? args_json : "[]")});
+        Napi::Value result = bridge->rpc_handler.Call(
+            {Napi::String::New(env, method), Napi::String::New(env, args_json)});
+        if (result.IsPromise()) {
+            return mik__host_bridge_promise(ctx, env, bridge, result.As<Napi::Object>());
+        }
+        if (result.IsUndefined() || result.IsNull()) return JS_UNDEFINED;
+        if (!result.IsString()) {
+            return JS_ThrowTypeError(ctx,
+                                     "RPC handler must return a string, a Promise or undefined");
+        }
+        return JS_NewString(ctx, result.As<Napi::String>().Utf8Value().c_str());
     } catch (const Napi::Error& e) {
-        JS_FreeCString(ctx, method);
-        if (args_json) JS_FreeCString(ctx, args_json);
         return mik__throw_panic(ctx, "RPC handler error: %s", e.Message().c_str());
     }
-
-    JS_FreeCString(ctx, method);
-    if (args_json) JS_FreeCString(ctx, args_json);
-
-    /* If the N-API result is a Promise, bridge it to a QuickJS Promise */
-    bool is_promise = false;
-    napi_is_promise(nenv, result, &is_promise);
-
-    if (is_promise) {
-        /* Create a QuickJS Promise via JS_NewPromiseCapability */
-        JSValue resolving_funcs[2];
-        JSValue qjs_promise = JS_NewPromiseCapability(ctx, resolving_funcs);
-        if (JS_IsException(qjs_promise)) {
-            return JS_EXCEPTION;
-        }
-
-        /* Dup the resolve/reject so they survive this scope */
-        JSValue resolve = JS_DupValue(ctx, resolving_funcs[0]);
-        JSValue reject = JS_DupValue(ctx, resolving_funcs[1]);
-        JS_FreeValue(ctx, resolving_funcs[0]);
-        JS_FreeValue(ctx, resolving_funcs[1]);
-
-        /* Attach .then(onFulfilled, onRejected) to the N-API Promise.
-         * The callbacks post inbound messages that resolve/reject the QJS promise
-         * on the next loop tick via the existing message channel. */
-
-        /* Generate a unique RPC ID for this async call */
-        static uint32_t rpc_id_counter = 0;
-        uint32_t rpc_id = rpc_id_counter++;
-
-        /* Store the resolve/reject functions keyed by rpc_id on the bridge.
-         * We'll use the inbound message channel to deliver results. */
-
-        /* Create N-API functions for .then() */
-        auto* bridge_ptr = bridge;
-
-        Napi::Function on_fulfilled = Napi::Function::New(env, [bridge_ptr, ctx, resolve, reject,
-                                                                 rpc_id](const Napi::CallbackInfo& info) {
-            std::string result_json;
-            if (info.Length() > 0 && info[0].IsString()) {
-                result_json = info[0].As<Napi::String>().Utf8Value();
-            } else {
-                result_json = "null";
-            }
-            /* Post the result as an inbound message for the QJS side */
-            std::string type = "__rpc:resolve:" + std::to_string(rpc_id);
-            bridge_ptr->inbound_messages.emplace_back(type, result_json);
-
-            /* Store resolve/reject in a side table on the bridge for pickup */
-            bridge_ptr->pending_rpc[rpc_id] = {resolve, reject};
-        });
-
-        Napi::Function on_rejected = Napi::Function::New(
-            env, [bridge_ptr, ctx, resolve, reject, rpc_id](const Napi::CallbackInfo& info) {
-                std::string err_msg = "RPC error";
-                if (info.Length() > 0 && info[0].IsString()) {
-                    err_msg = info[0].As<Napi::String>().Utf8Value();
-                } else if (info.Length() > 0) {
-                    Napi::Value val = info[0];
-                    if (val.IsObject()) {
-                        Napi::Object obj = val.As<Napi::Object>();
-                        if (obj.Has("message")) {
-                            err_msg = obj.Get("message").As<Napi::String>().Utf8Value();
-                        }
-                    }
-                }
-                std::string type = "__rpc:reject:" + std::to_string(rpc_id);
-                bridge_ptr->inbound_messages.emplace_back(type, err_msg);
-                bridge_ptr->pending_rpc[rpc_id] = {resolve, reject};
-            });
-
-        /* Call promise.then(onFulfilled, onRejected) */
-        Napi::Object promise_obj = result.As<Napi::Object>();
-        promise_obj.Get("then").As<Napi::Function>().Call(promise_obj, {on_fulfilled, on_rejected});
-
-        return qjs_promise;
-    }
-
-    /* Synchronous result — return as a JSValue string */
-    if (result.IsUndefined() || result.IsNull()) {
-        return JS_UNDEFINED;
-    }
-
-    std::string result_str = result.As<Napi::String>().Utf8Value();
-    return JS_NewString(ctx, result_str.c_str());
 }
 
 static const JSCFunctionListEntry mik__host_funcs[] = {
@@ -213,7 +191,13 @@ static void mik__host_consume(JSContext* ctx) {
         /* Handle async RPC resolve/reject messages */
         if (type.starts_with("__rpc:resolve:") || type.starts_with("__rpc:reject:")) {
             bool is_resolve = type.starts_with("__rpc:resolve:");
-            uint32_t rpc_id = std::stoul(type.substr(is_resolve ? 14 : 13));
+            /* postMessage() can forge these types: a bad id is ignored, and
+             * std::stoul would throw through MIK_Loop. */
+            std::string_view id_text = std::string_view(type).substr(is_resolve ? 14 : 13);
+            uint32_t rpc_id = 0;
+            auto [end, ec] =
+                std::from_chars(id_text.data(), id_text.data() + id_text.size(), rpc_id);
+            if (ec != std::errc() || end != id_text.data() + id_text.size()) continue;
             auto it = bridge->pending_rpc.find(rpc_id);
             if (it != bridge->pending_rpc.end()) {
                 JSValue func = is_resolve ? it->second.resolve : it->second.reject;
@@ -223,7 +207,15 @@ static void mik__host_consume(JSContext* ctx) {
                     arg = data.empty() ? JS_UNDEFINED : JS_NewString(ctx, data.c_str());
                 } else {
                     arg = JS_NewError(ctx);
-                    JS_SetPropertyStr(ctx, arg, "message", JS_NewString(ctx, data.c_str()));
+                    if (!JS_IsException(arg)) {
+                        JS_DefinePropertyValueStr(ctx, arg, "message",
+                                                  JS_NewString(ctx, data.c_str()),
+                                                  JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+                    }
+                }
+                if (JS_IsException(arg)) { /* out of memory: report it, settle anyway */
+                    mik_dump_error(ctx);
+                    arg = JS_UNDEFINED;
                 }
                 MIKValue ret(ctx, JS_Call(ctx, func, JS_UNDEFINED, 1, &arg));
                 JS_FreeValue(ctx, arg);
@@ -417,6 +409,10 @@ RuntimeWrap::~RuntimeWrap() {
 
 Napi::Value RuntimeWrap::EvalModule(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
+    if (!mik_rt_) {
+        Napi::Error::New(env, "runtime disposed").ThrowAsJavaScriptException();
+        return env.Undefined();
+    }
     current_env_ = env;
     if (host_bridge_) host_bridge_->current_env = env;
 
@@ -537,6 +533,10 @@ Napi::Value RuntimeWrap::EvalModule(const Napi::CallbackInfo& info) {
 
 Napi::Value RuntimeWrap::EvalModuleContent(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
+    if (!mik_rt_) {
+        Napi::Error::New(env, "runtime disposed").ThrowAsJavaScriptException();
+        return env.Undefined();
+    }
     current_env_ = env;
     if (host_bridge_) host_bridge_->current_env = env;
 
@@ -599,6 +599,10 @@ Napi::Value RuntimeWrap::EvalModuleContent(const Napi::CallbackInfo& info) {
 
 Napi::Value RuntimeWrap::EvalScript(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
+    if (!mik_rt_) {
+        Napi::Error::New(env, "runtime disposed").ThrowAsJavaScriptException();
+        return env.Undefined();
+    }
     current_env_ = env;
     if (host_bridge_) host_bridge_->current_env = env;
 
@@ -654,6 +658,10 @@ Napi::Value RuntimeWrap::EvalScript(const Napi::CallbackInfo& info) {
 
 Napi::Value RuntimeWrap::EvalForRepl(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
+    if (!mik_rt_) {
+        Napi::Error::New(env, "runtime disposed").ThrowAsJavaScriptException();
+        return env.Undefined();
+    }
     current_env_ = env;
     if (host_bridge_) host_bridge_->current_env = env;
 
@@ -785,6 +793,10 @@ Napi::Value RuntimeWrap::EvalForRepl(const Napi::CallbackInfo& info) {
 
 Napi::Value RuntimeWrap::LoopOnce(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
+    if (!mik_rt_) {
+        Napi::Error::New(env, "runtime disposed").ThrowAsJavaScriptException();
+        return env.Undefined();
+    }
     current_env_ = env;
     if (host_bridge_) host_bridge_->current_env = env;
     int rc = MIK_Loop(mik_rt_);
@@ -816,6 +828,10 @@ void RuntimeWrap::Dispose(const Napi::CallbackInfo& info) {
 
 void RuntimeWrap::RegisterModuleSource(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
+    if (!mik_rt_) {
+        Napi::Error::New(env, "runtime disposed").ThrowAsJavaScriptException();
+        return;
+    }
 
     if (info.Length() < 2 || !info[0].IsString() || !info[1].IsString()) {
         Napi::TypeError::New(env, "name and source must be strings").ThrowAsJavaScriptException();
@@ -955,12 +971,20 @@ char* RuntimeWrap::PreprocessCallback(const char* filename, const char* source, 
     Napi::Env env(self->current_env_);
     Napi::HandleScope scope(env);
 
-    Napi::Value result = self->preprocess_fn_.Call(
-        {Napi::String::New(env, filename), Napi::String::New(env, source, source_len)});
-
-    if (!result.IsString()) return nullptr;
-
-    std::string out = result.As<Napi::String>().Utf8Value();
+    /* Called from QuickJS frames (the module loader, MIK_EvalModule): a C++
+     * exception must not unwind through them, so a throwing preprocessor fails
+     * the load instead. */
+    std::string out;
+    try {
+        Napi::Value result = self->preprocess_fn_.Call(
+            {Napi::String::New(env, filename), Napi::String::New(env, source, source_len)});
+        if (!result.IsString()) return nullptr;
+        out = result.As<Napi::String>().Utf8Value();
+    } catch (const Napi::Error& e) {
+        JS_ThrowSyntaxError(MIK_GetJSContext(self->mik_rt_), "%s: %s", filename,
+                            e.Message().c_str());
+        return nullptr;
+    }
     *out_len = out.size();
     char* buf = static_cast<char*>(malloc(out.size() + 1));
     memcpy(buf, out.data(), out.size());
@@ -970,6 +994,10 @@ char* RuntimeWrap::PreprocessCallback(const char* filename, const char* source, 
 
 void RuntimeWrap::SetPreprocessor(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
+    if (!mik_rt_) {
+        Napi::Error::New(env, "runtime disposed").ThrowAsJavaScriptException();
+        return;
+    }
 
     if (info.Length() < 1 || !info[0].IsFunction()) {
         Napi::TypeError::New(env, "preprocessor must be a function").ThrowAsJavaScriptException();
@@ -982,60 +1010,64 @@ void RuntimeWrap::SetPreprocessor(const Napi::CallbackInfo& info) {
 
 /* ── Error handler ───────────────────────────────────────────────── */
 
+/* Appends `s` as a JSON string literal. */
+static void mik__json_append_string(std::string& json, const char* s) {
+    json += '"';
+    for (const char* p = s; *p; p++) {
+        unsigned char c = static_cast<unsigned char>(*p);
+        if (c == '"' || c == '\\') {
+            json += '\\';
+            json += *p;
+        } else if (c == '\n') {
+            json += "\\n";
+        } else if (c < 0x20) {
+            char esc[8];
+            snprintf(esc, sizeof(esc), "\\u%04x", c);
+            json += esc;
+        } else {
+            json += *p;
+        }
+    }
+    json += '"';
+}
+
 void RuntimeWrap::ErrorHandlerCallback(JSContext* ctx, JSValue error, void* opaque) {
     auto* self = static_cast<RuntimeWrap*>(opaque);
     if (!self->host_bridge_) return;
 
     /* Extract name, message, stack from the error value */
-    std::string json = "{";
-
-    MIKValue name_val(ctx, JS_GetPropertyStr(ctx, error, "name"));
-    MIKValue msg_val(ctx, JS_GetPropertyStr(ctx, error, "message"));
-    MIKValue stack_val(ctx, JS_GetPropertyStr(ctx, error, "stack"));
+    MIKValue name_val(ctx, mik__exc_prop(ctx, error, "name"));
+    MIKValue msg_val(ctx, mik__exc_prop(ctx, error, "message"));
+    MIKValue stack_val(ctx, mik__exc_prop(ctx, error, "stack"));
 
     const char* name = JS_IsString(name_val.get()) ? JS_ToCString(ctx, name_val.get()) : nullptr;
     const char* msg = JS_IsString(msg_val.get()) ? JS_ToCString(ctx, msg_val.get()) : nullptr;
     const char* stack =
         JS_IsString(stack_val.get()) ? JS_ToCString(ctx, stack_val.get()) : nullptr;
 
+    std::string json = "{";
     /* If it's not an Error object, stringify the value */
     if (!name && !msg) {
-        const char* str = JS_ToCString(ctx, error);
-        json += "\"message\":\"";
-        if (str) {
-            json += str;
-            JS_FreeCString(ctx, str);
-        }
-        json += "\"}";
+        const char* str = mik__exc_cstring(ctx, error);
+        json += "\"message\":";
+        mik__json_append_string(json, str ? str : "");
+        if (str) JS_FreeCString(ctx, str);
     } else {
         if (name) {
-            json += "\"name\":\"";
-            json += name;
-            json += "\"";
+            json += "\"name\":";
+            mik__json_append_string(json, name);
         }
         if (msg) {
             if (name) json += ",";
-            json += "\"message\":\"";
-            json += msg;
-            json += "\"";
+            json += "\"message\":";
+            mik__json_append_string(json, msg);
         }
         if (stack) {
-            json += ",\"stack\":\"";
-            /* Escape newlines in stack trace for JSON */
-            for (const char* p = stack; *p; p++) {
-                if (*p == '\n')
-                    json += "\\n";
-                else if (*p == '"')
-                    json += "\\\"";
-                else if (*p == '\\')
-                    json += "\\\\";
-                else
-                    json += *p;
-            }
-            json += "\"";
+            json += ",\"stack\":";
+            mik__json_append_string(json, stack);
         }
-        json += "}";
     }
+    json += "}";
 
     if (name) JS_FreeCString(ctx, name);
     if (msg) JS_FreeCString(ctx, msg);

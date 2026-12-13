@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,6 +27,11 @@ struct HostBridge {
         JSValue reject;
     };
     std::map<uint32_t, PendingRpc> pending_rpc;
+
+    /* Shared with the Node callbacks of async RPCs, which can run after the
+     * bridge is deleted: they check it before touching the bridge. */
+    std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+    ~HostBridge() { *alive = false; }
 };
 
 class RuntimeWrap : public Napi::ObjectWrap<RuntimeWrap> {
