@@ -826,18 +826,20 @@ static int mik__ble_ensure_initialized(MIKBleGattTable* new_table) {
     return 0;
 }
 
-/* Free all JS event listeners and drain pending events from the queue.
- * Pool buffers attached to queued WRITE events are returned. */
-static void mik__ble_cleanup_listeners_and_queue(JSContext* ctx) {
-    if (ctx) {
-        for (auto& v : s_on_connect) JS_FreeValue(ctx, v);
-        s_on_connect.clear();
-        for (auto& v : s_on_disconnect) JS_FreeValue(ctx, v);
-        s_on_disconnect.clear();
-        for (auto& v : s_on_mtu) JS_FreeValue(ctx, v);
-        s_on_mtu.clear();
-    }
+/* Free all JS event listeners. Only at runtime teardown: stop() keeps them,
+ * since the lazy observables subscribe once and expect them to stay. */
+static void mik__ble_free_listeners(JSContext* ctx) {
+    for (auto& v : s_on_connect) JS_FreeValue(ctx, v);
+    s_on_connect.clear();
+    for (auto& v : s_on_disconnect) JS_FreeValue(ctx, v);
+    s_on_disconnect.clear();
+    for (auto& v : s_on_mtu) JS_FreeValue(ctx, v);
+    s_on_mtu.clear();
+}
 
+/* Drain pending events from the queue. Pool buffers attached to queued WRITE
+ * events are returned. */
+static void mik__ble_drain_queue() {
     if (s_ble_event_queue) {
         MIKBleEvent evt;
         while (xQueueReceive(s_ble_event_queue, &evt, 0) == pdTRUE) {
@@ -854,7 +856,7 @@ static int mik__ble_teardown(JSContext* ctx) {
             mik__ble_free_gatt_table(ctx, s_gatt_table);
             s_gatt_table = nullptr;
         }
-        mik__ble_cleanup_listeners_and_queue(ctx);
+        mik__ble_drain_queue();
         /* Release lazy-allocated buffers if init bailed partway. */
         free(s_write_pool_data);
         s_write_pool_data = nullptr;
@@ -882,7 +884,7 @@ static int mik__ble_teardown(JSContext* ctx) {
         s_gatt_table = nullptr;
     }
 
-    mik__ble_cleanup_listeners_and_queue(ctx);
+    mik__ble_drain_queue();
 
     /* The host is stopped, so no GATT callback can touch these buffers.
      * Free unconditionally; the lock is unneeded once producers are gone. */
@@ -1558,6 +1560,7 @@ void mik__ble_destroy(JSContext* ctx) {
     if (!mik__ble_st(mik_rt)) return;
 
     mik__ble_teardown(ctx);
+    mik__ble_free_listeners(ctx);
 
     if (s_ble_event_queue) {
         vQueueDelete(s_ble_event_queue);

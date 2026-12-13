@@ -555,18 +555,27 @@ static JSValue mik__hs_respond_chunk(JSContext* ctx, JSValue this_val, int argc,
     }
     MIKHsExchange* ex = r->exchange;
 
-    ex->cmd = MIK_HS_CHUNK;
+    /* An empty chunk would end the response, so a bad or unallocated one
+     * throws before anything is posted. */
+    uint8_t* chunk = nullptr;
+    size_t chunk_len = 0;
     if (argc > 1 && !JS_IsUndefined(argv[1]) && !JS_IsNull(argv[1])) {
-        size_t len;
-        const uint8_t* p = JS_GetUint8Array(ctx, &len, argv[1]);
-        if (p && len > 0) {
-            ex->chunk = static_cast<uint8_t*>(malloc(len));
-            if (ex->chunk) {
-                memcpy(ex->chunk, p, len);
-                ex->chunk_len = len;
-            }
+        const uint8_t* p = JS_GetUint8Array(ctx, &chunk_len, argv[1]);
+        if (!p) return JS_EXCEPTION;
+        if (chunk_len > 0) {
+            chunk = static_cast<uint8_t*>(malloc(chunk_len));
+            if (!chunk) return JS_ThrowOutOfMemory(ctx);
+            memcpy(chunk, p, chunk_len);
         }
     }
+    if (!chunk) {  /* nothing to send; the client is still there */
+        JSValue t = JS_TRUE;
+        return MIK_NewResolvedPromise(ctx, 1, &t);
+    }
+
+    ex->cmd = MIK_HS_CHUNK;
+    ex->chunk = chunk;
+    ex->chunk_len = chunk_len;
 
     JSValue promise = MIK_InitPromise(ctx, &r->chunk_promise);
     r->chunk_promise_active = true;

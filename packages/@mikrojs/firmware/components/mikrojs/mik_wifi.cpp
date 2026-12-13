@@ -214,7 +214,8 @@ static void mik__wifi_event_handler(void* arg, esp_event_base_t event_base, int3
                 break;
             }
             case WIFI_EVENT_SCAN_DONE:
-                s_wifi_status = MIK_WIFI_SCAN_COMPLETED;
+                /* A scan while connected leaves the connection up. */
+                if (s_wifi_status != MIK_WIFI_CONNECTED) s_wifi_status = MIK_WIFI_SCAN_COMPLETED;
                 evt.type = MIK_WIFI_EVT_SCAN_DONE;
                 evt.status = MIK_WIFI_SCAN_COMPLETED;
                 break;

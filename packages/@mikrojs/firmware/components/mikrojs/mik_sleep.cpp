@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include "driver/gpio.h"
 #include "driver/rtc_io.h"
 #include "esp_sleep.h"
@@ -40,8 +42,8 @@ static bool mik__configure_timer(JSContext* ctx, JSValue sources) {
         double ms;
         if (JS_ToFloat64(ctx, &ms, v.get())) {
             ok = false;
-        } else if (ms < 0) {
-            JS_ThrowRangeError(ctx, "timer must be >= 0");
+        } else if (!(ms >= 0 && std::isfinite(ms))) {
+            JS_ThrowRangeError(ctx, "timer must be a finite number >= 0");
             ok = false;
         } else {
             uint64_t us = static_cast<uint64_t>(ms * 1000.0);
@@ -136,6 +138,11 @@ static bool mik__configure_ext0(JSContext* ctx, JSValue sources) {
     JS_FreeValue(ctx, ext0);
     if (!ok) return false;
 
+    /* IDF's RTC GPIO check only bounds the upper end. */
+    if (!GPIO_IS_VALID_GPIO(gpio)) {
+        JS_ThrowRangeError(ctx, "GPIO %d does not exist on %s", gpio, CONFIG_IDF_TARGET);
+        return false;
+    }
     mik__rtc_pull_for_wake(gpio, level == 1);
     esp_err_t err = esp_sleep_enable_ext0_wakeup(static_cast<gpio_num_t>(gpio), level);
     if (err != ESP_OK) {
@@ -173,10 +180,14 @@ static bool mik__configure_ext1(JSContext* ctx, JSValue sources) {
         for (uint32_t i = 0; ok && i < pin_count; i++) {
             MIKValue pin_val(ctx, JS_GetPropertyUint32(ctx, pins_val.get(), i));
             int32_t pin;
-            if (JS_ToInt32(ctx, &pin, pin_val.get()))
+            if (JS_ToInt32(ctx, &pin, pin_val.get())) {
                 ok = false;
-            else
+            } else if (!GPIO_IS_VALID_GPIO(pin)) {
+                JS_ThrowRangeError(ctx, "GPIO %d does not exist on %s", pin, CONFIG_IDF_TARGET);
+                ok = false;
+            } else {
                 pin_mask |= (1ULL << pin);
+            }
         }
     }
 
