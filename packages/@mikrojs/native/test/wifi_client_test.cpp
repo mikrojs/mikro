@@ -405,6 +405,24 @@ TEST_CASE("connect retries after a failed attempt and succeeds on the second" *
     CHECK_EQ(f.result(), R"({"ok":true,"connects":2,"radioKeptUp":true,"disconnects":1})");
 }
 
+/* Real time: waits out the 2s retry delay. The retry used to reconnect
+ * after the app had disconnected. */
+TEST_CASE("disconnect during the retry delay cancels the retry" *
+          doctest::test_suite("wifi_client")) {
+    WifiFixture f;
+    REQUIRE(f.run(R"JS(
+        globalThis.__wifiScenario = {connectFailures: 1}
+        const pending = wifi.connect({ssid: 'mynet', passphrase: 'pw'})
+        const armed = () => __calls().some((c) => c[0] === 'disconnect' && c[1] === false)
+        while (!armed()) await new Promise((r) => setTimeout(r, 10))
+        wifi.disconnect({shutdown: true})
+        const result = await pending
+        await new Promise((r) => setTimeout(r, 2500))
+        __finish({ok: result.ok, name: result.error.name, connects: __count('connect')})
+    )JS", 10000));
+    CHECK_EQ(f.result(), R"({"ok":false,"name":"ConnectFailed","connects":1})");
+}
+
 TEST_CASE("status maps native codes to strings and unknown codes to DISCONNECTED" *
           doctest::test_suite("wifi_client")) {
     WifiFixture f;
