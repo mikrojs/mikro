@@ -451,11 +451,18 @@ TEST_CASE_FIXTURE(UdpFixture, "send validates its arguments" * doctest::test_sui
         "  globalThis.__badPeer = attempt(() => s.send(new Uint8Array(1), {address: 123}))\n"
         "  const r = await s.send(new Uint8Array(1), {address: 'not an ip', port: 9})\n"
         "  globalThis.__badAddr = r.ok ? 'ok' : r.error.name\n"
+        "  globalThis.__bigPort =\n"
+        "    attempt(() => s.send(new Uint8Array(1), {address: '127.0.0.1', port: 70000}))\n"
+        "  globalThis.__bindPort = await bind({port: 70000}).then(\n"
+        "    (r) => (r.ok ? 'bound ' + r.value.port : r.error.name), (e) => e.name)\n"
         "  s.close()\n");
     CHECK(read_global_string(ctx, "__oneArg") == "TypeError");
     CHECK(read_global_string(ctx, "__strSend") == "ok"); /* wrapper converts strings */
     CHECK(read_global_string(ctx, "__badPeer") == "TypeError");
     CHECK(read_global_string(ctx, "__badAddr") == "SendFailed");
+    /* a port past 65535 is refused, not wrapped */
+    CHECK(read_global_string(ctx, "__bigPort") == "TypeError");
+    CHECK(read_global_string(ctx, "__bindPort") == "RangeError");
 }
 
 TEST_CASE_FIXTURE(UdpFixture, "multicast join and leave" * doctest::test_suite("udp")) {

@@ -6,6 +6,7 @@
 #include "mikrojs/value.h"
 
 #include <arpa/inet.h>
+#include <cmath>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -184,8 +185,9 @@ static int mik__read_peer(JSContext* ctx, JSValue obj, char* addr_out, size_t ad
             size_t len = strlen(s);
             if (len < addr_size) {
                 memcpy(addr_out, s, len + 1);
-                int32_t p;
-                if (JS_ToInt32(ctx, &p, port_val.get()) == 0) {
+                /* A port past 65535 would wrap in the uint16_t cast. */
+                double p;
+                if (JS_ToFloat64(ctx, &p, port_val.get()) == 0 && p >= 0 && p <= 65535) {
                     *port_out = (int)p;
                     rc = 0;
                 }
@@ -481,9 +483,15 @@ static JSValue mik__udp_bind(JSContext* ctx, JSValue this_val, int argc, JSValue
     int32_t port = 0;
     {
         MIKValue port_val(ctx, JS_GetPropertyStr(ctx, opts, "port"));
-        if (JS_ToInt32(ctx, &port, port_val.get())) {
+        double p;
+        if (JS_ToFloat64(ctx, &p, port_val.get())) {
             return JS_ThrowTypeError(ctx, "bind: port must be a number");
         }
+        /* NaN means 0, any port. A port past 65535 would wrap in the uint16_t cast. */
+        if (!std::isnan(p) && !(p >= 0 && p <= 65535)) {
+            return JS_ThrowRangeError(ctx, "bind: port must be 0 to 65535");
+        }
+        port = std::isnan(p) ? 0 : (int32_t)p;
     }
 
     /* family: 'ipv4' | 'ipv6' (optional, default dual) */
