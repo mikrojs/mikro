@@ -593,9 +593,11 @@ static JSValue mik__pub_fs_write_file(JSContext* ctx, JSValue this_val, int argc
     bool append = false;
     if (argc >= 3 && JS_IsObject(argv[2])) {
         JSValue create_val = JS_GetPropertyStr(ctx, argv[2], "create");
+        if (JS_IsException(create_val)) return JS_EXCEPTION;
         if (!JS_IsUndefined(create_val)) create = JS_ToBool(ctx, create_val);
         JS_FreeValue(ctx, create_val);
         JSValue append_val = JS_GetPropertyStr(ctx, argv[2], "append");
+        if (JS_IsException(append_val)) return JS_EXCEPTION;
         if (!JS_IsUndefined(append_val)) append = JS_ToBool(ctx, append_val);
         JS_FreeValue(ctx, append_val);
     }
@@ -778,6 +780,7 @@ static JSValue mik__pub_fs_mkdir(JSContext* ctx, JSValue this_val, int argc, JSV
     bool recursive = false;
     if (argc > 1 && JS_IsObject(argv[1])) {
         JSValue r = JS_GetPropertyStr(ctx, argv[1], "recursive");
+        if (JS_IsException(r)) return JS_EXCEPTION;
         recursive = JS_ToBool(ctx, r);
         JS_FreeValue(ctx, r);
     }

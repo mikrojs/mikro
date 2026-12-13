@@ -232,7 +232,8 @@ JSValue wc_ip_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv, int 
     MIKValue v(ctx, wc_invoke(ctx, func_data[0], "ip", 0, nullptr));
     if (JS_IsException(v.get()) || !JS_IsString(v.get())) return v.release();
     const char* s = JS_ToCString(ctx, v.get());
-    bool unset = s && strcmp(s, "0.0.0.0") == 0;
+    if (!s) return JS_EXCEPTION;
+    bool unset = strcmp(s, "0.0.0.0") == 0;
     JS_FreeCString(ctx, s);
     if (!unset) return v.release();
     return JS_UNDEFINED;

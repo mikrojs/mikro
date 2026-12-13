@@ -42,6 +42,14 @@ static void drain_exception(JSContext* ctx) {
     JS_FreeValue(ctx, exc);
 }
 
+/* JS_ToCString, draining the exception when the conversion fails (a Symbol
+ * name, a throwing toString). */
+static const char* to_cstring(JSContext* ctx, JSValueConst v) {
+    const char* s = JS_ToCString(ctx, v);
+    if (!s) drain_exception(ctx);
+    return s;
+}
+
 /* Placeholder rendered where a property read threw */
 static std::string getter_threw(JSContext* ctx, const InspectOpts& opts) {
     drain_exception(ctx);
@@ -155,7 +163,7 @@ static bool try_custom_inspect(JSContext* ctx, JSValue value, InspectOpts& opts,
             if (JS_IsException(result.get())) drain_exception(ctx);
 
             if (JS_IsString(result.get())) {
-                const char* str = JS_ToCString(ctx, result.get());
+                const char* str = to_cstring(ctx, result.get());
                 if (str) {
                     out = str;
                     JS_FreeCString(ctx, str);
@@ -225,7 +233,7 @@ static std::string to_string_type(JSContext* ctx, JSValue value) {
         /* A throwing Symbol.toStringTag getter or proxy trap */
         drain_exception(ctx);
     } else {
-        const char* str = JS_ToCString(ctx, result.get());
+        const char* str = to_cstring(ctx, result.get());
         if (str) {
             /* Extract "Foo" from "[object Foo]" */
             std::string_view sv(str);
@@ -267,7 +275,7 @@ static std::string get_object_type(JSContext* ctx, JSValue value, const MIKInspe
         /* A throwing Symbol.toStringTag getter or proxy trap */
         drain_exception(ctx);
     } else if (JS_IsString(tag.get())) {
-        const char* str = JS_ToCString(ctx, tag.get());
+        const char* str = to_cstring(ctx, tag.get());
         if (str) {
             /* An empty tag gives "[object ]", which to_string_type keeps whole */
             type = str[0] ? str : "[object ]";
@@ -293,6 +301,14 @@ static bool is_seen(const InspectOpts& opts, JSValue value) {
 
 /* ── Inspect list of items ───────────────────────────────────────── */
 
+/* Render a value just read (owned, freed here), or the placeholder if the
+ * read threw. */
+static std::string render_item(JSContext* ctx, JSValue v, InspectOpts& opts, int depth) {
+    MIKValue item(ctx, v);
+    if (JS_IsException(item.get())) return getter_threw(ctx, opts);
+    return indent_continuation(inspect_value(ctx, item.get(), opts, depth));
+}
+
 /* Inspect a JS array's elements as a comma-separated list */
 static std::string inspect_array_items(JSContext* ctx, JSValue arr, uint32_t len,
                                        InspectOpts& opts, int depth) {
@@ -300,12 +316,7 @@ static std::string inspect_array_items(JSContext* ctx, JSValue arr, uint32_t len
     uint32_t shown = len < MAX_ITEMS ? len : MAX_ITEMS;
     for (uint32_t i = 0; i < shown; i++) {
         if (i > 0) out += ", ";
-        MIKValue item(ctx, JS_GetPropertyUint32(ctx, arr, i));
-        if (JS_IsException(item.get())) {
-            out += getter_threw(ctx, opts);
-        } else {
-            out += indent_continuation(inspect_value(ctx, item.get(), opts, depth));
-        }
+        out += render_item(ctx, JS_GetPropertyUint32(ctx, arr, i), opts, depth);
     }
     return out + more_items(len);
 }
@@ -384,7 +395,7 @@ static std::string inspect_number(JSContext* ctx, JSValue value, InspectOpts& op
     }
 
     /* Use JS_ToCString which formats numbers correctly (integer or float) */
-    const char* str = JS_ToCString(ctx, value);
+    const char* str = to_cstring(ctx, value);
     std::string result(str ? str : "0");
     if (str) JS_FreeCString(ctx, str);
     return stylize(result, MIK_TOKEN_NUMBER, opts);
@@ -393,7 +404,10 @@ static std::string inspect_number(JSContext* ctx, JSValue value, InspectOpts& op
 static std::string inspect_string(JSContext* ctx, JSValue value, InspectOpts& opts) {
     size_t len;
     const char* str = JS_ToCStringLen(ctx, &len, value);
-    if (!str) return stylize("''", MIK_TOKEN_STRING, opts);
+    if (!str) {
+        drain_exception(ctx);
+        return stylize("''", MIK_TOKEN_STRING, opts);
+    }
 
     std::string escaped = escape_string(str, len);
     JS_FreeCString(ctx, str);
@@ -408,7 +422,7 @@ static std::string inspect_function(JSContext* ctx, JSValue value, InspectOpts& 
     MIKValue name_val(ctx, JS_GetPropertyStr(ctx, value, "name"));
     if (JS_IsException(name_val.get())) drain_exception(ctx);
     const char* name =
-        JS_IsException(name_val.get()) ? nullptr : JS_ToCString(ctx, name_val.get());
+        JS_IsException(name_val.get()) ? nullptr : to_cstring(ctx, name_val.get());
     std::string result;
 
     /* Check for Symbol.toStringTag */
@@ -417,7 +431,7 @@ static std::string inspect_function(JSContext* ctx, JSValue value, InspectOpts& 
         MIKValue tag_val(ctx, JS_GetProperty(ctx, value, opts.cache->to_string_tag));
         if (JS_IsException(tag_val.get())) drain_exception(ctx);
         if (JS_IsString(tag_val.get())) {
-            const char* tag = JS_ToCString(ctx, tag_val.get());
+            const char* tag = to_cstring(ctx, tag_val.get());
             if (tag) {
                 func_type = tag;
                 JS_FreeCString(ctx, tag);
@@ -441,7 +455,7 @@ static std::string inspect_symbol(JSContext* ctx, JSValue value, InspectOpts& op
     MIKValue desc_val(ctx, JS_GetPropertyStr(ctx, value, "description"));
     std::string result = "Symbol(";
     if (JS_IsString(desc_val.get())) {
-        const char* desc = JS_ToCString(ctx, desc_val.get());
+        const char* desc = to_cstring(ctx, desc_val.get());
         if (desc) {
             result += desc;
             JS_FreeCString(ctx, desc);
@@ -454,7 +468,7 @@ static std::string inspect_symbol(JSContext* ctx, JSValue value, InspectOpts& op
 }
 
 static std::string inspect_bigint(JSContext* ctx, JSValue value, InspectOpts& opts) {
-    const char* str = JS_ToCString(ctx, value);
+    const char* str = to_cstring(ctx, value);
     std::string result;
     if (str) {
         result = std::string(str) + "n";
@@ -477,7 +491,7 @@ static std::string inspect_date(JSContext* ctx, JSValue value, InspectOpts& opts
         if (JS_IsNull(json_val.get()) || JS_IsUndefined(json_val.get())) {
             return "Invalid Date";
         }
-        const char* str = JS_ToCString(ctx, json_val.get());
+        const char* str = to_cstring(ctx, json_val.get());
         if (str) {
             std::string result(str);
             JS_FreeCString(ctx, str);
@@ -488,7 +502,7 @@ static std::string inspect_date(JSContext* ctx, JSValue value, InspectOpts& opts
 }
 
 static std::string inspect_regexp(JSContext* ctx, JSValue value, InspectOpts& opts) {
-    const char* str = JS_ToCString(ctx, value);
+    const char* str = to_cstring(ctx, value);
     if (str) {
         std::string result(str);
         JS_FreeCString(ctx, str);
@@ -550,8 +564,8 @@ static std::string inspect_error(JSContext* ctx, JSValue value, InspectOpts& opt
     JSValue msg_val = JS_GetPropertyStr(ctx, value, "message");
     if (JS_IsException(msg_val)) drain_exception(ctx);
 
-    const char* name = JS_IsException(name_val) ? nullptr : JS_ToCString(ctx, name_val);
-    const char* msg = JS_IsException(msg_val) ? nullptr : JS_ToCString(ctx, msg_val);
+    const char* name = JS_IsException(name_val) ? nullptr : to_cstring(ctx, name_val);
+    const char* msg = JS_IsException(msg_val) ? nullptr : to_cstring(ctx, msg_val);
 
     std::string result;
     if (name) result = name;
@@ -591,7 +605,7 @@ static std::string inspect_error(JSContext* ctx, JSValue value, InspectOpts& opt
     JSValue stack_val = JS_GetPropertyStr(ctx, value, "stack");
     if (JS_IsException(stack_val)) drain_exception(ctx);
     if (JS_IsString(stack_val)) {
-        const char* stack = JS_ToCString(ctx, stack_val);
+        const char* stack = to_cstring(ctx, stack_val);
         if (stack) {
             std::string frames(stack);
             JS_FreeCString(ctx, stack);
@@ -688,18 +702,23 @@ static std::string inspect_map(JSContext* ctx, JSValue value, InspectOpts& opts,
         }
         {
             MIKValue done(ctx, JS_GetPropertyStr(ctx, step.get(), "done"));
+            if (JS_IsException(done.get())) {
+                drain_exception(ctx);
+                break;
+            }
             if (JS_ToBool(ctx, done.get())) break;
         }
 
         MIKValue entry(ctx, JS_GetPropertyStr(ctx, step.get(), "value"));
-        MIKValue key(ctx, JS_GetPropertyUint32(ctx, entry.get(), 0));
-        MIKValue val(ctx, JS_GetPropertyUint32(ctx, entry.get(), 1));
-
+        if (JS_IsException(entry.get())) {
+            drain_exception(ctx);
+            break;
+        }
         if (!first) items += ", ";
         first = false;
-        items += indent_continuation(inspect_value(ctx, key.get(), opts, depth));
+        items += render_item(ctx, JS_GetPropertyUint32(ctx, entry.get(), 0), opts, depth);
         items += " => ";
-        items += indent_continuation(inspect_value(ctx, val.get(), opts, depth));
+        items += render_item(ctx, JS_GetPropertyUint32(ctx, entry.get(), 1), opts, depth);
     }
     items += more_items(size);
 
@@ -744,13 +763,16 @@ static std::string inspect_set(JSContext* ctx, JSValue value, InspectOpts& opts,
         }
         {
             MIKValue done(ctx, JS_GetPropertyStr(ctx, step.get(), "done"));
+            if (JS_IsException(done.get())) {
+                drain_exception(ctx);
+                break;
+            }
             if (JS_ToBool(ctx, done.get())) break;
         }
 
-        MIKValue val(ctx, JS_GetPropertyStr(ctx, step.get(), "value"));
         if (!first) items += ", ";
         first = false;
-        items += indent_continuation(inspect_value(ctx, val.get(), opts, depth));
+        items += render_item(ctx, JS_GetPropertyStr(ctx, step.get(), "value"), opts, depth);
     }
     items += more_items(size);
 
@@ -787,7 +809,7 @@ static std::string inspect_typed_array(JSContext* ctx, JSValue value, const std:
             items += getter_threw(ctx, opts);
             continue;
         }
-        const char* str = JS_ToCString(ctx, elem.get());
+        const char* str = to_cstring(ctx, elem.get());
         items += stylize(str ? str : "0", MIK_TOKEN_NUMBER, opts);
         if (str) JS_FreeCString(ctx, str);
     }
@@ -831,7 +853,7 @@ static std::string inspect_class(JSContext* ctx, JSValue value, const std::strin
             JSValue ctor_name = JS_GetPropertyStr(ctx, ctor, "name");
             if (JS_IsException(ctor_name)) drain_exception(ctx);
             const char* n =
-                JS_IsException(ctor_name) ? nullptr : JS_ToCString(ctx, ctor_name);
+                JS_IsException(ctor_name) ? nullptr : to_cstring(ctx, ctor_name);
             if (n && n[0] && strcmp(n, "Object") != 0) {
                 name = n;
             }

@@ -261,6 +261,7 @@ if(BUILD_TESTING)
         test/device_store_test.cpp
         test/ota_install_test.cpp
         test/ota_module_test.cpp
+        test/pending_exception_test.cpp
         # The OTA device files, which the library leaves out, against
         # stand-ins for the build unpack and the HTTP module's native path.
         test/ota_stubs.cpp

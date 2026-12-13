@@ -529,6 +529,15 @@ JSValue hook_cb(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* a
 
 /* ── Assertions ─────────────────────────────────────────────────── */
 
+/* new Error(text), built natively: app code can replace the global Error. */
+JSValue new_error(JSContext* ctx, const std::string& text) {
+    JSValue err = JS_NewError(ctx);
+    if (JS_IsException(err)) return err;
+    JS_DefinePropertyValueStr(ctx, err, "message", JS_NewStringLen(ctx, text.data(), text.size()),
+                              JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+    return err;
+}
+
 /* Throw an AssertError: `message: detail` when a message was given. */
 JSValue fail(JSContext* ctx, JSValueConst message, const std::string& detail) {
     std::string text;
@@ -537,13 +546,9 @@ JSValue fail(JSContext* ctx, JSValueConst message, const std::string& detail) {
         text += ": ";
     }
     text += detail;
-    MIKValue g(ctx, JS_GetGlobalObject(ctx));
-    MIKValue error_ctor(ctx, JS_GetPropertyStr(ctx, g.get(), "Error"));
-    MIKValue msg(ctx, JS_NewStringLen(ctx, text.data(), text.size()));
-    JSValueConst args[] = {msg.get()};
-    JSValue err = JS_CallConstructor(ctx, error_ctor.get(), 1, args);
+    JSValue err = new_error(ctx, text);
     if (JS_IsException(err)) return err;
-    JS_SetPropertyStr(ctx, err, "name", JS_NewString(ctx, "AssertError"));
+    JS_DefinePropertyValueStr(ctx, err, "name", JS_NewString(ctx, "AssertError"), JS_PROP_C_W_E);
     return JS_Throw(ctx, err);
 }
 
@@ -557,11 +562,7 @@ JSValue as_error(JSContext* ctx, JSValue e) {
     std::string text;
     if (!to_string(ctx, e, text)) drop_exception(ctx);
     JS_FreeValue(ctx, e);
-    MIKValue g(ctx, JS_GetGlobalObject(ctx));
-    MIKValue error_ctor(ctx, JS_GetPropertyStr(ctx, g.get(), "Error"));
-    MIKValue msg(ctx, JS_NewStringLen(ctx, text.data(), text.size()));
-    JSValueConst args[] = {msg.get()};
-    return JS_CallConstructor(ctx, error_ctor.get(), 1, args);
+    return new_error(ctx, text);
 }
 
 JSValue assert_equal(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
@@ -690,10 +691,12 @@ JSValue assert_result(JSContext* ctx, JSValueConst this_val, int argc, JSValueCo
     if (ok != (magic == 1)) return JS_UNDEFINED;
     if (magic == 0) {
         MIKValue error(ctx, JS_GetProperty(ctx, r, atoms.error));
+        if (JS_IsException(error.get())) return error.release();
         std::string detail = "expected ok result, got error: " + format_thrown(ctx, error.get());
         return fail(ctx, arg(argc, argv, 1), detail);
     }
     MIKValue value(ctx, JS_GetProperty(ctx, r, atoms.value));
+    if (JS_IsException(value.get())) return value.release();
     std::string detail = "expected error result, got ok: " + fmt_value(ctx, value.get());
     return fail(ctx, arg(argc, argv, 1), detail);
 }

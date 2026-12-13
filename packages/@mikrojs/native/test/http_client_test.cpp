@@ -514,6 +514,7 @@ TEST_CASE("prepareBody normalizes headers and encodes bodies" *
     HttpFixture f;
     REQUIRE(f.run(R"JS(
         const empty = prepareBody({})
+        const nullBody = prepareBody({body: null})
         const pairs = prepareBody({headers: [['X-A', '1'], ['X-A', '2']]})
         const record = prepareBody({headers: {'X-Device-Id': 'abc'}})
         const str = prepareBody({body: 'hei'})
@@ -521,6 +522,7 @@ TEST_CASE("prepareBody normalizes headers and encodes bodies" *
         const passthrough = prepareBody({body: raw})
         __finish({
           emptyBodyNull: empty.body === null,
+          nullBodyNull: nullBody.body === null,
           emptyHeaders: empty.headers,
           pairs: pairs.headers,
           record: record.headers,
@@ -529,7 +531,7 @@ TEST_CASE("prepareBody normalizes headers and encodes bodies" *
         })
     )JS"));
     CHECK_EQ(f.result(),
-             R"({"emptyBodyNull":true,"emptyHeaders":[],)"
+             R"({"emptyBodyNull":true,"nullBodyNull":true,"emptyHeaders":[],)"
              R"("pairs":[["X-A","1"],["X-A","2"]],"record":[["X-Device-Id","abc"]],)"
              R"("strBytes":[104,101,105],"sameRef":true})");
 }

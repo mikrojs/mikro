@@ -1228,8 +1228,15 @@ void MIK_ProtocolServeLoop(void) {
                         {
                             MIKValue name_val(ctx, JS_GetPropertyStr(ctx, exc, "name"));
                             MIKValue msg_val(ctx, JS_GetPropertyStr(ctx, exc, "message"));
-                            const char* name = JS_ToCString(ctx, name_val.get());
-                            const char* emsg = JS_ToCString(ctx, msg_val.get());
+                            if (JS_IsException(name_val.get()) || JS_IsException(msg_val.get())) {
+                                JS_FreeValue(ctx, JS_GetException(ctx));
+                            }
+                            const char* name = JS_IsString(name_val.get())
+                                                   ? JS_ToCString(ctx, name_val.get())
+                                                   : nullptr;
+                            const char* emsg = JS_IsString(msg_val.get())
+                                                   ? JS_ToCString(ctx, msg_val.get())
+                                                   : nullptr;
 
                             if (name && name[0]) {
                                 msg += name;
@@ -1248,6 +1255,9 @@ void MIK_ProtocolServeLoop(void) {
                         }
 
                         MIKValue stack_val(ctx, JS_GetPropertyStr(ctx, exc, "stack"));
+                        if (JS_IsException(stack_val.get())) {
+                            JS_FreeValue(ctx, JS_GetException(ctx));
+                        }
                         if (JS_IsString(stack_val.get())) {
                             const char* stack = JS_ToCString(ctx, stack_val.get());
                             if (stack && stack[0]) {

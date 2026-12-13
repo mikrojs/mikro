@@ -66,7 +66,7 @@ int mik__cbor_encode_value(JSContext* ctx, nanocbor_encoder_t* enc, JSValue val,
             if (JS_GetTypedArrayType(val) == JS_TYPED_ARRAY_UINT8) {
                 size_t len = 0;
                 const uint8_t* data = JS_GetUint8Array(ctx, &len, val);
-                if (!data && len > 0) return -1;
+                if (!data && JS_HasException(ctx)) return -1; /* detached */
                 nanocbor_put_bstr(enc, data, len);
                 return 0;
             }
@@ -76,7 +76,8 @@ int mik__cbor_encode_value(JSContext* ctx, nanocbor_encoder_t* enc, JSValue val,
                 uint32_t length = 0;
                 {
                     MIKValue length_val(ctx, JS_GetPropertyStr(ctx, val, "length"));
-                    JS_ToUint32(ctx, &length, length_val.get());
+                    if (JS_IsException(length_val.get())) return -1;
+                    if (JS_ToUint32(ctx, &length, length_val.get()) < 0) return -1;
                 }
 
                 nanocbor_fmt_array(enc, length);
@@ -143,6 +144,8 @@ static JSValue mik__cbor_encode(JSContext* ctx, JSValue this_val, int argc, JSVa
     nanocbor_encoder_t enc;
     nanocbor_encoder_init(&enc, &measure_base, 0);
     if (mik__cbor_encode_value(ctx, &enc, val, 0) < 0) {
+        /* A getter or proxy trap threw: let it propagate. */
+        if (JS_HasException(ctx)) return JS_EXCEPTION;
         return mik__result_err_named(
             ctx, "EncodeFailed",
             "CBOR encode failed: unsupported value type or max depth exceeded");
@@ -157,6 +160,7 @@ static JSValue mik__cbor_encode(JSContext* ctx, JSValue this_val, int argc, JSVa
     nanocbor_encoder_init(&enc, buf, needed);
     if (mik__cbor_encode_value(ctx, &enc, val, 0) < 0 || nanocbor_encoded_len(&enc) != needed) {
         js_free(ctx, buf);
+        if (JS_HasException(ctx)) return JS_EXCEPTION;
         return mik__result_err_named(ctx, "EncodeFailed",
                                      "CBOR encode failed during buffer write");
     }

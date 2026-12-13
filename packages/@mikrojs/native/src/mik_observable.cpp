@@ -538,7 +538,15 @@ static JSValue subscribe_with_callback(JSContext* ctx, JSValueConst subscribe_cb
         } else if (JS_IsObject(observer)) {
             observer_dup = JS_DupValue(ctx, observer);
             MIKValue n(ctx, JS_GetPropertyStr(ctx, observer, "next"));
+            if (JS_IsException(n.get())) {
+                JS_FreeValue(ctx, observer_dup);
+                return JS_EXCEPTION;
+            }
             MIKValue c(ctx, JS_GetPropertyStr(ctx, observer, "complete"));
+            if (JS_IsException(c.get())) {
+                JS_FreeValue(ctx, observer_dup);
+                return JS_EXCEPTION;
+            }
             if (JS_IsFunction(ctx, n.get())) next_fn = n.release();
             if (JS_IsFunction(ctx, c.get())) complete_fn = c.release();
         } else {
@@ -822,6 +830,7 @@ static JSValue observable_from(JSContext* ctx, JSValueConst this_val, int argc,
     /* (1) PromiseLike — has a callable .then */
     if (JS_IsObject(src)) {
         MIKValue then_method(ctx, JS_GetPropertyStr(ctx, src, "then"));
+        if (JS_IsException(then_method.get())) return JS_EXCEPTION;
         if (JS_IsFunction(ctx, then_method.get())) {
             JSValue ctx_obj = JS_NewObjectClass(ctx, from_promise_class_id);
             if (JS_IsException(ctx_obj)) return ctx_obj;

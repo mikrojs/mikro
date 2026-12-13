@@ -289,12 +289,21 @@ JSValue hc_prepare_body(JSContext* ctx, JSValue opts) {
 
     MIKValue body(ctx, JS_IsObject(opts) ? JS_GetPropertyStr(ctx, opts, "body") : JS_UNDEFINED);
     if (JS_IsException(body.get())) return JS_EXCEPTION;
+    bool no_body = JS_IsUndefined(body.get()) || JS_IsNull(body.get());
+    if (!no_body && !JS_IsString(body.get()) &&
+        JS_GetTypedArrayType(body.get()) != JS_TYPED_ARRAY_UINT8) {
+        return JS_ThrowTypeError(ctx, "request: body must be a Uint8Array or a string");
+    }
     JSValue out = JS_NewObject(ctx);
-    if (JS_IsUndefined(body.get())) {
+    if (no_body) {
         JS_DefinePropertyValueStr(ctx, out, "body", JS_NULL, JS_PROP_C_W_E);
     } else if (JS_IsString(body.get())) {
         size_t len = 0;
         const char* s = JS_ToCStringLen(ctx, &len, body.get());
+        if (!s) {
+            JS_FreeValue(ctx, out);
+            return JS_EXCEPTION;
+        }
         JSValue arr = JS_NewUint8ArrayCopy(ctx, reinterpret_cast<const uint8_t*>(s), len);
         JS_FreeCString(ctx, s);
         JS_DefinePropertyValueStr(ctx, out, "body", arr, JS_PROP_C_W_E);
@@ -639,6 +648,7 @@ JSValue hc_resp_close_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* ar
     MIKValue it(ctx, hc_get_async_iterator(ctx, raw_body.get()));
     if (JS_IsException(it.get())) return hc_reject_pending_exception(ctx);
     MIKValue ret_fn(ctx, JS_GetPropertyStr(ctx, it.get(), "return"));
+    if (JS_IsException(ret_fn.get())) return hc_reject_pending_exception(ctx);
     if (!JS_IsFunction(ctx, ret_fn.get())) {
         JSValue undef = JS_UNDEFINED;
         return MIK_NewResolvedPromise(ctx, 1, &undef);
