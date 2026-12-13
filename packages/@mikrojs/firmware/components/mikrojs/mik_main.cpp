@@ -295,16 +295,16 @@ void mik__claim_memory_gpios(void) {
     for (int gpio = 0; gpio < SOC_GPIO_PIN_COUNT; gpio++) {
         if (!esp_gpio_is_reserved(BIT64(gpio))) continue;
         if (flash & BIT64(gpio)) {
-            MIK_ClaimGpio(gpio, "flash");
+            (void)MIK_ClaimGpio(gpio, "flash");
         } else if (psram) {
-            MIK_ClaimGpio(gpio, "psram");
+            (void)MIK_ClaimGpio(gpio, "psram");
         }
     }
 #if CONFIG_SPIRAM_MODE_OCT && SOC_SPI_MEM_SUPPORT_FLASH_OPI_MODE
     /* Octal PSRAM drives the octal pins, which quad flash leaves unreserved. */
     if (psram) {
         for (int gpio = 0; gpio < 64; gpio++) {
-            if (octal & BIT64(gpio)) MIK_ClaimGpio(gpio, "psram");
+            if (octal & BIT64(gpio)) (void)MIK_ClaimGpio(gpio, "psram");
         }
     }
 #endif
@@ -686,7 +686,8 @@ void MIK_Main(void) {
     char** test_paths = nullptr;
     size_t test_count = 0;
     if (!safe_mode) {
-        MIK_LoadTests("/appfs" MIK_APP_DIR, &test_paths, &test_count);
+        /* On failure the count stays 0 and the app boots as usual. */
+        (void)MIK_LoadTests("/appfs" MIK_APP_DIR, &test_paths, &test_count);
     }
     bool test_mode = test_count > 0;
 

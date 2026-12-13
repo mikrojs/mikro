@@ -6,6 +6,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "mik_http_server_internal.h"
+#include "mikrojs/value.h"
 #include "private.h"
 #include "utils.h"
 
@@ -439,12 +440,12 @@ static void mik__hs_parse_headers(JSContext* ctx, JSValue arr, MIKHsHeader** out
     if (!headers) return;
     size_t count = 0;
     for (int64_t i = 0; i < len; i++) {
-        JSValue pair = JS_GetPropertyUint32(ctx, arr, i);
-        if (JS_IsArray(pair)) {
-            JSValue k = JS_GetPropertyUint32(ctx, pair, 0);
-            JSValue v = JS_GetPropertyUint32(ctx, pair, 1);
-            const char* ks = JS_ToCString(ctx, k);
-            const char* vs = JS_ToCString(ctx, v);
+        MIKValue pair(ctx, JS_GetPropertyUint32(ctx, arr, i));
+        if (JS_IsArray(pair.get())) {
+            MIKValue k(ctx, JS_GetPropertyUint32(ctx, pair.get(), 0));
+            MIKValue v(ctx, JS_GetPropertyUint32(ctx, pair.get(), 1));
+            const char* ks = JS_ToCString(ctx, k.get());
+            const char* vs = JS_ToCString(ctx, v.get());
             if (ks && vs) {
                 char* kd = strdup(ks);
                 char* vd = strdup(vs);
@@ -459,10 +460,7 @@ static void mik__hs_parse_headers(JSContext* ctx, JSValue arr, MIKHsHeader** out
             }
             if (ks) JS_FreeCString(ctx, ks);
             if (vs) JS_FreeCString(ctx, vs);
-            JS_FreeValue(ctx, k);
-            JS_FreeValue(ctx, v);
         }
-        JS_FreeValue(ctx, pair);
     }
     *out = headers;
     *out_count = count;

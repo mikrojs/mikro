@@ -17,7 +17,7 @@ static std::string make_temp_dir() {
 
 /* Helper: create a directory (and ignore if it exists) */
 static void make_dir(const std::string& path) {
-    mik__mkdirs(path.c_str());
+    (void)mik__mkdirs(path.c_str());
 }
 
 /* Helper: write a string to a file */

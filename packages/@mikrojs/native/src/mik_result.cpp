@@ -6,6 +6,7 @@
 #include "mikrojs/mikrojs.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 /* ── Result module ──────────────────────────────────────────────────
  *
@@ -204,22 +205,19 @@ static JSValue result_of_call(JSContext* ctx, JSValue ret) {
 /* Index into safe_builtins, -1 if fn isn't one, or -2 if a lookup threw */
 static int safe_builtin_index(JSContext* ctx, JSValue fn) {
     if (!JS_IsFunction(ctx, fn)) return -1;
-    JSValue global = JS_GetGlobalObject(ctx);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
     int found = -1;
     for (int i = 0; i < (int)countof(safe_builtins) && found == -1; i++) {
         const auto& b = safe_builtins[i];
-        JSValue holder = b.object ? JS_GetPropertyStr(ctx, global, b.object)
-                                  : JS_DupValue(ctx, global);
-        JSValue candidate = JS_GetPropertyStr(ctx, holder, b.name);
-        if (JS_IsException(holder) || JS_IsException(candidate)) {
+        MIKValue holder(ctx, b.object ? JS_GetPropertyStr(ctx, global.get(), b.object)
+                                      : JS_DupValue(ctx, global.get()));
+        MIKValue candidate(ctx, JS_GetPropertyStr(ctx, holder.get(), b.name));
+        if (JS_IsException(holder.get()) || JS_IsException(candidate.get())) {
             found = -2;
-        } else if (JS_IsStrictEqual(ctx, candidate, fn)) {
+        } else if (JS_IsStrictEqual(ctx, candidate.get(), fn)) {
             found = i;
         }
-        JS_FreeValue(ctx, candidate);
-        JS_FreeValue(ctx, holder);
     }
-    JS_FreeValue(ctx, global);
     return found;
 }
 
@@ -302,21 +300,16 @@ static JSValue js_result_try_call(JSContext* ctx, JSValue this_val, int argc, JS
         return JS_ThrowTypeError(ctx, "tryCall: expected a function or a promise");
     }
     JSValue ret = JS_Call(ctx, argv[0], JS_UNDEFINED, 0, nullptr);
-    if (JS_IsPromise(ret)) {
-        JSValue chained = result_promise(ctx, ret);
-        JS_FreeValue(ctx, ret);
-        return chained;
-    }
-    return result_of_call(ctx, ret);
+    if (!JS_IsPromise(ret)) return result_of_call(ctx, ret);
+    MIKValue promise(ctx, ret);
+    return result_promise(ctx, promise.get());
 }
 
 /* ── Prototype method helpers ───────────────────────────────────── */
 
 static inline bool result_is_ok(JSContext* ctx, JSValue this_val) {
-    JSValue ok_val = JS_GetProperty(ctx, this_val, result_atoms(ctx).ok);
-    bool is_ok = JS_ToBool(ctx, ok_val) != 0;
-    JS_FreeValue(ctx, ok_val);
-    return is_ok;
+    MIKValue ok_val(ctx, JS_GetProperty(ctx, this_val, result_atoms(ctx).ok));
+    return JS_ToBool(ctx, ok_val.get()) != 0;
 }
 
 static JSValue result_get_value(JSContext* ctx, JSValue this_val) {
@@ -337,9 +330,9 @@ static JSValue js_result_map(JSContext* ctx, JSValue this_val, int argc, JSValue
     if (argc < 1 || !JS_IsFunction(ctx, argv[0])) {
         return JS_ThrowTypeError(ctx, "Result.map: expected a function");
     }
-    JSValue value = result_get_value(ctx, this_val);
-    JSValue mapped = JS_Call(ctx, argv[0], JS_UNDEFINED, 1, &value);
-    JS_FreeValue(ctx, value);
+    MIKValue value(ctx, result_get_value(ctx, this_val));
+    JSValueConst args[] = {value.get()};
+    JSValue mapped = JS_Call(ctx, argv[0], JS_UNDEFINED, 1, args);
     if (JS_IsException(mapped)) return JS_EXCEPTION;
     return mik__result_ok(ctx, mapped);
 }
@@ -352,9 +345,9 @@ static JSValue js_result_map_err(JSContext* ctx, JSValue this_val, int argc, JSV
     if (argc < 1 || !JS_IsFunction(ctx, argv[0])) {
         return JS_ThrowTypeError(ctx, "Result.mapErr: expected a function");
     }
-    JSValue error = result_get_error(ctx, this_val);
-    JSValue mapped = JS_Call(ctx, argv[0], JS_UNDEFINED, 1, &error);
-    JS_FreeValue(ctx, error);
+    MIKValue error(ctx, result_get_error(ctx, this_val));
+    JSValueConst args[] = {error.get()};
+    JSValue mapped = JS_Call(ctx, argv[0], JS_UNDEFINED, 1, args);
     if (JS_IsException(mapped)) return JS_EXCEPTION;
     return new_err_result(ctx, mapped);
 }
@@ -367,10 +360,9 @@ static JSValue js_result_and_then(JSContext* ctx, JSValue this_val, int argc, JS
     if (argc < 1 || !JS_IsFunction(ctx, argv[0])) {
         return JS_ThrowTypeError(ctx, "Result.andThen: expected a function");
     }
-    JSValue value = result_get_value(ctx, this_val);
-    JSValue next = JS_Call(ctx, argv[0], JS_UNDEFINED, 1, &value);
-    JS_FreeValue(ctx, value);
-    return next;
+    MIKValue value(ctx, result_get_value(ctx, this_val));
+    JSValueConst args[] = {value.get()};
+    return JS_Call(ctx, argv[0], JS_UNDEFINED, 1, args);
 }
 
 /* .match({ok, err}) — dispatch to the appropriate handler */
@@ -381,16 +373,14 @@ static JSValue js_result_match(JSContext* ctx, JSValue this_val, int argc, JSVal
     const MIKResultAtoms& a = result_atoms(ctx);
     bool is_ok = result_is_ok(ctx, this_val);
     const char* key = is_ok ? "ok" : "err";
-    JSValue handler = JS_GetProperty(ctx, argv[0], is_ok ? a.ok : a.err);
-    if (!JS_IsFunction(ctx, handler)) {
-        JS_FreeValue(ctx, handler);
+    MIKValue handler(ctx, JS_GetProperty(ctx, argv[0], is_ok ? a.ok : a.err));
+    if (!JS_IsFunction(ctx, handler.get())) {
         return JS_ThrowTypeError(ctx, "Result.match: missing '%s' handler", key);
     }
-    JSValue payload = is_ok ? result_get_value(ctx, this_val) : result_get_error(ctx, this_val);
-    JSValue ret = JS_Call(ctx, handler, JS_UNDEFINED, 1, &payload);
-    JS_FreeValue(ctx, payload);
-    JS_FreeValue(ctx, handler);
-    return ret;
+    MIKValue payload(ctx,
+                     is_ok ? result_get_value(ctx, this_val) : result_get_error(ctx, this_val));
+    JSValueConst args[] = {payload.get()};
+    return JS_Call(ctx, handler.get(), JS_UNDEFINED, 1, args);
 }
 
 /* .orDefault(d) — value if ok, else d */
@@ -466,18 +456,14 @@ static void mik__result_install_methods(JSContext* ctx, JSValue proto) {
     }
 
     /* Symbol.for('mikrojs.inspect') */
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue symbol_ctor = JS_GetPropertyStr(ctx, global, "Symbol");
-    JS_FreeValue(ctx, global);
-    JSValue symbol_for = JS_GetPropertyStr(ctx, symbol_ctor, "for");
-    JS_FreeValue(ctx, symbol_ctor);
-    JSValue key_str = JS_NewString(ctx, "mikrojs.inspect");
-    JSValue inspect_sym = JS_Call(ctx, symbol_for, JS_UNDEFINED, 1, &key_str);
-    JS_FreeValue(ctx, key_str);
-    JS_FreeValue(ctx, symbol_for);
-    if (!JS_IsException(inspect_sym)) {
-        JSAtom atom = JS_ValueToAtom(ctx, inspect_sym);
-        JS_FreeValue(ctx, inspect_sym);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue symbol_ctor(ctx, JS_GetPropertyStr(ctx, global.get(), "Symbol"));
+    MIKValue symbol_for(ctx, JS_GetPropertyStr(ctx, symbol_ctor.get(), "for"));
+    MIKValue key_str(ctx, JS_NewString(ctx, "mikrojs.inspect"));
+    JSValueConst args[] = {key_str.get()};
+    MIKValue inspect_sym(ctx, JS_Call(ctx, symbol_for.get(), JS_UNDEFINED, 1, args));
+    if (!JS_IsException(inspect_sym.get())) {
+        JSAtom atom = JS_ValueToAtom(ctx, inspect_sym.get());
         JS_DefinePropertyValue(
             ctx, proto, atom,
             JS_NewCFunction(ctx, js_result_inspect, "[mikrojs.inspect]", 2),

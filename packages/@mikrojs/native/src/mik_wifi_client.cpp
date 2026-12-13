@@ -11,6 +11,7 @@
 #include <mikrojs/platform.h>
 #include <mikrojs/private.h>
 #include <mikrojs/utils.h>
+#include <mikrojs/value.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -34,16 +35,14 @@ JSValue wc_invoke(JSContext* ctx, JSValue obj, const char* method, int argc, JSV
 
 /* Call settle function `fn` (borrowed) with `arg` (consumed). */
 void wc_settle(JSContext* ctx, JSValue fn, JSValue arg) {
-    JSValue r = JS_Call(ctx, fn, JS_UNDEFINED, 1, &arg);
-    JS_FreeValue(ctx, r);
+    MIKValue r(ctx, JS_Call(ctx, fn, JS_UNDEFINED, 1, &arg));
     JS_FreeValue(ctx, arg);
 }
 
 /* Settle the function stored at st[key] with `arg` (consumed). */
 void wc_settle_prop(JSContext* ctx, JSValue st, const char* key, JSValue arg) {
-    JSValue fn = JS_GetPropertyStr(ctx, st, key);
-    wc_settle(ctx, fn, arg);
-    JS_FreeValue(ctx, fn);
+    MIKValue fn(ctx, JS_GetPropertyStr(ctx, st, key));
+    wc_settle(ctx, fn.get(), arg);
 }
 
 /* Convert the pending exception into a rejected promise (async parity). */
@@ -55,11 +54,9 @@ JSValue wc_reject_pending_exception(JSContext* ctx) {
 /* Promise.resolve(v) — normalizes thenables and plain values. Consumes `v`. */
 JSValue wc_promise_resolve(JSContext* ctx, JSValue v) {
     if (JS_IsException(v)) return v;
-    JSValue g = JS_GetGlobalObject(ctx);
-    JSValue promise_ctor = JS_GetPropertyStr(ctx, g, "Promise");
-    JS_FreeValue(ctx, g);
-    JSValue p = wc_invoke(ctx, promise_ctor, "resolve", 1, &v);
-    JS_FreeValue(ctx, promise_ctor);
+    MIKValue g(ctx, JS_GetGlobalObject(ctx));
+    MIKValue promise_ctor(ctx, JS_GetPropertyStr(ctx, g.get(), "Promise"));
+    JSValue p = wc_invoke(ctx, promise_ctor.get(), "resolve", 1, &v);
     JS_FreeValue(ctx, v);
     return p;
 }
@@ -67,28 +64,24 @@ JSValue wc_promise_resolve(JSContext* ctx, JSValue v) {
 /* console.warn(msg) — the retry notice stays on the console stream (captured
  * by sim/test output hooks), not the platform log. Failures are swallowed. */
 void wc_console_warn(JSContext* ctx, const char* msg) {
-    JSValue g = JS_GetGlobalObject(ctx);
-    JSValue console = JS_GetPropertyStr(ctx, g, "console");
-    JS_FreeValue(ctx, g);
-    if (JS_IsException(console)) {
+    MIKValue g(ctx, JS_GetGlobalObject(ctx));
+    MIKValue console(ctx, JS_GetPropertyStr(ctx, g.get(), "console"));
+    if (JS_IsException(console.get())) {
         JS_FreeValue(ctx, JS_GetException(ctx));
         return;
     }
-    if (JS_IsObject(console)) {
+    if (JS_IsObject(console.get())) {
         JSValue arg = JS_NewString(ctx, msg);
-        JSValue r = wc_invoke(ctx, console, "warn", 1, &arg);
+        MIKValue r(ctx, wc_invoke(ctx, console.get(), "warn", 1, &arg));
         JS_FreeValue(ctx, arg);
-        if (JS_IsException(r)) JS_FreeValue(ctx, JS_GetException(ctx));
-        JS_FreeValue(ctx, r);
+        if (JS_IsException(r.get())) JS_FreeValue(ctx, JS_GetException(ctx));
     }
-    JS_FreeValue(ctx, console);
 }
 
 /* p.then(on_fulfilled, on_rejected). Consumes both handlers; borrows `p`. */
 void wc_then2(JSContext* ctx, JSValue p, JSValue on_fulfilled, JSValue on_rejected) {
     JSValue args[2] = {on_fulfilled, on_rejected};
-    JSValue derived = wc_invoke(ctx, p, "then", 2, args);
-    JS_FreeValue(ctx, derived);
+    MIKValue derived(ctx, wc_invoke(ctx, p, "then", 2, args));
     JS_FreeValue(ctx, on_fulfilled);
     JS_FreeValue(ctx, on_rejected);
 }
@@ -97,13 +90,12 @@ void wc_then2(JSContext* ctx, JSValue p, JSValue on_fulfilled, JSValue on_reject
  * getter; *threw reports that with the exception left pending (JS_ToBool
  * maps JS_EXCEPTION to -1 without arming anything new). */
 bool wc_get_flag(JSContext* ctx, JSValue obj, const char* name, bool* threw) {
-    JSValue v = JS_GetPropertyStr(ctx, obj, name);
-    if (JS_IsException(v)) {
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, obj, name));
+    if (JS_IsException(v.get())) {
         *threw = true;
         return false;
     }
-    int b = JS_ToBool(ctx, v);
-    JS_FreeValue(ctx, v);
+    int b = JS_ToBool(ctx, v.get());
     *threw = b < 0;
     return b > 0;
 }
@@ -160,9 +152,8 @@ JSValue wc_setter_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv, 
                      JSValue* func_data) {
     (void)this_val;
     JSValue arg = argc > 0 ? argv[0] : JS_UNDEFINED;
-    JSValue r = wc_invoke(ctx, func_data[0], kSetter[magic], 1, &arg);
-    if (JS_IsException(r)) return r;
-    JS_FreeValue(ctx, r);
+    MIKValue r(ctx, wc_invoke(ctx, func_data[0], kSetter[magic], 1, &arg));
+    if (JS_IsException(r.get())) return JS_EXCEPTION;
     return JS_UNDEFINED;
 }
 
@@ -176,20 +167,12 @@ JSValue wc_swallow_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv,
     (void)this_val;
     (void)argc;
     (void)argv;
-    JSValue r = wc_invoke(ctx, func_data[0], kSwallowMethod[magic], 0, nullptr);
-    if (JS_IsException(r)) return r;
+    MIKValue r(ctx, wc_invoke(ctx, func_data[0], kSwallowMethod[magic], 0, nullptr));
+    if (JS_IsException(r.get())) return JS_EXCEPTION;
     bool threw = false;
-    bool is_ok = wc_get_flag(ctx, r, "ok", &threw);
-    if (threw) {
-        JS_FreeValue(ctx, r);
-        return JS_EXCEPTION;
-    }
-    if (is_ok) {
-        JSValue v = JS_GetPropertyStr(ctx, r, "value");
-        JS_FreeValue(ctx, r);
-        return v;
-    }
-    JS_FreeValue(ctx, r);
+    bool is_ok = wc_get_flag(ctx, r.get(), "ok", &threw);
+    if (threw) return JS_EXCEPTION;
+    if (is_ok) return JS_GetPropertyStr(ctx, r.get(), "value");
     return magic == SWALLOW_MAC ? JS_NewString(ctx, "") : JS_NewInt32(ctx, 0);
 }
 
@@ -222,10 +205,9 @@ JSValue wc_status_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv, 
     (void)argc;
     (void)argv;
     (void)magic;
-    JSValue v = wc_invoke(ctx, func_data[0], "status", 0, nullptr);
-    if (JS_IsException(v)) return v;
-    int code = wc_status_code(ctx, v);
-    JS_FreeValue(ctx, v);
+    MIKValue v(ctx, wc_invoke(ctx, func_data[0], "status", 0, nullptr));
+    if (JS_IsException(v.get())) return JS_EXCEPTION;
+    int code = wc_status_code(ctx, v.get());
     return JS_NewString(ctx, wc_status_name(code));
 }
 
@@ -235,10 +217,9 @@ JSValue wc_is_connected_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* 
     (void)argc;
     (void)argv;
     (void)magic;
-    JSValue v = wc_invoke(ctx, func_data[0], "status", 0, nullptr);
-    if (JS_IsException(v)) return v;
-    bool connected = wc_status_code(ctx, v) == 3;
-    JS_FreeValue(ctx, v);
+    MIKValue v(ctx, wc_invoke(ctx, func_data[0], "status", 0, nullptr));
+    if (JS_IsException(v.get())) return JS_EXCEPTION;
+    bool connected = wc_status_code(ctx, v.get()) == 3;
     return JS_NewBool(ctx, connected);
 }
 
@@ -248,13 +229,12 @@ JSValue wc_ip_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv, int 
     (void)argc;
     (void)argv;
     (void)magic;
-    JSValue v = wc_invoke(ctx, func_data[0], "ip", 0, nullptr);
-    if (JS_IsException(v) || !JS_IsString(v)) return v;
-    const char* s = JS_ToCString(ctx, v);
+    MIKValue v(ctx, wc_invoke(ctx, func_data[0], "ip", 0, nullptr));
+    if (JS_IsException(v.get()) || !JS_IsString(v.get())) return v.release();
+    const char* s = JS_ToCString(ctx, v.get());
     bool unset = s && strcmp(s, "0.0.0.0") == 0;
     JS_FreeCString(ctx, s);
-    if (!unset) return v;
-    JS_FreeValue(ctx, v);
+    if (!unset) return v.release();
     return JS_UNDEFINED;
 }
 
@@ -325,34 +305,27 @@ JSValue wc_scan_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv, in
     (void)this_val;
     (void)magic;
     JSValue opts = argc > 0 ? argv[0] : JS_UNDEFINED;
-    JSValue start = wc_invoke(ctx, func_data[0], "scan", 1, &opts);
-    if (JS_IsException(start)) return wc_reject_pending_exception(ctx);
+    MIKValue start(ctx, wc_invoke(ctx, func_data[0], "scan", 1, &opts));
+    if (JS_IsException(start.get())) return wc_reject_pending_exception(ctx);
     bool threw = false;
-    bool is_ok = wc_get_flag(ctx, start, "ok", &threw);
-    if (threw) {
-        JS_FreeValue(ctx, start);
-        return wc_reject_pending_exception(ctx);
-    }
+    bool is_ok = wc_get_flag(ctx, start.get(), "ok", &threw);
+    if (threw) return wc_reject_pending_exception(ctx);
     if (!is_ok) {
-        return MIK_NewResolvedPromise(ctx, 1, &start);
+        JSValue err = start.release();
+        return MIK_NewResolvedPromise(ctx, 1, &err);
     }
-    JSValue inner = JS_GetPropertyStr(ctx, start, "value");
-    JS_FreeValue(ctx, start);
-    JSValue wrapped = wc_promise_resolve(ctx, inner);
-    if (JS_IsException(wrapped)) return wc_reject_pending_exception(ctx);
+    JSValue inner = JS_GetPropertyStr(ctx, start.get(), "value");
+    MIKValue wrapped(ctx, wc_promise_resolve(ctx, inner));
+    if (JS_IsException(wrapped.get())) return wc_reject_pending_exception(ctx);
 
     JSValue rfuncs[2];
     JSValue promise = JS_NewPromiseCapability(ctx, rfuncs);
-    if (JS_IsException(promise)) {
-        JS_FreeValue(ctx, wrapped);
-        return promise;
-    }
+    if (JS_IsException(promise)) return promise;
     JSValue on_ok = JS_NewCFunctionData(ctx, wc_scan_on_result, 1, 0, 2, rfuncs);
     JSValue on_err = JS_NewCFunctionData(ctx, wc_on_rejected, 1, 0, 2, rfuncs);
     JS_FreeValue(ctx, rfuncs[0]);
     JS_FreeValue(ctx, rfuncs[1]);
-    wc_then2(ctx, wrapped, on_ok, on_err);
-    JS_FreeValue(ctx, wrapped);
+    wc_then2(ctx, wrapped.get(), on_ok, on_err);
     return promise;
 }
 
@@ -401,14 +374,13 @@ JSValue wc_connect_on_result(JSContext* ctx, JSValue this_val, int argc, JSValue
         wc_settle_prop(ctx, st, "res", mik__result_ok(ctx, v));
         return JS_UNDEFINED;
     }
-    JSValue att_v = JS_GetPropertyStr(ctx, st, "att");
-    if (JS_IsException(att_v)) {
+    MIKValue att_v(ctx, JS_GetPropertyStr(ctx, st, "att"));
+    if (JS_IsException(att_v.get())) {
         wc_connect_reject_pending(ctx, st);
         return JS_UNDEFINED;
     }
     int32_t attempt = 0;
-    JS_ToInt32(ctx, &attempt, att_v);
-    JS_FreeValue(ctx, att_v);
+    JS_ToInt32(ctx, &attempt, att_v.get());
     if (attempt >= kMaxConnectRetries) {
         /* Exhaustion returns the last native error verbatim (pinned). */
         wc_settle_prop(ctx, st, "res", JS_DupValue(ctx, ar));
@@ -421,25 +393,22 @@ JSValue wc_connect_on_result(JSContext* ctx, JSValue this_val, int argc, JSValue
     wc_console_warn(ctx, warn_msg);
 
     /* Keep the radio up between retries so the next attempt reconnects fast. */
-    JSValue nat = JS_GetPropertyStr(ctx, st, "nat");
+    MIKValue nat(ctx, JS_GetPropertyStr(ctx, st, "nat"));
     JSValue keep_up = JS_FALSE;
-    JSValue r = wc_invoke(ctx, nat, "disconnect", 1, &keep_up);
-    JS_FreeValue(ctx, nat);
-    if (JS_IsException(r)) {
+    MIKValue r(ctx, wc_invoke(ctx, nat.get(), "disconnect", 1, &keep_up));
+    if (JS_IsException(r.get())) {
         wc_connect_reject_pending(ctx, st);
         return JS_UNDEFINED;
     }
-    JS_FreeValue(ctx, r);
 
-    JSValue retry_fn = JS_NewCFunctionData(ctx, wc_connect_retry_cf, 0, 0, 1, &st);
+    MIKValue retry_fn(ctx, JS_NewCFunctionData(ctx, wc_connect_retry_cf, 0, 0, 1, &st));
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
     /* MIK_FreeRuntime nulls timers before JS_FreeContext; skip scheduling in
      * that window (the connect promise stays pending, matching http). */
     if (mik_rt->timers) {
-        MIK_Timer_Schedule(mik_rt->timers, ctx, retry_fn, 0, nullptr, kRetryDelayMs * 1000, false,
-                           MIK_GetPlatform()->get_boot_us());
+        MIK_Timer_Schedule(mik_rt->timers, ctx, retry_fn.get(), 0, nullptr, kRetryDelayMs * 1000,
+                           false, MIK_GetPlatform()->get_boot_us());
     }
-    JS_FreeValue(ctx, retry_fn);
     return JS_UNDEFINED;
 }
 
@@ -453,40 +422,36 @@ JSValue wc_connect_on_reject(JSContext* ctx, JSValue this_val, int argc, JSValue
 }
 
 void wc_connect_attempt(JSContext* ctx, JSValue st) {
-    JSValue nat = JS_GetPropertyStr(ctx, st, "nat");
+    MIKValue nat(ctx, JS_GetPropertyStr(ctx, st, "nat"));
     JSValue args[2] = {JS_GetPropertyStr(ctx, st, "ssid"), JS_GetPropertyStr(ctx, st, "pass")};
-    JSValue start = wc_invoke(ctx, nat, "connect", 2, args);
+    MIKValue start(ctx, wc_invoke(ctx, nat.get(), "connect", 2, args));
     JS_FreeValue(ctx, args[0]);
     JS_FreeValue(ctx, args[1]);
-    JS_FreeValue(ctx, nat);
-    if (JS_IsException(start)) {
+    if (JS_IsException(start.get())) {
         wc_connect_reject_pending(ctx, st);
         return;
     }
     bool threw = false;
-    bool is_ok = wc_get_flag(ctx, start, "ok", &threw);
+    bool is_ok = wc_get_flag(ctx, start.get(), "ok", &threw);
     if (threw) {
-        JS_FreeValue(ctx, start);
         wc_connect_reject_pending(ctx, st);
         return;
     }
     if (!is_ok) {
         /* Start error is returned verbatim without retrying (pinned). */
-        wc_settle_prop(ctx, st, "res", start);
+        wc_settle_prop(ctx, st, "res", start.release());
         return;
     }
-    JSValue inner = JS_GetPropertyStr(ctx, start, "value");
-    JS_FreeValue(ctx, start);
-    JSValue wrapped = wc_promise_resolve(ctx, inner);
-    if (JS_IsException(wrapped)) {
+    JSValue inner = JS_GetPropertyStr(ctx, start.get(), "value");
+    MIKValue wrapped(ctx, wc_promise_resolve(ctx, inner));
+    if (JS_IsException(wrapped.get())) {
         wc_connect_reject_pending(ctx, st);
         return;
     }
 
     JSValue on_ok = JS_NewCFunctionData(ctx, wc_connect_on_result, 1, 0, 1, &st);
     JSValue on_err = JS_NewCFunctionData(ctx, wc_connect_on_reject, 1, 0, 1, &st);
-    wc_then2(ctx, wrapped, on_ok, on_err);
-    JS_FreeValue(ctx, wrapped);
+    wc_then2(ctx, wrapped.get(), on_ok, on_err);
 }
 
 JSValue wc_connect_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv, int magic,
@@ -497,63 +462,40 @@ JSValue wc_connect_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv,
 
     /* TS destructured `options` up front; a nullish argument throws there
      * and rejects (async parity). */
-    JSValue ssid = JS_GetPropertyStr(ctx, options, "ssid");
-    if (JS_IsException(ssid)) return wc_reject_pending_exception(ctx);
-    JSValue pass = JS_GetPropertyStr(ctx, options, "passphrase");
-    if (JS_IsException(pass)) {
-        JS_FreeValue(ctx, ssid);
-        return wc_reject_pending_exception(ctx);
-    }
+    MIKValue ssid(ctx, JS_GetPropertyStr(ctx, options, "ssid"));
+    if (JS_IsException(ssid.get())) return wc_reject_pending_exception(ctx);
+    MIKValue pass(ctx, JS_GetPropertyStr(ctx, options, "passphrase"));
+    if (JS_IsException(pass.get())) return wc_reject_pending_exception(ctx);
     JSValue tx_power = JS_GetPropertyStr(ctx, options, "txPower");
-    if (JS_IsException(tx_power)) {
-        JS_FreeValue(ctx, ssid);
-        JS_FreeValue(ctx, pass);
-        return wc_reject_pending_exception(ctx);
-    }
+    if (JS_IsException(tx_power)) return wc_reject_pending_exception(ctx);
 
     if (!JS_IsUndefined(tx_power)) {
-        JSValue r = wc_invoke(ctx, func_data[0], "setTxPower", 1, &tx_power);
+        MIKValue r(ctx, wc_invoke(ctx, func_data[0], "setTxPower", 1, &tx_power));
         JS_FreeValue(ctx, tx_power);
-        if (JS_IsException(r)) {
-            JS_FreeValue(ctx, ssid);
-            JS_FreeValue(ctx, pass);
-            return wc_reject_pending_exception(ctx);
-        }
+        if (JS_IsException(r.get())) return wc_reject_pending_exception(ctx);
         bool threw = false;
-        bool tx_ok = wc_get_flag(ctx, r, "ok", &threw);
-        if (threw) {
-            JS_FreeValue(ctx, r);
-            JS_FreeValue(ctx, ssid);
-            JS_FreeValue(ctx, pass);
-            return wc_reject_pending_exception(ctx);
-        }
+        bool tx_ok = wc_get_flag(ctx, r.get(), "ok", &threw);
+        if (threw) return wc_reject_pending_exception(ctx);
         if (!tx_ok) {
             /* setTxPower error short-circuits before any connect (pinned). */
-            JS_FreeValue(ctx, ssid);
-            JS_FreeValue(ctx, pass);
-            return MIK_NewResolvedPromise(ctx, 1, &r);
+            JSValue err = r.release();
+            return MIK_NewResolvedPromise(ctx, 1, &err);
         }
-        JS_FreeValue(ctx, r);
     } else {
         JS_FreeValue(ctx, tx_power);
     }
 
     JSValue rfuncs[2];
     JSValue promise = JS_NewPromiseCapability(ctx, rfuncs);
-    if (JS_IsException(promise)) {
-        JS_FreeValue(ctx, ssid);
-        JS_FreeValue(ctx, pass);
-        return promise;
-    }
-    JSValue st = JS_NewObjectProto(ctx, JS_NULL);
-    JS_SetPropertyStr(ctx, st, "nat", JS_DupValue(ctx, func_data[0]));
-    JS_SetPropertyStr(ctx, st, "ssid", ssid);
-    JS_SetPropertyStr(ctx, st, "pass", pass);
-    JS_SetPropertyStr(ctx, st, "att", JS_NewInt32(ctx, 0));
-    JS_SetPropertyStr(ctx, st, "res", rfuncs[0]);
-    JS_SetPropertyStr(ctx, st, "rej", rfuncs[1]);
-    wc_connect_attempt(ctx, st);
-    JS_FreeValue(ctx, st);
+    if (JS_IsException(promise)) return promise;
+    MIKValue st(ctx, JS_NewObjectProto(ctx, JS_NULL));
+    JS_SetPropertyStr(ctx, st.get(), "nat", JS_DupValue(ctx, func_data[0]));
+    JS_SetPropertyStr(ctx, st.get(), "ssid", ssid.release());
+    JS_SetPropertyStr(ctx, st.get(), "pass", pass.release());
+    JS_SetPropertyStr(ctx, st.get(), "att", JS_NewInt32(ctx, 0));
+    JS_SetPropertyStr(ctx, st.get(), "res", rfuncs[0]);
+    JS_SetPropertyStr(ctx, st.get(), "rej", rfuncs[1]);
+    wc_connect_attempt(ctx, st.get());
     return promise;
 }
 
@@ -591,19 +533,19 @@ JSValue wc_forward_fn(JSContext* ctx, JSValue nat, int magic, int length) {
 
 /* Build the `ap` namespace object. Borrows nat and lazy_fn. */
 JSValue wc_make_ap(JSContext* ctx, JSValue nat, JSValue lazy_fn) {
-    JSValue ap = JS_NewObject(ctx);
-    JS_DefinePropertyValueStr(ctx, ap, "start", wc_named(ctx, wc_forward_fn(ctx, nat, 5, 1), "start"),
-                              JS_PROP_C_W_E);
-    JS_DefinePropertyValueStr(ctx, ap, "stop", wc_named(ctx, wc_forward_fn(ctx, nat, 6, 0), "stop"),
-                              JS_PROP_C_W_E);
-    wc_define_accessor(ctx, ap, "isActive", wc_forward_fn(ctx, nat, 8, 0), JS_UNDEFINED);
-    wc_define_accessor(ctx, ap, "ip", wc_forward_fn(ctx, nat, 9, 0), JS_UNDEFINED);
-    wc_define_accessor(ctx, ap, "stations", wc_forward_fn(ctx, nat, 10, 0), JS_UNDEFINED);
-    JS_DefinePropertyValueStr(ctx, ap, "deauthStation",
+    MIKValue ap(ctx, JS_NewObject(ctx));
+    JS_DefinePropertyValueStr(ctx, ap.get(), "start",
+                              wc_named(ctx, wc_forward_fn(ctx, nat, 5, 1), "start"), JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(ctx, ap.get(), "stop",
+                              wc_named(ctx, wc_forward_fn(ctx, nat, 6, 0), "stop"), JS_PROP_C_W_E);
+    wc_define_accessor(ctx, ap.get(), "isActive", wc_forward_fn(ctx, nat, 8, 0), JS_UNDEFINED);
+    wc_define_accessor(ctx, ap.get(), "ip", wc_forward_fn(ctx, nat, 9, 0), JS_UNDEFINED);
+    wc_define_accessor(ctx, ap.get(), "stations", wc_forward_fn(ctx, nat, 10, 0), JS_UNDEFINED);
+    JS_DefinePropertyValueStr(ctx, ap.get(), "deauthStation",
                               wc_named(ctx, wc_forward_fn(ctx, nat, 7, 1), "deauthStation"),
                               JS_PROP_C_W_E);
     wc_define_accessor(
-        ctx, ap, "inactiveTimeout",
+        ctx, ap.get(), "inactiveTimeout",
         JS_NewCFunctionData(ctx, wc_swallow_cf, 0, SWALLOW_AP_INACTIVE_TIMEOUT, 1, &nat),
         JS_NewCFunctionData(ctx, wc_setter_cf, 1, 2, 1, &nat));
 
@@ -616,65 +558,59 @@ JSValue wc_make_ap(JSContext* ctx, JSValue nat, JSValue lazy_fn) {
     };
     for (const auto& e : kApEvents) {
         JSValue obs = wc_lazy_event(ctx, lazy_fn, nat, e.event);
-        if (JS_IsException(obs)) {
-            JS_FreeValue(ctx, ap);
-            return obs;
-        }
-        JS_DefinePropertyValueStr(ctx, ap, e.prop, obs, JS_PROP_C_W_E);
+        if (JS_IsException(obs)) return obs;
+        JS_DefinePropertyValueStr(ctx, ap.get(), e.prop, obs, JS_PROP_C_W_E);
     }
-    return ap;
+    return ap.release();
 }
 
 int wc_module_init(JSContext* ctx, JSModuleDef* m) {
     /* Wifi (a class export) is constructed right here, and lazyEvent is
      * invoked below — both need the target module fully evaluated. */
-    JSValue ns = mik__load_module_ns(ctx, "mikro/wifi", "native:mikro/wifi", true);
-    if (JS_IsException(ns)) return -1;
-    JSValue wifi_ctor = JS_GetPropertyStr(ctx, ns, "Wifi");
-    JS_FreeValue(ctx, ns);
-    if (JS_IsException(wifi_ctor)) return -1;
+    MIKValue ns(ctx, mik__load_module_ns(ctx, "mikro/wifi", "native:mikro/wifi", true));
+    if (JS_IsException(ns.get())) return -1;
+    MIKValue wifi_ctor(ctx, JS_GetPropertyStr(ctx, ns.get(), "Wifi"));
+    if (JS_IsException(wifi_ctor.get())) return -1;
 
     /* One native instance per runtime, constructed at import. */
-    JSValue nat = JS_CallConstructor(ctx, wifi_ctor, 0, nullptr);
-    JS_FreeValue(ctx, wifi_ctor);
+    JSValue nat = JS_CallConstructor(ctx, wifi_ctor.get(), 0, nullptr);
     if (JS_IsException(nat)) return -1;
 
-    JSValue lazy_ns = mik__load_module_ns(ctx, "mikro/wifi", "mikro/observable/lazy", true);
-    if (JS_IsException(lazy_ns)) {
+    MIKValue lazy_ns(ctx, mik__load_module_ns(ctx, "mikro/wifi", "mikro/observable/lazy", true));
+    if (JS_IsException(lazy_ns.get())) {
         JS_FreeValue(ctx, nat);
         return -1;
     }
-    JSValue lazy_fn = JS_GetPropertyStr(ctx, lazy_ns, "lazyEvent");
-    JS_FreeValue(ctx, lazy_ns);
-    if (JS_IsException(lazy_fn)) {
+    MIKValue lazy_fn(ctx, JS_GetPropertyStr(ctx, lazy_ns.get(), "lazyEvent"));
+    if (JS_IsException(lazy_fn.get())) {
         JS_FreeValue(ctx, nat);
         return -1;
     }
 
     /* Property definition order mirrors the TS object literal so
      * Object.keys(wifi) snapshots stay identical across the port. */
-    JSValue wifi = JS_NewObject(ctx);
+    MIKValue wifi(ctx, JS_NewObject(ctx));
     JS_DefinePropertyValueStr(
-        ctx, wifi, "connect",
+        ctx, wifi.get(), "connect",
         wc_named(ctx, JS_NewCFunctionData(ctx, wc_connect_cf, 1, 0, 1, &nat), "connect"),
         JS_PROP_C_W_E);
     JS_DefinePropertyValueStr(
-        ctx, wifi, "disconnect",
+        ctx, wifi.get(), "disconnect",
         wc_named(ctx, JS_NewCFunctionData(ctx, wc_disconnect_cf, 0, 0, 1, &nat), "disconnect"),
         JS_PROP_C_W_E);
-    JS_DefinePropertyValueStr(ctx, wifi, "rssi", wc_named(ctx, wc_forward_fn(ctx, nat, 0, 0), "rssi"),
-                              JS_PROP_C_W_E);
-    JS_DefinePropertyValueStr(ctx, wifi, "ip",
-                              wc_named(ctx, JS_NewCFunctionData(ctx, wc_ip_cf, 0, 0, 1, &nat), "ip"),
-                              JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(ctx, wifi.get(), "rssi",
+                              wc_named(ctx, wc_forward_fn(ctx, nat, 0, 0), "rssi"), JS_PROP_C_W_E);
     JS_DefinePropertyValueStr(
-        ctx, wifi, "status",
+        ctx, wifi.get(), "ip",
+        wc_named(ctx, JS_NewCFunctionData(ctx, wc_ip_cf, 0, 0, 1, &nat), "ip"), JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(
+        ctx, wifi.get(), "status",
         wc_named(ctx, JS_NewCFunctionData(ctx, wc_status_cf, 0, 0, 1, &nat), "status"),
         JS_PROP_C_W_E);
-    wc_define_accessor(ctx, wifi, "isConnected",
+    wc_define_accessor(ctx, wifi.get(), "isConnected",
                        JS_NewCFunctionData(ctx, wc_is_connected_cf, 0, 0, 1, &nat), JS_UNDEFINED);
     JS_DefinePropertyValueStr(
-        ctx, wifi, "scan",
+        ctx, wifi.get(), "scan",
         wc_named(ctx, JS_NewCFunctionData(ctx, wc_scan_cf, 0, 0, 1, &nat), "scan"), JS_PROP_C_W_E);
 
     static const struct {
@@ -686,45 +622,41 @@ int wc_module_init(JSContext* ctx, JSModuleDef* m) {
         {"onRssiLow", "rssi-low"},
     };
     for (const auto& e : kEvents) {
-        JSValue obs = wc_lazy_event(ctx, lazy_fn, nat, e.event);
+        JSValue obs = wc_lazy_event(ctx, lazy_fn.get(), nat, e.event);
         if (JS_IsException(obs)) {
-            JS_FreeValue(ctx, wifi);
-            JS_FreeValue(ctx, lazy_fn);
             JS_FreeValue(ctx, nat);
             return -1;
         }
-        JS_DefinePropertyValueStr(ctx, wifi, e.prop, obs, JS_PROP_C_W_E);
+        JS_DefinePropertyValueStr(ctx, wifi.get(), e.prop, obs, JS_PROP_C_W_E);
     }
 
-    wc_define_accessor(ctx, wifi, "mac",
+    wc_define_accessor(ctx, wifi.get(), "mac",
                        JS_NewCFunctionData(ctx, wc_swallow_cf, 0, SWALLOW_MAC, 1, &nat),
                        JS_UNDEFINED);
-    wc_define_accessor(ctx, wifi, "hostname", wc_forward_fn(ctx, nat, 1, 0), JS_UNDEFINED);
+    wc_define_accessor(ctx, wifi.get(), "hostname", wc_forward_fn(ctx, nat, 1, 0), JS_UNDEFINED);
     JS_DefinePropertyValueStr(
-        ctx, wifi, "ipConfig",
+        ctx, wifi.get(), "ipConfig",
         wc_named(ctx, JS_NewCFunctionData(ctx, wc_ip_config_cf, 0, 0, 1, &nat), "ipConfig"),
         JS_PROP_C_W_E);
 
-    JSValue ap = wc_make_ap(ctx, nat, lazy_fn);
-    JS_FreeValue(ctx, lazy_fn);
+    JSValue ap = wc_make_ap(ctx, nat, lazy_fn.get());
     if (JS_IsException(ap)) {
-        JS_FreeValue(ctx, wifi);
         JS_FreeValue(ctx, nat);
         return -1;
     }
-    JS_DefinePropertyValueStr(ctx, wifi, "ap", ap, JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(ctx, wifi.get(), "ap", ap, JS_PROP_C_W_E);
 
-    wc_define_accessor(ctx, wifi, "txPower",
+    wc_define_accessor(ctx, wifi.get(), "txPower",
                        JS_NewCFunctionData(ctx, wc_swallow_cf, 0, SWALLOW_TX_POWER, 1, &nat),
                        JS_UNDEFINED);
-    wc_define_accessor(ctx, wifi, "rssiThreshold", wc_forward_fn(ctx, nat, 3, 0),
+    wc_define_accessor(ctx, wifi.get(), "rssiThreshold", wc_forward_fn(ctx, nat, 3, 0),
                        JS_NewCFunctionData(ctx, wc_setter_cf, 1, 0, 1, &nat));
-    wc_define_accessor(ctx, wifi, "powerSave", wc_forward_fn(ctx, nat, 4, 0),
+    wc_define_accessor(ctx, wifi.get(), "powerSave", wc_forward_fn(ctx, nat, 4, 0),
                        JS_NewCFunctionData(ctx, wc_setter_cf, 1, 1, 1, &nat));
-    wc_define_accessor(ctx, wifi, "country", wc_forward_fn(ctx, nat, 2, 0), JS_UNDEFINED);
+    wc_define_accessor(ctx, wifi.get(), "country", wc_forward_fn(ctx, nat, 2, 0), JS_UNDEFINED);
     JS_FreeValue(ctx, nat);
 
-    JS_SetModuleExport(ctx, m, "wifi", wifi);
+    JS_SetModuleExport(ctx, m, "wifi", wifi.release());
     return 0;
 }
 

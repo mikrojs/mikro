@@ -1,6 +1,8 @@
 #pragma once
 #include <quickjs.h>
 
+#include "mikrojs/nodiscard.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -83,7 +85,7 @@ void MIK_SetConfig(MIKRuntime* mik_rt, const MIKConfig* config);
  * nonzero on malloc failure. On success, `*out_paths` is NULL when the
  * array was absent, otherwise a malloc'd array of `*out_count` malloc'd
  * strings that the caller frees via MIK_FreeTests. */
-int MIK_LoadTests(const char* app_dir, char*** out_paths, size_t* out_count);
+MIK_NODISCARD int MIK_LoadTests(const char* app_dir, char*** out_paths, size_t* out_count);
 void MIK_FreeTests(char** paths, size_t count);
 
 /* Run a test manifest through the protocol session open on `transport`: each
@@ -108,14 +110,15 @@ void MIK_FreeRuntime(MIKRuntime* mik_rt);
  * A synchronous throw (a missing import, a syntax error) is reported like an
  * uncaught exception found by MIK_Loop: error handler, dump, MIK_Stop. A
  * rejected eval promise is reported by the next loop's rejection flush. */
-int MIK_RunEntry(MIKRuntime* mik_rt, const char* entry);
+MIK_NODISCARD int MIK_RunEntry(MIKRuntime* mik_rt, const char* entry);
 
 /* MIK_RunEntry variant that, on -EFAULT, copies the thrown exception's
  * string form (or the sync-rejected promise's rejection value) into
  * err_buf so callers can surface the real failure instead of a generic
  * "evaluation threw". err_buf may be NULL; when given it is always
  * NUL-terminated (empty when no message could be captured). */
-int MIK_RunEntryErr(MIKRuntime* mik_rt, const char* entry, char* err_buf, size_t err_buf_size);
+MIK_NODISCARD int MIK_RunEntryErr(MIKRuntime* mik_rt, const char* entry, char* err_buf,
+                                  size_t err_buf_size);
 
 JSContext* MIK_GetJSContext(MIKRuntime* mik_rt);
 MIKRuntime* MIK_GetRuntime(JSContext* ctx);
@@ -413,7 +416,7 @@ struct MIKReplTransport {
 
 /* Protocol transport helpers — blocking reads with event loop pumping.
  * Used by command handlers to read payload bytes from the transport. */
-bool mik__proto_read_exact(MIKReplTransport* transport, void* buf, size_t n);
+MIK_NODISCARD bool mik__proto_read_exact(MIKReplTransport* transport, void* buf, size_t n);
 bool mik__proto_drain(MIKReplTransport* transport, size_t n);
 
 /* Send a TLV-framed message */
@@ -495,14 +498,15 @@ void MIK_ProtocolExit(void);
  * free another module's claim (two instances of one class share an owner).
  * The ESP32 firmware holds its console pins ("console") and the pins its SPI
  * flash and PSRAM use ("flash", "psram") from boot. */
-bool MIK_ClaimGpio(int gpio, const char* owner);
+MIK_NODISCARD bool MIK_ClaimGpio(int gpio, const char* owner);
 void MIK_ReleaseGpio(int gpio, const char* owner);
 /* The current owner of `gpio`, or NULL when it is free. */
 const char* MIK_GpioOwner(int gpio);
 /* Claims every GPIO in `gpios` for `owner`. If one is already held, releases
  * the ones this call claimed and returns an err Result carrying GpioInUse
  * {name, owner, message}. Returns JS_UNDEFINED when all are claimed. */
-JSValue MIK_ClaimGpios(JSContext* ctx, const int* gpios, int count, const char* owner);
+MIK_NODISCARD JSValue MIK_ClaimGpios(JSContext* ctx, const int* gpios, int count,
+                                     const char* owner);
 void MIK_ReleaseGpios(const int* gpios, int count, const char* owner);
 
 /* A handle that owns a resource lives until its end() or close(), even when
@@ -517,16 +521,16 @@ void MIK_DropHandle(JSContext* ctx, JSValueConst handle);
  * {ok: false, error: {name, message}}, with the methods app code expects
  * (.map, .orPanic and the rest). MIK_ResultOk takes ownership of `value`.
  * The error message is printf-style. */
-JSValue MIK_ResultOk(JSContext* ctx, JSValue value);
-JSValue MIK_ResultOkVoid(JSContext* ctx);
-JSValue MIK_ResultErrNamed(JSContext* ctx, const char* name, const char* fmt, ...)
+MIK_NODISCARD JSValue MIK_ResultOk(JSContext* ctx, JSValue value);
+MIK_NODISCARD JSValue MIK_ResultOkVoid(JSContext* ctx);
+MIK_NODISCARD JSValue MIK_ResultErrNamed(JSContext* ctx, const char* name, const char* fmt, ...)
     __attribute__((format(printf, 3, 4)));
 
 #ifdef __cplusplus
 }
 #endif
 
-JSValue MIK_EvalScriptContent(JSContext* ctx, const char* content, size_t len);
-JSValue MIK_EvalModule(JSContext* ctx, const char* filename, bool is_main);
-JSValue MIK_EvalModuleContent(JSContext* ctx, const char* filename, const char* content,
-                              size_t len);
+MIK_NODISCARD JSValue MIK_EvalScriptContent(JSContext* ctx, const char* content, size_t len);
+MIK_NODISCARD JSValue MIK_EvalModule(JSContext* ctx, const char* filename, bool is_main);
+MIK_NODISCARD JSValue MIK_EvalModuleContent(JSContext* ctx, const char* filename,
+                                            const char* content, size_t len);

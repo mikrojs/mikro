@@ -671,7 +671,7 @@ TEST_CASE("watch: floors the check-in interval at 30s, whatever the caller asks 
     h.env.ReplyWith(CheckinResponse{});
     MIKOtaWatchOptions options = FastWatch();
     options.checkin_interval_ms = 5000;
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
     RunScheduledRound(h);
     CHECK(h.client.scheduled_delay_ms() == 30000);
 }
@@ -679,7 +679,7 @@ TEST_CASE("watch: floors the check-in interval at 30s, whatever the caller asks 
 TEST_CASE("watch: retries sooner after a failed round") {
     Harness h;
     h.env.ReplyWithFailure("down");
-    h.client.Watch(FastWatch());
+    CHECK(h.client.Watch(FastWatch()));
     RunScheduledRound(h);
     CHECK(h.client.scheduled_delay_ms() == 60000);
 }
@@ -687,7 +687,7 @@ TEST_CASE("watch: retries sooner after a failed round") {
 TEST_CASE("watch: backs off to the full interval on a dead update key") {
     Harness h;
     h.env.ReplyWith(401, {});
-    h.client.Watch(FastWatch());
+    CHECK(h.client.Watch(FastWatch()));
     RunScheduledRound(h);
     // Not the retry interval: a dead key must not hammer the registry forever.
     CHECK(h.client.scheduled_delay_ms() == 30 * 60000);
@@ -714,7 +714,7 @@ TEST_CASE("watch: a quiet null response schedules the interval, not the retry") 
     h.env.ReplyWith(200, {0xf6});
     MIKOtaWatchOptions options = FastWatch();
     options.checkin_interval_ms = 600000;
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
     RunScheduledRound(h);
     CHECK(h.client.scheduled_delay_ms() == 600000);
 }
@@ -725,7 +725,7 @@ TEST_CASE("watch: caps the retry interval at the check-in interval") {
     MIKOtaWatchOptions options = FastWatch();
     options.checkin_interval_ms = 30000;
     options.retry_after_failure_ms = 600000;
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
     RunScheduledRound(h);
     CHECK(h.client.scheduled_delay_ms() == 30000);
 }
@@ -735,12 +735,12 @@ TEST_CASE("watch: jitters every scheduled delay by ±10%") {
     low.env.random_fraction = 0.0;
     MIKOtaWatchOptions options;
     options.initial_delay_ms = 10000;
-    low.client.Watch(options);
+    CHECK(low.client.Watch(options));
     CHECK(low.client.scheduled_delay_ms() == 9000);
 
     Harness high;
     high.env.random_fraction = 1.0;
-    high.client.Watch(options);
+    CHECK(high.client.Watch(options));
     CHECK(high.client.scheduled_delay_ms() == 11000);
 }
 
@@ -751,7 +751,7 @@ TEST_CASE("watch: uses the exact interval with jitter off") {
     MIKOtaWatchOptions options;
     options.initial_delay_ms = 10000;
     options.jitter = false;
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
     CHECK(h.client.scheduled_delay_ms() == 10000);
     RunScheduledRound(h);
     CHECK(h.client.scheduled_delay_ms() == 30 * 60000);
@@ -763,7 +763,7 @@ TEST_CASE("watch: skips the round and retries sooner when beforeCheck fails") {
     hooks.before_check_fails = true;
     MIKOtaWatchOptions options = FastWatch();
     options.hooks = &hooks;
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
     RunScheduledRound(h);
     CHECK(h.env.requests.empty());
     CHECK(h.client.scheduled_delay_ms() == 60000);
@@ -778,7 +778,7 @@ TEST_CASE("watch: runs the teardown after the round, even when the check failed"
     h.env.ReplyWithFailure("boom");
     MIKOtaWatchOptions options = FastWatch();
     options.hooks = &hooks;
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
     RunScheduledRound(h);
     CHECK(hooks.order == std::vector<std::string>{"before", "teardown"});
     // The loop survived: the next round is scheduled at the retry interval.
@@ -792,7 +792,7 @@ TEST_CASE("watch: waits for an asynchronous beforeCheck before checking in") {
     h.env.ReplyWith(CheckinResponse{});
     MIKOtaWatchOptions options = FastWatch();
     options.hooks = &hooks;
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
     h.client.Poll();
     CHECK(h.client.state() == MIKOtaClientState::kBeforeCheck);
     CHECK(h.env.requests.empty());
@@ -809,7 +809,7 @@ TEST_CASE("watch: restarts after staging, with the teardown run first") {
     h.env.ReplyWithChunks(200, {Bytes(2)});
     MIKOtaWatchOptions options = FastWatch();
     options.hooks = &hooks;
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
 
     for (int i = 0; i < 32 && h.client.state() != MIKOtaClientState::kTeardown; i++) {
         h.client.Poll();
@@ -836,7 +836,7 @@ TEST_CASE("watch: reports each round to the caller as it settles") {
     delivered.config_rev = "r2";
     delivered.config_doc = DocInterval(45);
     h.env.ReplyWith(delivered);
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
     RunScheduledRound(h);
 
     REQUIRE(rounds.size() == 1);
@@ -862,7 +862,7 @@ TEST_CASE("watch: reports a staged round before restarting on it") {
     };
     h.env.ReplyWith(OfferResponse());
     h.env.ReplyWithChunks(200, {Bytes(2)});
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
     RunScheduledRound(h);
 
     REQUIRE(seen.size() == 1);
@@ -874,7 +874,7 @@ TEST_CASE("watch: defers the restart when stop() was called during the round") {
     Harness h;
     h.env.ReplyWith(OfferResponse());
     h.env.ReplyWithChunks(200, {Bytes(2)});
-    h.client.Watch(FastWatch());
+    CHECK(h.client.Watch(FastWatch()));
     h.client.Poll();
     REQUIRE(h.env.requests.size() == 1);
 
@@ -896,7 +896,7 @@ TEST_CASE("watch: the interval is measured from the end of a round, not its star
     MIKOtaWatchOptions options = FastWatch();
     options.checkin_interval_ms = 60000;
     h.env.ReplyWith(CheckinResponse{});
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
 
     h.client.Poll();
     REQUIRE(h.env.requests.size() == 1);
@@ -919,7 +919,7 @@ TEST_CASE("watch: a new cadence brings a pending wait forward") {
     // device should not sit out the old one first.
     Harness h;
     h.env.ReplyWith(CheckinResponse{});
-    h.client.Watch(FastWatch());
+    CHECK(h.client.Watch(FastWatch()));
     RunScheduledRound(h);
     CHECK(h.client.scheduled_delay_ms() == 30 * 60000);
 
@@ -941,7 +941,7 @@ TEST_CASE("watch: a longer cadence pushes the pending wait back") {
     h.env.ReplyWith(CheckinResponse{});
     MIKOtaWatchOptions options = FastWatch();
     options.checkin_interval_ms = 60000;
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
     RunScheduledRound(h);
     CHECK(h.client.scheduled_delay_ms() == 60000);
 
@@ -952,7 +952,7 @@ TEST_CASE("watch: a longer cadence pushes the pending wait back") {
 TEST_CASE("watch: a new cadence is floored like the original") {
     Harness h;
     h.env.ReplyWith(CheckinResponse{});
-    h.client.Watch(FastWatch());
+    CHECK(h.client.Watch(FastWatch()));
     RunScheduledRound(h);
     h.client.SetCheckinInterval(5000);
     CHECK(h.client.scheduled_delay_ms() == 30000);
@@ -966,7 +966,7 @@ TEST_CASE("watch: a cadence below the retry interval pulls that down too") {
     MIKOtaWatchOptions options = FastWatch();
     options.checkin_interval_ms = 600000;
     options.retry_after_failure_ms = 300000;
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
     RunScheduledRound(h);
     CHECK(h.client.scheduled_delay_ms() == 300000);
 
@@ -980,7 +980,7 @@ TEST_CASE("watch: a new cadence leaves the initial delay alone") {
     Harness h;
     MIKOtaWatchOptions options;
     options.initial_delay_ms = 10000;
-    h.client.Watch(options);
+    CHECK(h.client.Watch(options));
     CHECK(h.client.scheduled_delay_ms() == 10000);
     h.client.SetCheckinInterval(60000);
     CHECK(h.client.scheduled_delay_ms() == 10000);
@@ -994,7 +994,7 @@ TEST_CASE("watch: a new cadence leaves the initial delay alone") {
 TEST_CASE("watch: setting the cadence during a round takes effect after it") {
     Harness h;
     h.env.ReplyWith(CheckinResponse{});
-    h.client.Watch(FastWatch());
+    CHECK(h.client.Watch(FastWatch()));
     h.client.Poll();
     REQUIRE(h.env.requests.size() == 1);
 
@@ -1005,7 +1005,7 @@ TEST_CASE("watch: setting the cadence during a round takes effect after it") {
 
 TEST_CASE("watch: setting the cadence on a stopped watcher does nothing") {
     Harness h;
-    h.client.Watch(FastWatch());
+    CHECK(h.client.Watch(FastWatch()));
     h.client.StopWatch();
     h.client.SetCheckinInterval(60000);
     CHECK(h.client.scheduled_delay_ms() == -1);
@@ -1015,7 +1015,7 @@ TEST_CASE("watch: setting the cadence on a stopped watcher does nothing") {
 
 TEST_CASE("watch: stop() cancels the pending round") {
     Harness h;
-    h.client.Watch(FastWatch());
+    CHECK(h.client.Watch(FastWatch()));
     h.client.StopWatch();
     h.Run();
     CHECK(h.env.requests.empty());
@@ -1027,7 +1027,7 @@ TEST_CASE("watch: a check issued mid-round waits for the watch round") {
     Harness h;
     h.env.ReplyWith(CheckinResponse{});
     h.env.ReplyWith(CheckinResponse{});
-    h.client.Watch(FastWatch());
+    CHECK(h.client.Watch(FastWatch()));
     h.client.Poll();
     REQUIRE(h.env.requests.size() == 1);
 

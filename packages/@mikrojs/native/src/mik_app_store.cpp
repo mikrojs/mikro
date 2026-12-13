@@ -147,13 +147,13 @@ MIKAppCommitResult mik__app_commit(const char* base, bool erased) {
 
     /* If nothing was staged, leave the live app untouched and just clean up. */
     if (!dir_exists(tmp)) {
-        mik__rmdir_recursive(old);
+        (void)mik__rmdir_recursive(old);
         return MIK_APP_COMMIT_OK;
     }
 
     /* Atomic swap: staging dir → app dir */
     if (path_exists(app) && !erased) {
-        mik__rmdir_recursive(old);
+        (void)mik__rmdir_recursive(old);
         if (rename(app, old) != 0) {
             return MIK_APP_COMMIT_STASH_FAILED;
         }
@@ -166,7 +166,7 @@ MIKAppCommitResult mik__app_commit(const char* base, bool erased) {
         return MIK_APP_COMMIT_SWAP_FAILED;
     }
 
-    mik__rmdir_recursive(old);
+    (void)mik__rmdir_recursive(old);
     return MIK_APP_COMMIT_OK;
 }
 
@@ -185,11 +185,11 @@ void mik__app_recover(const char* base) {
     if (!has_app && has_old) {
         rename(old, app);
     } else if (has_old) {
-        mik__rmdir_recursive(old);
+        (void)mik__rmdir_recursive(old);
     }
 
     if (has_tmp) {
-        mik__rmdir_recursive(tmp);
+        (void)mik__rmdir_recursive(tmp);
     }
 }
 

@@ -2,6 +2,7 @@
 
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 /* AbortController / AbortSignal globals.
  *
@@ -32,13 +33,13 @@ static constexpr int ABORT_GLOBAL_COUNT = 4;
  */
 static JSValue mik__abort_lazy_get(JSContext* ctx, JSValue this_val, int magic) {
 
-    JSValue global_obj = JS_GetGlobalObject(ctx);
+    MIKValue global_obj(ctx, JS_GetGlobalObject(ctx));
 
     /* Remove all four lazy getters so the module's globalThis
      * assignments define plain properties */
     for (int i = 0; i < ABORT_GLOBAL_COUNT; i++) {
         JSAtom prop = JS_NewAtom(ctx, abort_global_names[i]);
-        JS_DeleteProperty(ctx, global_obj, prop, 0);
+        JS_DeleteProperty(ctx, global_obj.get(), prop, 0);
         JS_FreeAtom(ctx, prop);
     }
 
@@ -54,36 +55,30 @@ static JSValue mik__abort_lazy_get(JSContext* ctx, JSValue this_val, int magic) 
         if (!JS_HasException(ctx)) {
             JS_ThrowTypeError(ctx, "Failed to resolve module specifier 'mikro/abort'");
         }
-        JS_FreeValue(ctx, global_obj);
         return JS_EXCEPTION;
     }
     /* The loader no longer resolves bindings (unsafe when nested); this is
      * a direct evaluation, so resolve here before running the module. */
     JSValue mod_val = JS_MKPTR(JS_TAG_MODULE, m);
     if (JS_ResolveModule(ctx, mod_val) < 0) {
-        JS_FreeValue(ctx, global_obj);
         return JS_EXCEPTION;
     }
-    JSValue ret = JS_EvalFunction(ctx, JS_DupValue(ctx, mod_val));
-    if (JS_IsException(ret)) {
-        JS_FreeValue(ctx, global_obj);
-        return JS_EXCEPTION;
+    {
+        MIKValue ret(ctx, JS_EvalFunction(ctx, JS_DupValue(ctx, mod_val)));
+        if (JS_IsException(ret.get())) {
+            return JS_EXCEPTION;
+        }
+        if (JS_PromiseState(ctx, ret.get()) == JS_PROMISE_REJECTED) {
+            JSValue err = JS_PromiseResult(ctx, ret.get());
+            /* The rejection is re-thrown below; mark the promise handled so the
+             * unhandled-rejection flush doesn't report the same error again. */
+            JS_PromiseMarkAsHandled(ctx, ret.get());
+            return JS_Throw(ctx, err);
+        }
     }
-    if (JS_PromiseState(ctx, ret) == JS_PROMISE_REJECTED) {
-        JSValue err = JS_PromiseResult(ctx, ret);
-        /* The rejection is re-thrown below; mark the promise handled so the
-         * unhandled-rejection flush doesn't report the same error again. */
-        JS_PromiseMarkAsHandled(ctx, ret);
-        JS_FreeValue(ctx, ret);
-        JS_FreeValue(ctx, global_obj);
-        return JS_Throw(ctx, err);
-    }
-    JS_FreeValue(ctx, ret);
 
     /* Return the requested global */
-    JSValue val = JS_GetPropertyStr(ctx, global_obj, abort_global_names[magic]);
-    JS_FreeValue(ctx, global_obj);
-    return val;
+    return JS_GetPropertyStr(ctx, global_obj.get(), abort_global_names[magic]);
 }
 
 void mik__abort_init(JSContext* ctx, JSValue global_obj) {

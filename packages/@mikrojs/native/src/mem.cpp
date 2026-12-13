@@ -132,6 +132,7 @@ void mik__free(void* ptr) {
 void* mik__realloc(void* ptr, size_t size) {
     size_t hdr = hdr_size();
     void* raw = ptr ? static_cast<char*>(ptr) - hdr : nullptr;
+    // NOLINTNEXTLINE(bugprone-suspicious-realloc-usage): on failure the caller keeps ptr
     raw = realloc(raw, size + hdr);
     if (!raw) return nullptr;
     hdr_write(raw, size, hdr);

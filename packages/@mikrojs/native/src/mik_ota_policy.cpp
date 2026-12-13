@@ -493,7 +493,8 @@ bool mik__ota_policy_apply_end(MIKOtaApplySession* session, bool download_ok,
 }
 
 bool mik__ota_policy_apply_offer(const MIKOtaEnv* env, const MIKOtaOffer& offer,
-                                 MIKOtaDownloadFn download, const MIKOtaInstallOptions& options,
+                                 const MIKOtaDownloadFn& download,
+                                 const MIKOtaInstallOptions& options,
                                  MIKOtaApplyOutcome* out_outcome, MIKOtaError* out_err) {
     MIKOtaApplySession session;
     if (!mik__ota_policy_apply_begin(env, offer, &session, out_outcome, out_err)) return false;

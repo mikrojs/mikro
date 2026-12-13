@@ -12,6 +12,7 @@
 #include "freertos/task.h"
 #include "mikrojs.h"
 #include "mikrojs/platform.h"
+#include "mikrojs/value.h"
 #include "private.h"
 #include "quickjs.h"
 #include "soc/soc_caps.h"
@@ -54,11 +55,9 @@ static JSValue eval_module(const char* code) {
 }
 
 static bool global_bool(const char* name) {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue v = JS_GetPropertyStr(ctx, global, name);
-    bool b = JS_ToBool(ctx, v) == 1;
-    JS_FreeValue(ctx, v);
-    JS_FreeValue(ctx, global);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, global.get(), name));
+    bool b = JS_ToBool(ctx, v.get()) == 1;
     return b;
 }
 

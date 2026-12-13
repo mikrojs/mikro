@@ -360,7 +360,7 @@ TEST_CASE_FIXTURE(RtFixture, "owned Uint8Array buffers survive transfer" *
                                  doctest::test_suite("utils")) {
     uint8_t* data = static_cast<uint8_t*>(js_malloc(ctx, 4));
     REQUIRE(data != nullptr);
-    memcpy(data, "abcd", 4);
+    memcpy(data, "abcd", 4);  // NOLINT(bugprone-not-null-terminated-result): bytes, not a string
     JSValue u8 = MIK_NewUint8Array(ctx, data, 4);
     REQUIRE(!JS_IsException(u8));
     JSValue g = JS_GetGlobalObject(ctx);

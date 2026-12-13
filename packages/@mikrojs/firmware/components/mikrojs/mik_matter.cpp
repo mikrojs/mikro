@@ -47,6 +47,7 @@
 #include "mikrojs/private.h"
 #include "mikrojs/sys_codec.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 #include "nvs.h"
 #include "sdkconfig.h"
 
@@ -754,11 +755,11 @@ JSValue mik__matter_parse_state(JSContext* ctx, const MIKMatterRecord* rec, JSVa
         } else if (type->keys[k].write == WRITE_NONE) {
             result = mik__result_err_named(ctx, "InvalidValue", "%s is set by controllers", name);
         } else {
-            JSValue v = JS_GetProperty(ctx, obj, props[i].atom);
+            MIKValue v(ctx, JS_GetProperty(ctx, obj, props[i].atom));
             const char* why = "";
-            if (JS_IsException(v)) {
+            if (JS_IsException(v.get())) {
                 result = JS_EXCEPTION;
-            } else if (!mik__matter_parse_value(ctx, type->keys[k].conv, v, &raws[k], &why)) {
+            } else if (!mik__matter_parse_value(ctx, type->keys[k].conv, v.get(), &raws[k], &why)) {
                 result = mik__result_err_named(ctx, "InvalidValue", "%s %s", name, why);
             } else {
                 MIKMatterConv conv = type->keys[k].conv;
@@ -774,7 +775,6 @@ JSValue mik__matter_parse_state(JSContext* ctx, const MIKMatterRecord* rec, JSVa
                     *given |= 1u << k;
                 }
             }
-            JS_FreeValue(ctx, v);
         }
         JS_FreeCString(ctx, name);
     }
@@ -1472,9 +1472,9 @@ MIKMatterHandle* mik__matter_handle(JSContext* ctx, JSValueConst this_val) {
 /* Calls a stream's next with `arg` (consumed). A subscriber's failure is
  * reported the way a failed timer callback is. */
 void mik__matter_emit(JSContext* ctx, JSValue next, JSValue arg) {
-    JSValue ret = JS_Call(ctx, next, JS_UNDEFINED, 1, &arg);
+    MIKValue ret(ctx, JS_Call(ctx, next, JS_UNDEFINED, 1, &arg));
     JS_FreeValue(ctx, arg);
-    if (JS_IsException(ret)) {
+    if (JS_IsException(ret.get())) {
         MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
         if (mik_rt && mik_rt->error_handler_fn && JS_HasException(ctx)) {
             JSValue exc = JS_GetException(ctx);
@@ -1484,7 +1484,6 @@ void mik__matter_emit(JSContext* ctx, JSValue next, JSValue arg) {
         mik_dump_error(ctx);
         if (mik_rt) MIK_Stop(mik_rt);
     }
-    JS_FreeValue(ctx, ret);
 }
 
 JSValue mik__matter_state_object(JSContext* ctx, const MIKMatterRecord* rec) {
@@ -1643,25 +1642,24 @@ JSValue mik__matter_parse_limits(JSContext* ctx, JSValueConst options,
     bool given[2] = {false, false};
     JSValue result = JS_UNDEFINED;
     for (int i = 0; i < 2 && JS_IsObject(limits) && JS_IsUndefined(result); i++) {
-        JSValue range = JS_GetPropertyStr(ctx, limits, kNames[i]);
+        MIKValue range(ctx, JS_GetPropertyStr(ctx, limits, kNames[i]));
         int64_t len = 0;
-        if (JS_IsException(range)) {
+        if (JS_IsException(range.get())) {
             result = JS_EXCEPTION;
-        } else if (!JS_IsUndefined(range)) {
+        } else if (!JS_IsUndefined(range.get())) {
             given[i] = true;
-            bool ok = JS_IsArray(range) && JS_GetLength(ctx, range, &len) == 0 && len == 2;
+            bool ok =
+                JS_IsArray(range.get()) && JS_GetLength(ctx, range.get(), &len) == 0 && len == 2;
             for (uint32_t j = 0; ok && j < 2; j++) {
-                JSValue e = JS_GetPropertyUint32(ctx, range, j);
-                if (JS_IsException(e)) result = JS_EXCEPTION;
-                ok = JS_IsNumber(e) && JS_ToFloat64(ctx, &ranges[i][j], e) == 0;
-                JS_FreeValue(ctx, e);
+                MIKValue e(ctx, JS_GetPropertyUint32(ctx, range.get(), j));
+                if (JS_IsException(e.get())) result = JS_EXCEPTION;
+                ok = JS_IsNumber(e.get()) && JS_ToFloat64(ctx, &ranges[i][j], e.get()) == 0;
             }
             if (!ok && JS_IsUndefined(result)) {
                 result = mik__result_err_named(ctx, "InvalidValue", "limits.%s must be [min, max]",
                                                kNames[i]);
             }
         }
-        JS_FreeValue(ctx, range);
     }
     JS_FreeValue(ctx, limits);
     if (!JS_IsUndefined(result)) return result;

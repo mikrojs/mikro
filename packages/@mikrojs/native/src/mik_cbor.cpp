@@ -7,6 +7,7 @@
 #include "mikrojs/cbor_helpers.h"
 #include "mikrojs/mikrojs.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 /* ── Encoder ────────────────────────────────────────────────────────── */
 
@@ -72,16 +73,16 @@ int mik__cbor_encode_value(JSContext* ctx, nanocbor_encoder_t* enc, JSValue val,
 
             /* Array */
             if (JS_IsArray(val)) {
-                JSValue length_val = JS_GetPropertyStr(ctx, val, "length");
                 uint32_t length = 0;
-                JS_ToUint32(ctx, &length, length_val);
-                JS_FreeValue(ctx, length_val);
+                {
+                    MIKValue length_val(ctx, JS_GetPropertyStr(ctx, val, "length"));
+                    JS_ToUint32(ctx, &length, length_val.get());
+                }
 
                 nanocbor_fmt_array(enc, length);
                 for (uint32_t i = 0; i < length; i++) {
-                    JSValue elem = JS_GetPropertyUint32(ctx, val, i);
-                    int rc = mik__cbor_encode_value(ctx, enc, elem, depth + 1);
-                    JS_FreeValue(ctx, elem);
+                    MIKValue elem(ctx, JS_GetPropertyUint32(ctx, val, i));
+                    int rc = mik__cbor_encode_value(ctx, enc, elem.get(), depth + 1);
                     if (rc < 0) return rc;
                 }
                 return 0;
@@ -109,9 +110,8 @@ int mik__cbor_encode_value(JSContext* ctx, nanocbor_encoder_t* enc, JSValue val,
                 nanocbor_put_tstr(enc, key);
                 JS_FreeCString(ctx, key);
 
-                JSValue prop_val = JS_GetProperty(ctx, val, props[i].atom);
-                int rc = mik__cbor_encode_value(ctx, enc, prop_val, depth + 1);
-                JS_FreeValue(ctx, prop_val);
+                MIKValue prop_val(ctx, JS_GetProperty(ctx, val, props[i].atom));
+                int rc = mik__cbor_encode_value(ctx, enc, prop_val.get(), depth + 1);
                 if (rc < 0) {
                     js_free(ctx, props);
                     return rc;
@@ -153,8 +153,9 @@ static JSValue mik__cbor_encode(JSContext* ctx, JSValue this_val, int argc, JSVa
     auto* buf = static_cast<uint8_t*>(js_malloc(ctx, needed > 0 ? needed : 1));
     if (!buf) return JS_EXCEPTION;
 
+    /* Getters run again here and may return something else: check the size matches. */
     nanocbor_encoder_init(&enc, buf, needed);
-    if (mik__cbor_encode_value(ctx, &enc, val, 0) < 0) {
+    if (mik__cbor_encode_value(ctx, &enc, val, 0) < 0 || nanocbor_encoded_len(&enc) != needed) {
         js_free(ctx, buf);
         return mik__result_err_named(ctx, "EncodeFailed",
                                      "CBOR encode failed during buffer write");
@@ -237,60 +238,54 @@ JSValue mik__cbor_decode_value(JSContext* ctx, nanocbor_value_t* val, int depth)
             nanocbor_value_t arr;
             if (nanocbor_enter_array(val, &arr) < 0) return JS_EXCEPTION;
 
-            JSValue result = JS_NewArray(ctx);
+            MIKValue result(ctx, JS_NewArray(ctx));
             uint32_t idx = 0;
             while (!nanocbor_at_end(&arr)) {
                 JSValue elem = mik__cbor_decode_value(ctx, &arr, depth + 1);
                 if (JS_IsException(elem)) {
-                    JS_FreeValue(ctx, result);
                     return JS_EXCEPTION;
                 }
-                JS_SetPropertyUint32(ctx, result, idx++, elem);
+                JS_SetPropertyUint32(ctx, result.get(), idx++, elem);
             }
             if (mik__cbor_container_truncated(&arr)) {
-                JS_FreeValue(ctx, result);
                 return JS_EXCEPTION;
             }
             nanocbor_leave_container(val, &arr);
-            return result;
+            return result.release();
         }
 
         case NANOCBOR_TYPE_MAP: {
             nanocbor_value_t map;
             if (nanocbor_enter_map(val, &map) < 0) return JS_EXCEPTION;
 
-            JSValue result = JS_NewObject(ctx);
+            MIKValue result(ctx, JS_NewObject(ctx));
             while (!nanocbor_at_end(&map)) {
                 /* Key must be a text string */
                 if (nanocbor_get_type(&map) != NANOCBOR_TYPE_TSTR) {
-                    JS_FreeValue(ctx, result);
                     return JS_EXCEPTION;
                 }
                 const uint8_t* key_buf = nullptr;
                 size_t key_len = 0;
                 if (nanocbor_get_tstr(&map, &key_buf, &key_len) < 0 ||
                     !mik__cbor_str_in_bounds(&map, key_buf, key_len)) {
-                    JS_FreeValue(ctx, result);
                     return JS_EXCEPTION;
                 }
 
                 JSValue prop_val = mik__cbor_decode_value(ctx, &map, depth + 1);
                 if (JS_IsException(prop_val)) {
-                    JS_FreeValue(ctx, result);
                     return JS_EXCEPTION;
                 }
 
                 JSAtom atom =
                     JS_NewAtomLen(ctx, reinterpret_cast<const char*>(key_buf), key_len);
-                JS_SetProperty(ctx, result, atom, prop_val);
+                JS_SetProperty(ctx, result.get(), atom, prop_val);
                 JS_FreeAtom(ctx, atom);
             }
             if (mik__cbor_container_truncated(&map)) {
-                JS_FreeValue(ctx, result);
                 return JS_EXCEPTION;
             }
             nanocbor_leave_container(val, &map);
-            return result;
+            return result.release();
         }
 
         case NANOCBOR_TYPE_TAG: {

@@ -64,27 +64,27 @@ public:
      * bytes do not decode) leaves the trial untouched: recording that the app
      * read a document it never saw is what the accounting exists to prevent.
      */
-    JSValue Read(JSContext* ctx);
+    [[nodiscard]] JSValue Read(JSContext* ctx);
 
 private:
     /* The stored document for the running version, decoded, or JS_UNDEFINED
      * when there is none to serve. Sets *out_failed when the store could not
      * answer, which is not the same as having nothing stored. */
-    JSValue LoadDoc(JSContext* ctx, bool* out_failed);
+    [[nodiscard]] JSValue LoadDoc(JSContext* ctx, bool* out_failed);
     /* Accounts this boot against a running-release trial. `serving_doc` says
      * whether this read returns the stored document, which is the only case a
      * trial boot may be charged to. False when the store could not answer, in
      * which case nothing was written and the whole block retries on the next
      * read. Sets *out_rolled_back when the budget was spent and the stored
      * document changed under the caller. */
-    bool Account(bool serving_doc, bool* out_rolled_back);
+    [[nodiscard]] bool Account(bool serving_doc, bool* out_rolled_back);
     /* The manifest defaults, parsed once and held for the runtime's lifetime.
      * Borrowed: the caller must not free it. JS_UNDEFINED when the manifest
      * could not be read or parsed, which is retried on the next call. */
-    JSValue Defaults(JSContext* ctx);
+    [[nodiscard]] JSValue Defaults(JSContext* ctx);
     /* What to serve when the store could not answer. */
-    JSValue ServeFallback(JSContext* ctx);
-    JSValue ServeLastGood(JSContext* ctx) const;
+    [[nodiscard]] JSValue ServeFallback(JSContext* ctx);
+    [[nodiscard]] JSValue ServeLastGood(JSContext* ctx) const;
     void KeepLastGood(JSContext* ctx, JSValue value);
 
     const MIKOtaEnv* env_;

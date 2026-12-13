@@ -70,8 +70,10 @@ const MIKDeviceStore* mik__device_store(void);
 
 /* Protocol handlers (mik_deploy.cpp, mik_config.cpp). They read their payload
  * from the transport themselves. */
-bool MIK_HandleDeployCommand(MIKReplTransport* transport, uint8_t cmd_type, uint32_t payload_len);
-bool MIK_HandleConfigCommand(MIKReplTransport* transport, uint8_t cmd_type, uint32_t payload_len);
+MIK_NODISCARD bool MIK_HandleDeployCommand(MIKReplTransport* transport, uint8_t cmd_type,
+                                           uint32_t payload_len);
+MIK_NODISCARD bool MIK_HandleConfigCommand(MIKReplTransport* transport, uint8_t cmd_type,
+                                           uint32_t payload_len);
 void MIK_DeploySessionReset(void);
 
 /* Finish an interrupted deploy swap. Call at boot before loading the app. */

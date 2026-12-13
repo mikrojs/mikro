@@ -10,6 +10,7 @@
 #include "mikrojs/mikrojs.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 #include "mikrojs_esp32.h"
 
 /* ── mikro/gpio: DigitalOut, DigitalIn, AnalogIn ──────────────────────
@@ -108,14 +109,13 @@ static bool mik__gpio_to_level(JSContext* ctx, JSValueConst v, int* out) {
 static int mik__gpio_level_option(JSContext* ctx, JSValueConst options, const char* name,
                                   int* out) {
     if (JS_IsUndefined(options)) return 0;
-    JSValue v = JS_GetPropertyStr(ctx, options, name);
-    if (JS_IsException(v)) return -1;
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, options, name));
+    if (JS_IsException(v.get())) return -1;
     int rc = 0;
-    if (!JS_IsUndefined(v) && !mik__gpio_to_level(ctx, v, out)) {
+    if (!JS_IsUndefined(v.get()) && !mik__gpio_to_level(ctx, v.get(), out)) {
         JS_ThrowTypeError(ctx, "%s must be 0 or 1", name);
         rc = -1;
     }
-    JS_FreeValue(ctx, v);
     return rc;
 }
 
@@ -446,14 +446,12 @@ static JSValue js_gpio_end(JSContext* ctx, JSValueConst this_val, int argc, JSVa
 
     /* Subscribers' teardowns may still use the handle; the caller holds
      * `this_val`, so it cannot be finalized during this call. */
-    JSValue ret = JS_UNDEFINED;
-    if (!JS_IsUndefined(s->complete_fn)) {
-        ret = JS_Call(ctx, s->complete_fn, JS_UNDEFINED, 0, nullptr);
-    }
+    MIKValue ret(ctx, JS_IsUndefined(s->complete_fn)
+                          ? JS_UNDEFINED
+                          : JS_Call(ctx, s->complete_fn, JS_UNDEFINED, 0, nullptr));
     /* A subscriber's exception panics inside the multicast, so only an
      * out-of-memory error reaches here; return it to the caller. */
-    if (JS_IsException(ret)) return JS_EXCEPTION;
-    JS_FreeValue(ctx, ret);
+    if (JS_IsException(ret.get())) return JS_EXCEPTION;
     return JS_UNDEFINED;
 }
 
@@ -502,9 +500,8 @@ static JSValue js_digital_in_get_on_change(JSContext* ctx, JSValueConst this_val
 
     if (s->released) {
         /* Subscribers to a released GPIO pin complete at once. */
-        JSValue ret = JS_Call(ctx, s->complete_fn, JS_UNDEFINED, 0, nullptr);
-        if (JS_IsException(ret)) return JS_EXCEPTION;
-        JS_FreeValue(ctx, ret);
+        MIKValue ret(ctx, JS_Call(ctx, s->complete_fn, JS_UNDEFINED, 0, nullptr));
+        if (JS_IsException(ret.get())) return JS_EXCEPTION;
         return JS_DupValue(ctx, s->observable);
     }
 
@@ -653,8 +650,8 @@ static void mik__gpio_consume(JSContext* ctx) {
             if (level != s->last_emitted) {
                 s->last_emitted = level;
                 JSValue arg = JS_NewInt32(ctx, level);
-                JSValue ret = JS_Call(ctx, s->next_fn, JS_UNDEFINED, 1, &arg);
-                if (JS_IsException(ret)) {
+                MIKValue ret(ctx, JS_Call(ctx, s->next_fn, JS_UNDEFINED, 1, &arg));
+                if (JS_IsException(ret.get())) {
                     /* Same path as a failed timer callback in mik__timers_consume. */
                     if (mik_rt && mik_rt->error_handler_fn && JS_HasException(ctx)) {
                         JSValue exc = JS_GetException(ctx);
@@ -664,7 +661,6 @@ static void mik__gpio_consume(JSContext* ctx) {
                     mik_dump_error(ctx);
                     if (mik_rt) MIK_Stop(mik_rt);
                 }
-                JS_FreeValue(ctx, ret);
             }
         }
         JS_FreeValue(ctx, h);

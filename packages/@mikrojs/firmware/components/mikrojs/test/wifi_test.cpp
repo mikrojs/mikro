@@ -5,6 +5,7 @@
 #include "freertos/task.h"
 #include "mikrojs.h"
 #include "mikrojs/platform.h"
+#include "mikrojs/value.h"
 #include "private.h"
 #include "quickjs.h"
 #include "unity.h"
@@ -68,22 +69,18 @@ static JSValue eval_module(const char* code) {
 static int32_t get_wifi_status() {
     JSValue ret = eval_module("globalThis.__s = globalThis.__wifi.status();");
     if (JS_IsException(ret)) return -1;
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue v = JS_GetPropertyStr(ctx, global, "__s");
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, global.get(), "__s"));
     int32_t s;
-    JS_ToInt32(ctx, &s, v);
-    JS_FreeValue(ctx, v);
-    JS_FreeValue(ctx, global);
+    JS_ToInt32(ctx, &s, v.get());
     return s;
 }
 
 static int32_t get_global_int(const char* name) {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue v = JS_GetPropertyStr(ctx, global, name);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, global.get(), name));
     int32_t n = -1;
-    JS_ToInt32(ctx, &n, v);
-    JS_FreeValue(ctx, v);
-    JS_FreeValue(ctx, global);
+    JS_ToInt32(ctx, &n, v.get());
     return n;
 }
 

@@ -15,13 +15,14 @@
  * Returns 0 on success, negative on error.
  * Works with both NULL-buffer (size calculation) and real-buffer passes.
  */
-int mik__cbor_encode_value(JSContext* ctx, nanocbor_encoder_t* enc, JSValue val, int depth);
+[[nodiscard]] int mik__cbor_encode_value(JSContext* ctx, nanocbor_encoder_t* enc, JSValue val,
+                                         int depth);
 
 /**
  * Decode one CBOR value from a nanocbor decoder into a JS value.
  * Returns JS_EXCEPTION on error.
  */
-JSValue mik__cbor_decode_value(JSContext* ctx, nanocbor_value_t* val, int depth);
+[[nodiscard]] JSValue mik__cbor_decode_value(JSContext* ctx, nanocbor_value_t* val, int depth);
 
 /**
  * Skip the value at the iterator, treating it as ONE item of the container the

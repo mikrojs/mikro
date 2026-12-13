@@ -112,10 +112,11 @@ TEST_CASE("I2C pending write buffer works", "[i2c]") {
 #include "js_harness.h"
 
 static void set_i2c_globals() {
-    JSValue global = JS_GetGlobalObject(js_harness::ctx);
-    JS_SetPropertyStr(js_harness::ctx, global, "SDA", JS_NewInt32(js_harness::ctx, I2C_TEST_SDA));
-    JS_SetPropertyStr(js_harness::ctx, global, "SCL", JS_NewInt32(js_harness::ctx, I2C_TEST_SCL));
-    JS_FreeValue(js_harness::ctx, global);
+    MIKValue global(js_harness::ctx, JS_GetGlobalObject(js_harness::ctx));
+    JS_SetPropertyStr(js_harness::ctx, global.get(), "SDA",
+                      JS_NewInt32(js_harness::ctx, I2C_TEST_SDA));
+    JS_SetPropertyStr(js_harness::ctx, global.get(), "SCL",
+                      JS_NewInt32(js_harness::ctx, I2C_TEST_SCL));
 }
 
 TEST_CASE("I2c factory claims the pins and scans", "[i2c]") {

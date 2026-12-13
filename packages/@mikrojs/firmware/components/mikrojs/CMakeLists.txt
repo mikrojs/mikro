@@ -147,11 +147,12 @@ idf_component_register(
 target_include_directories(${COMPONENT_LIB} SYSTEM PUBLIC "${QUICKJS_INCLUDE_DIR}")
 # nanocbor headers
 target_include_directories(${COMPONENT_LIB} PRIVATE "${MIK_NANOCBOR_DIR}/include")
-target_compile_options(${COMPONENT_LIB} PUBLIC $<$<COMPILE_LANGUAGE:CXX>:-fpermissive>)
 # -fno-strict-aliasing: see comment in quickjs.cmake. Applied component-wide
 # (same posture as the Linux kernel) so neither QuickJS sources nor our
 # own C/C++ can be bitten by aliasing UB during optimization.
-target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-implicit-fallthrough -Wno-maybe-uninitialized -Wno-missing-field-initializers -fno-strict-aliasing)
+# -Wno-missing-field-initializers stays component-wide: ESP-IDF's own HAL
+# headers (hal/gpspi_flash_ll.h) raise it in every file that includes them.
+target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-implicit-fallthrough -Wno-missing-field-initializers -fno-strict-aliasing)
 
 # NDEBUG for the QuickJS sources only: without it quickjs.c enables
 # ENABLE_DUMPS, which adds a list_head (+8 bytes) to every JSString, links
@@ -159,10 +160,11 @@ target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-implicit-fallthrough -Wno-m
 # interpreter. ESP-IDF keeps assertions enabled globally, so NDEBUG is not
 # set project-wide; scoping it here leaves IDF and mikrojs asserts intact.
 # -Wno-unused-but-set-variable: several quickjs.c variables are only read
-# inside assert(), which NDEBUG compiles away.
+# inside assert(), which NDEBUG compiles away. -Wno-maybe-uninitialized
+# silences QuickJS false positives that our own code should still get.
 set_source_files_properties(${QUICKJS_SOURCES} PROPERTIES
     COMPILE_DEFINITIONS "NDEBUG;${QUICKJS_COMPILE_DEFINITIONS}"
-    COMPILE_OPTIONS "-Wno-unused-but-set-variable")
+    COMPILE_OPTIONS "-Wno-unused-but-set-variable;-Wno-maybe-uninitialized")
 
 # ── Board and version metadata ──────────────────────────────────────
 file(READ "${CMAKE_CURRENT_LIST_DIR}/../../package.json" _MIK_PACKAGE)

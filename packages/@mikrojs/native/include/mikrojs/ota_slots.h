@@ -40,7 +40,7 @@ void mik__ota_store_trial(const MIKOtaEnv* env, const MIKOtaConfigTrial& trial);
 void mik__ota_clear_trial(const MIKOtaEnv* env);
 
 /* The rolled-back document's rev and why, reported until replaced. */
-bool mik__ota_load_config_error(const MIKOtaEnv* env, MIKOtaConfigErrorReport* out);
+[[nodiscard]] bool mik__ota_load_config_error(const MIKOtaEnv* env, MIKOtaConfigErrorReport* out);
 void mik__ota_store_config_error(const MIKOtaEnv* env, const MIKOtaConfigErrorReport& report);
 void mik__ota_clear_config_error(const MIKOtaEnv* env);
 

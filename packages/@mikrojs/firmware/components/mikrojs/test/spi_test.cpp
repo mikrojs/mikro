@@ -5,9 +5,8 @@ using namespace js_harness;
 /* Write-only bus: TEST_GPIO as the clock and GPIO 7 as MOSI (the I2C tests use
  * GPIO 6 and 7 on the ESP32-C6 too). Nothing needs to be connected. */
 static void set_spi_globals() {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JS_SetPropertyStr(ctx, global, "MOSI", JS_NewInt32(ctx, 7));
-    JS_FreeValue(ctx, global);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    JS_SetPropertyStr(ctx, global.get(), "MOSI", JS_NewInt32(ctx, 7));
 }
 
 TEST_CASE("Spi returns a handle that writes and transfers", "[spi]") {

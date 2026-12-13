@@ -182,14 +182,13 @@ TEST_CASE("I2S PDM RX init does not crash", "[i2s]") {
 #include "js_harness.h"
 
 static void set_i2s_globals() {
-    JSValue global = JS_GetGlobalObject(js_harness::ctx);
+    MIKValue global(js_harness::ctx, JS_GetGlobalObject(js_harness::ctx));
     JSValue pins = JS_NewObject(js_harness::ctx);
     JS_SetPropertyStr(js_harness::ctx, pins, "bclk", JS_NewInt32(js_harness::ctx, I2S_TEST_BCLK));
     JS_SetPropertyStr(js_harness::ctx, pins, "ws", JS_NewInt32(js_harness::ctx, I2S_TEST_WS));
     JS_SetPropertyStr(js_harness::ctx, pins, "dout", JS_NewInt32(js_harness::ctx, I2S_TEST_DOUT));
     JS_SetPropertyStr(js_harness::ctx, pins, "din", JS_NewInt32(js_harness::ctx, I2S_TEST_DIN));
-    JS_SetPropertyStr(js_harness::ctx, global, "PINS", pins);
-    JS_FreeValue(js_harness::ctx, global);
+    JS_SetPropertyStr(js_harness::ctx, global.get(), "PINS", pins);
 }
 
 TEST_CASE("I2s factory starts a TX channel and rejects bad values", "[i2s]") {

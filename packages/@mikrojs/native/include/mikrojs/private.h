@@ -240,7 +240,7 @@ size_t mik__utf8_replace(const uint8_t* in, size_t len, bool hold_tail, uint8_t*
                          size_t* tail);
 void mik__abort_init(JSContext* ctx, JSValue global_obj);
 
-JSValue mik_new_error(JSContext* ctx, int err);
+[[nodiscard]] JSValue mik_new_error(JSContext* ctx, int err);
 JSValue mik_throw_errno(JSContext* ctx, int err);
 
 void mik__execute_jobs(JSContext* ctx);
@@ -251,9 +251,10 @@ void mik__flush_unhandled_rejections(JSContext* ctx);
  * loop consumer calls MIK_Wake; a consumer's own deadlines wait for the caller's cap. */
 int64_t mik__next_wake_us(MIKRuntime* mik_rt);
 JSModuleDef* mik__load_builtin(JSContext* ctx, const char* name);
-int mik__load_file(JSContext* ctx, DynBuf* dbuf, const char* filename);
+[[nodiscard]] int mik__load_file(JSContext* ctx, DynBuf* dbuf, const char* filename);
 void mik__resolve_fs_path(JSContext* ctx, const char* module_name, char* out, size_t out_size);
-int mik__resolve_fs_root(JSContext* ctx, const char* path, char* out, size_t out_size);
+[[nodiscard]] int mik__resolve_fs_root(JSContext* ctx, const char* path, char* out,
+                                       size_t out_size);
 size_t mik__fs_dir_usage(const char* dir_path);
 JSModuleDef* mik_module_loader(JSContext* ctx, const char* module_name, void* opaque);
 char* mik_module_normalizer(JSContext* ctx, const char* base_name, const char* name, void* opaque);
@@ -265,27 +266,27 @@ char* mik_module_normalizer(JSContext* ctx, const char* base_name, const char* n
  * modules in JS_MODULE_STATUS_EVALUATED state; returns the number of
  * modules actually freed, or -1 with a JS exception on invalid,
  * mid-evaluation, or unknown modules. */
-int mik__unload_module(JSContext* ctx, const char* normalized_name);
+[[nodiscard]] int mik__unload_module(JSContext* ctx, const char* normalized_name);
 
 /* Unload the module whose namespace object is `ns` (reverse lookup via
  * JS_FindModuleByNamespace, then mik__unload_module by name). Returns the
  * number of modules freed, 0 if `ns` is not a currently-loaded module's
  * namespace, or -1 with a pending JS exception. Backs `disposable()`. */
-int mik__unload_namespace(JSContext* ctx, JSValueConst ns);
+[[nodiscard]] int mik__unload_namespace(JSContext* ctx, JSValueConst ns);
 
 /* True if `ns` is the namespace of a currently-loaded, non-anchored module
  * (i.e. one that disposable() is allowed to unload). */
 bool mik__is_unloadable_namespace(JSContext* ctx, JSValueConst ns);
 
-int js_module_set_import_meta(JSContext* ctx, JSValue func_val, bool use_realpath, bool is_main);
+[[nodiscard]] int js_module_set_import_meta(JSContext* ctx, JSValue func_val, bool use_realpath,
+                                            bool is_main);
 
 MIKTimerRegistry* MIK_NewTimerRegistry(void);
 MIKRuntime* MIK_NewRuntimeInternal(MIKRunOptions* options);
-JSValue MIK_EvalScript(JSContext* ctx, const char* filename);
-JSValue MIK_EvalModule(JSContext* ctx, const char* filename, bool is_main);
-JSValue MIK_EvalModuleContent(JSContext* ctx, const char* filename, const char* content,
-                              size_t len);
-
+[[nodiscard]] JSValue MIK_EvalScript(JSContext* ctx, const char* filename);
+[[nodiscard]] JSValue MIK_EvalModule(JSContext* ctx, const char* filename, bool is_main);
+[[nodiscard]] JSValue MIK_EvalModuleContent(JSContext* ctx, const char* filename,
+                                            const char* content, size_t len);
 
 void mik__timers_init(JSContext* ctx, JSValue ns);
 void mik__timers_consume(JSContext* ctx);
@@ -316,8 +317,8 @@ JSModuleDef* mik__wifi_client_load(JSContext* ctx);
 
 /* Load `specifier` through the module loader on behalf of `importer` and
  * return its namespace (modules.cpp). Honors virtual-module overrides. */
-JSValue mik__load_module_ns(JSContext* ctx, const char* importer, const char* specifier,
-                            bool require_evaluated);
+[[nodiscard]] JSValue mik__load_module_ns(JSContext* ctx, const char* importer,
+                                          const char* specifier, bool require_evaluated);
 
 /* Timer registry (timers.cpp) — direct scheduling for native callbacks that
  * must not go through the JS setTimeout global. Schedule dups `func`. */
@@ -349,8 +350,8 @@ JSModuleDef* mik__observable_operators_load(JSContext* ctx);
 /* Builds the same {observable, next, complete} triple as Observable.withEmitters(),
  * for C modules that expose event streams. Returns -1 with an exception pending;
  * on success the caller owns all three values. */
-int mik__observable_multicast_new(JSContext* ctx, JSValue* observable, JSValue* next,
-                                  JSValue* complete);
+[[nodiscard]] int mik__observable_multicast_new(JSContext* ctx, JSValue* observable, JSValue* next,
+                                                JSValue* complete);
 
 /* Test runner module (mik_test.cpp): mikro/test, C-module table in modules.cpp. */
 JSModuleDef* mik__test_load(JSContext* ctx);

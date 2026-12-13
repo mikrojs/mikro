@@ -180,7 +180,7 @@ TEST_CASE("CMD_HELLO triggers MSG_READY" * doctest::test_suite("repl_protocol"))
     CHECK_MESSAGE(ready != nullptr, "Should receive MSG_READY in response to CMD_HELLO");
     CHECK_MESSAGE(ready->payload.find("chip") != std::string::npos,
                   "MSG_READY should contain chip info");
-    CHECK_MESSAGE(ready->payload.find("v") != std::string::npos,
+    CHECK_MESSAGE(ready->payload.find('v') != std::string::npos,
                   "MSG_READY should contain firmware version");
     CHECK_MESSAGE(ready->payload.find("board") != std::string::npos,
                   "MSG_READY should contain the board name");
@@ -464,7 +464,7 @@ TEST_CASE("CMD_EVAL wraps object literals" * doctest::test_suite("repl_protocol"
     auto* result = find_frame(frames, MIK_MSG_RESULT);
     CHECK_MESSAGE(result != nullptr, "Should receive MSG_RESULT for object literal");
     /* Should contain "a" property — the exact format depends on mik_inspect */
-    CHECK_MESSAGE(result->payload.find("a") != std::string::npos,
+    CHECK_MESSAGE(result->payload.find('a') != std::string::npos,
                   "Result should contain object with property 'a'");
 
     proto_teardown();
@@ -705,8 +705,7 @@ TEST_CASE("CMD_DIRECTIVE /depth sets inspection depth" * doctest::test_suite("re
 
     auto* info = find_frame(frames, MIK_MSG_INFO);
     CHECK_MESSAGE(info != nullptr, "Should receive MSG_INFO for /depth");
-    CHECK_MESSAGE(info->payload.find("5") != std::string::npos,
-                  "/depth output should contain '5'");
+    CHECK_MESSAGE(info->payload.find('5') != std::string::npos, "/depth output should contain '5'");
 
     proto_teardown();
 }
@@ -818,7 +817,7 @@ TEST_CASE("CMD_EVAL with 13-byte payload (0x0D = CR length)" * doctest::test_sui
     /* Second eval should return the value of a */
     auto results = find_frames(frames, MIK_MSG_RESULT);
     CHECK_MESSAGE(results.size() >= 2, "Should have at least 2 results");
-    CHECK_MESSAGE(results.back()->payload.find("b") != std::string::npos,
+    CHECK_MESSAGE(results.back()->payload.find('b') != std::string::npos,
                   "Variable 'a' should contain 'b'");
 
     proto_teardown();
@@ -1590,7 +1589,7 @@ TEST_CASE("Eval reports GC reclaim and rewrites let declarations" *
     auto results = find_frames(frames, MIK_MSG_RESULT);
     bool saw_seven = false;
     for (auto* f : results) {
-        if (f->payload.find("7") != std::string::npos) saw_seven = true;
+        if (f->payload.find('7') != std::string::npos) saw_seven = true;
     }
     CHECK(saw_seven);
 

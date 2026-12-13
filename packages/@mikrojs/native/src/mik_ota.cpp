@@ -30,6 +30,7 @@
 #include "mikrojs/ota_env.h"
 #include "mikrojs/platform.h"
 #include "mikrojs/private.h"
+#include "mikrojs/value.h"
 #include "quickjs.h"
 
 #include <cstdint>
@@ -358,7 +359,7 @@ bool core_stage_write(const uint8_t* data, size_t len, CoreErr* e) {
     if (!g_stage_file) {
         char dir[256];
         snprintf(dir, sizeof(dir), "%s" MIK_PRIVATE_DIR, paths().base);
-        mik__mkdirs(dir);
+        (void)mik__mkdirs(dir); /* fopen below reports a failure */
         g_stage_file = fopen(paths().staging, "ab");
         if (!g_stage_file) return core_fail(e, "open staging file", MIK_BUILD_ERR_TRANSIENT);
     }
@@ -1078,7 +1079,7 @@ bool MIK_OtaHandleDeployResult(MIKReplTransport* transport, uint32_t payload_len
         size_t len = strlen(s);
         buf[n++] = (uint8_t)(len & 0xFF);
         buf[n++] = (uint8_t)((len >> 8) & 0xFF);
-        memcpy(buf + n, s, len);
+        memcpy(buf + n, s, len);  // NOLINT(bugprone-not-null-terminated-result): length-prefixed
         n += len;
     }
     mik__proto_send(transport, MIK_MSG_OK, buf, n);
@@ -1114,10 +1115,10 @@ void MIK_OtaTrialErrorHandler(JSContext* ctx, JSValue error, void* /*opaque*/) {
     }
     char detail[160] = "uncaught error";
     if (JS_IsObject(error)) {
-        JSValue name_v = JS_GetPropertyStr(ctx, error, "name");
-        JSValue msg_v = JS_GetPropertyStr(ctx, error, "message");
-        const char* name = JS_ToCString(ctx, name_v);
-        const char* msg = JS_ToCString(ctx, msg_v);
+        MIKValue name_v(ctx, JS_GetPropertyStr(ctx, error, "name"));
+        MIKValue msg_v(ctx, JS_GetPropertyStr(ctx, error, "message"));
+        const char* name = JS_ToCString(ctx, name_v.get());
+        const char* msg = JS_ToCString(ctx, msg_v.get());
         if (name && name[0] && msg && msg[0]) {
             snprintf(detail, sizeof(detail), "%s: %s", name, msg);
         } else if (msg && msg[0]) {
@@ -1132,8 +1133,6 @@ void MIK_OtaTrialErrorHandler(JSContext* ctx, JSValue error, void* /*opaque*/) {
         }
         if (name) JS_FreeCString(ctx, name);
         if (msg) JS_FreeCString(ctx, msg);
-        JS_FreeValue(ctx, name_v);
-        JS_FreeValue(ctx, msg_v);
     }
     note_trial_failure(detail);
 }
@@ -1415,6 +1414,7 @@ bool MIK_OtaBootReconcile(void) {
                     err != nullptr ? err : "deferred install failed");
         // The attempt is already charged above; this only decides whether to
         // keep the build for another boot.
+        // NOLINTNEXTLINE(bugprone-branch-clone): two reasons to abandon, each commented
         if (kind == MIK_BUILD_ERR_CORRUPT) {
             state_set_u8(h, kKeyPending, 0);  // identical bytes can't succeed — abandon
             unlink(paths().pending);

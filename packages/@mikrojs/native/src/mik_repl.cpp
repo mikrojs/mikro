@@ -14,6 +14,7 @@
 #include "mikrojs/platform.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 static const char* TAG = "mik_repl";
 
@@ -283,14 +284,12 @@ static JSValue repl_eval_and_pump(JSContext* ctx, const char* code, size_t len) 
     for (;;) {
         JSPromiseStateEnum state = JS_PromiseState(ctx, result);
         if (state == JS_PROMISE_FULFILLED) {
-            JSValue pr = JS_PromiseResult(ctx, result);
+            MIKValue pr(ctx, JS_PromiseResult(ctx, result));
             JS_FreeValue(ctx, result);
-            if (JS_IsObject(pr)) {
-                JSValue value = JS_GetPropertyStr(ctx, pr, "value");
-                JS_FreeValue(ctx, pr);
-                return value;
+            if (JS_IsObject(pr.get())) {
+                return JS_GetPropertyStr(ctx, pr.get(), "value");
             }
-            return pr;
+            return pr.release();
         }
         if (state == JS_PROMISE_REJECTED) {
             /* This promise's rejection is about to be reported via the throw
@@ -396,9 +395,9 @@ static void completion_callback(CompletionBuf& cb, int argc, const char* const* 
     }
 
     /* Evaluate the object part to get a JSValue */
-    JSValue obj = JS_Eval(repl_ctx, obj_part.c_str(), obj_part.size(), "<completion>",
-                          JS_EVAL_TYPE_GLOBAL);
-    if (JS_IsException(obj)) {
+    MIKValue obj(repl_ctx, JS_Eval(repl_ctx, obj_part.c_str(), obj_part.size(), "<completion>",
+                                   JS_EVAL_TYPE_GLOBAL));
+    if (JS_IsException(obj.get())) {
         JS_FreeValue(repl_ctx, JS_GetException(repl_ctx));
         return;
     }
@@ -407,7 +406,7 @@ static void completion_callback(CompletionBuf& cb, int argc, const char* const* 
     std::string token_prefix(last_token, word_start);
 
     /* Walk the prototype chain and collect matching property names */
-    JSValue cur = JS_DupValue(repl_ctx, obj);
+    JSValue cur = JS_DupValue(repl_ctx, obj.get());
 
     for (int depth = 0; depth < 10 && JS_IsObject(cur); depth++) {
         JSPropertyEnum* ptab = nullptr;
@@ -440,7 +439,6 @@ static void completion_callback(CompletionBuf& cb, int argc, const char* const* 
         cur = proto;
     }
     JS_FreeValue(repl_ctx, cur);
-    JS_FreeValue(repl_ctx, obj);
 }
 
 /* ── Directives ──────────────────────────────────────────────────── */
@@ -1227,38 +1225,37 @@ void MIK_ProtocolServeLoop(void) {
                     /* Format the error */
                     std::string msg = "Uncaught ";
                     if (JS_IsObject(exc)) {
-                        JSValue name_val = JS_GetPropertyStr(ctx, exc, "name");
-                        JSValue msg_val = JS_GetPropertyStr(ctx, exc, "message");
-                        const char* name = JS_ToCString(ctx, name_val);
-                        const char* emsg = JS_ToCString(ctx, msg_val);
+                        {
+                            MIKValue name_val(ctx, JS_GetPropertyStr(ctx, exc, "name"));
+                            MIKValue msg_val(ctx, JS_GetPropertyStr(ctx, exc, "message"));
+                            const char* name = JS_ToCString(ctx, name_val.get());
+                            const char* emsg = JS_ToCString(ctx, msg_val.get());
 
-                        if (name && name[0]) {
-                            msg += name;
-                            if (emsg && emsg[0]) {
-                                msg += ": ";
+                            if (name && name[0]) {
+                                msg += name;
+                                if (emsg && emsg[0]) {
+                                    msg += ": ";
+                                    msg += emsg;
+                                }
+                            } else if (emsg && emsg[0]) {
                                 msg += emsg;
+                            } else {
+                                msg += mik_inspect(ctx, exc);
                             }
-                        } else if (emsg && emsg[0]) {
-                            msg += emsg;
-                        } else {
-                            msg += mik_inspect(ctx, exc);
+
+                            if (name) JS_FreeCString(ctx, name);
+                            if (emsg) JS_FreeCString(ctx, emsg);
                         }
 
-                        if (name) JS_FreeCString(ctx, name);
-                        if (emsg) JS_FreeCString(ctx, emsg);
-                        JS_FreeValue(ctx, name_val);
-                        JS_FreeValue(ctx, msg_val);
-
-                        JSValue stack_val = JS_GetPropertyStr(ctx, exc, "stack");
-                        if (JS_IsString(stack_val)) {
-                            const char* stack = JS_ToCString(ctx, stack_val);
+                        MIKValue stack_val(ctx, JS_GetPropertyStr(ctx, exc, "stack"));
+                        if (JS_IsString(stack_val.get())) {
+                            const char* stack = JS_ToCString(ctx, stack_val.get());
                             if (stack && stack[0]) {
                                 msg += "\n";
                                 msg += stack;
                             }
                             if (stack) JS_FreeCString(ctx, stack);
                         }
-                        JS_FreeValue(ctx, stack_val);
                     } else {
                         msg += mik_inspect(ctx, exc);
                     }
@@ -1272,9 +1269,8 @@ void MIK_ProtocolServeLoop(void) {
                     std::string inspected = mik_inspect(ctx, result, show_depth, false, show_hidden);
 
                     /* Set globalThis._ = result */
-                    JSValue global = JS_GetGlobalObject(ctx);
-                    JS_SetPropertyStr(ctx, global, "_", JS_DupValue(ctx, result));
-                    JS_FreeValue(ctx, global);
+                    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+                    JS_SetPropertyStr(ctx, global.get(), "_", JS_DupValue(ctx, result));
 
                     /* Timing precedes the result so the CLI can render it on that line. */
                     repl_send_timing(transport, t0);

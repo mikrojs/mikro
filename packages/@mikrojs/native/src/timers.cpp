@@ -1,6 +1,7 @@
 #include <mikrojs/platform.h>
 #include <mikrojs/private.h>
 #include <mikrojs/utils.h>
+#include <mikrojs/value.h>
 
 #include <algorithm>
 
@@ -188,15 +189,15 @@ void mik__timers_consume(JSContext* ctx) {
 
         // Dup the function and args before calling — the callback may call
         // clearInterval which frees the entry (and its JSValues) mid-call.
-        JSValue func = JS_DupValue(mik_rt->ctx, it->func);
+        MIKValue func(mik_rt->ctx, JS_DupValue(mik_rt->ctx, it->func));
         int nargs = it->argc;
         JSValue args[MIK_TIMER_MAX_ARGS];
         for (int j = 0; j < nargs; j++) {
             args[j] = JS_DupValue(mik_rt->ctx, it->argv[j]);
         }
 
-        JSValue ret = JS_Call(mik_rt->ctx, func, JS_UNDEFINED, nargs, args);
-        if (JS_IsException(ret)) {
+        MIKValue ret(mik_rt->ctx, JS_Call(mik_rt->ctx, func.get(), JS_UNDEFINED, nargs, args));
+        if (JS_IsException(ret.get())) {
             if (mik_rt->error_handler_fn && JS_HasException(mik_rt->ctx)) {
                 JSValue exc = JS_GetException(mik_rt->ctx);
                 mik_rt->error_handler_fn(mik_rt->ctx, exc, mik_rt->error_handler_opaque);
@@ -207,8 +208,6 @@ void mik__timers_consume(JSContext* ctx) {
              * the next due timer. */
             MIK_Stop(mik_rt);
         }
-        JS_FreeValue(mik_rt->ctx, ret);
-        JS_FreeValue(mik_rt->ctx, func);
         for (int j = 0; j < nargs; j++) {
             JS_FreeValue(mik_rt->ctx, args[j]);
         }

@@ -35,17 +35,17 @@ void mik__app_recover(const char* base);
 /* Remove a directory tree. Returns true when nothing is left at `path` (also
  * when nothing was there). On failure errno is that of the first entry that
  * could not be removed. Descends at most 32 levels and feeds the watchdog. */
-bool mik__rmdir_recursive(const char* path);
+[[nodiscard]] bool mik__rmdir_recursive(const char* path);
 
 /* Remove everything in a directory and keep the directory. Same limits and
  * errno as mik__rmdir_recursive. */
-bool mik__empty_dir(const char* path);
+[[nodiscard]] bool mik__empty_dir(const char* path);
 
 /* Create `path` and any missing parents. Returns true when `path` is a
  * directory afterwards. On failure errno is that of the first mkdir that
  * left no directory behind, so a full filesystem reads as ENOSPC here instead
  * of as ENOENT from a later open. */
-bool mik__mkdirs(const char* path);
+[[nodiscard]] bool mik__mkdirs(const char* path);
 
 /* Join `base` with each of `count` suffixes in one malloc'd block and point
  * `*slots[i]` at the i-th path. Returns the block, which the caller frees, or
@@ -59,4 +59,4 @@ long mik__file_size(const char* path);
 /* Capacity and free bytes of the app filesystem. False when the platform can't
  * report them; callers then skip their size check rather than block an install
  * on a missing measurement. */
-bool mik__fs_space(long* total, long* free_bytes);
+[[nodiscard]] bool mik__fs_space(long* total, long* free_bytes);

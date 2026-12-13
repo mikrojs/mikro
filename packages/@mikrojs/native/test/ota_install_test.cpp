@@ -124,7 +124,7 @@ struct OtaFixture {
     }
 
     void touch(const char* rel) const {
-        mik__mkdirs((root + MIK_PRIVATE_DIR).c_str());
+        REQUIRE(mik__mkdirs((root + MIK_PRIVATE_DIR).c_str()));
         FILE* f = fopen((root + rel).c_str(), "w");
         REQUIRE(f != nullptr);
         fputs("build", f);

@@ -53,23 +53,23 @@ void mik_assert(const struct AssertionInfo info);
 
 #define MIK_CONST(x) JS_PROP_INT32_DEF(#x, x, JS_PROP_ENUMERABLE)
 #define MIK_CONST2(name, val) JS_PROP_INT32_DEF(name, val, JS_PROP_ENUMERABLE)
-#define MIK_CFUNC_DEF(name, length, func1)                           \
-    {                                                                \
-        name, JS_PROP_C_W_E, JS_DEF_CFUNC, 0, {                      \
-            .func = { length, JS_CFUNC_generic, {.generic = func1} } \
-        }                                                            \
+#define MIK_CFUNC_DEF(name, length, func1)                             \
+    {                                                                  \
+        name, JS_PROP_C_W_E, JS_DEF_CFUNC, 0, {                        \
+            .func = { length, JS_CFUNC_generic, {.generic = (func1)} } \
+        }                                                              \
     }
-#define MIK_CFUNC_MAGIC_DEF(name, length, func1, magic)                          \
-    {                                                                            \
-        name, JS_PROP_C_W_E, JS_DEF_CFUNC, magic, {                              \
-            .func = { length, JS_CFUNC_generic_magic, {.generic_magic = func1} } \
-        }                                                                        \
+#define MIK_CFUNC_MAGIC_DEF(name, length, func1, magic)                            \
+    {                                                                              \
+        name, JS_PROP_C_W_E, JS_DEF_CFUNC, magic, {                                \
+            .func = { length, JS_CFUNC_generic_magic, {.generic_magic = (func1)} } \
+        }                                                                          \
     }
-#define MIK_CGETSET_DEF(name, fgetter, fsetter)                                 \
-    {                                                                           \
-        name, JS_PROP_C_W_E, JS_DEF_CGETSET, 0, {                               \
-            .getset = {.get = {.getter = fgetter}, .set = {.setter = fsetter} } \
-        }                                                                       \
+#define MIK_CGETSET_DEF(name, fgetter, fsetter)                                     \
+    {                                                                               \
+        name, JS_PROP_C_W_E, JS_DEF_CGETSET, 0, {                                   \
+            .getset = {.get = {.getter = (fgetter)}, .set = {.setter = (fsetter)} } \
+        }                                                                           \
     }
 
 void mik_call_handler(JSContext* ctx, JSValue func, int argc, JSValue* argv);
@@ -92,18 +92,19 @@ void mik__warn_after_end(bool* warned, const char* owner, int id, const char* ca
  * TypeError pending: an integer rejects NaN and fractions (a number accepts
  * both), a missing optional value leaves *out unchanged, and options may be
  * undefined unless required. */
-int mik__to_int_arg(JSContext* ctx, JSValueConst v, const char* name, int32_t* out);
-int mik__to_number_arg(JSContext* ctx, JSValueConst v, const char* name, double* out);
+[[nodiscard]] int mik__to_int_arg(JSContext* ctx, JSValueConst v, const char* name, int32_t* out);
+[[nodiscard]] int mik__to_number_arg(JSContext* ctx, JSValueConst v, const char* name, double* out);
 /* Reads a Uint8Array (or ArrayBuffer) without copying; returns nullptr with a
  * TypeError pending. */
 uint8_t* mik__bytes_arg(JSContext* ctx, JSValueConst v, const char* name, size_t* len);
-int mik__options_arg(JSContext* ctx, int argc, JSValueConst* argv, int index, bool required,
-                     JSValueConst* out);
-int mik__int_option(JSContext* ctx, JSValueConst options, const char* name, bool required,
-                    int32_t* out);
-int mik__number_option(JSContext* ctx, JSValueConst options, const char* name, bool required,
-                       double* out);
-int mik__bool_option(JSContext* ctx, JSValueConst options, const char* name, bool* out);
+[[nodiscard]] int mik__options_arg(JSContext* ctx, int argc, JSValueConst* argv, int index,
+                                   bool required, JSValueConst* out);
+[[nodiscard]] int mik__int_option(JSContext* ctx, JSValueConst options, const char* name,
+                                  bool required, int32_t* out);
+[[nodiscard]] int mik__number_option(JSContext* ctx, JSValueConst options, const char* name,
+                                     bool required, double* out);
+[[nodiscard]] int mik__bool_option(JSContext* ctx, JSValueConst options, const char* name,
+                                   bool* out);
 void mik_dump_error(JSContext* ctx);
 void mik_dump_error1(JSContext* ctx, JSValue exception_val);
 
@@ -112,7 +113,7 @@ typedef struct {
     JSValue rfuncs[2];
 } MIKPromise;
 
-JSValue MIK_InitPromise(JSContext* ctx, MIKPromise* p);
+[[nodiscard]] JSValue MIK_InitPromise(JSContext* ctx, MIKPromise* p);
 bool MIK_IsPromisePending(JSContext* ctx, MIKPromise* p);
 void MIK_FreePromise(JSContext* ctx, MIKPromise* p);
 void MIK_FreePromiseRT(JSRuntime* rt, MIKPromise* p);
@@ -120,14 +121,14 @@ void MIK_ClearPromise(JSContext* ctx, MIKPromise* p);
 void MIK_SettlePromise(JSContext* ctx, MIKPromise* p, bool is_reject, int argc, JSValue* argv);
 void MIK_ResolvePromise(JSContext* ctx, MIKPromise* p, int argc, JSValue* argv);
 void MIK_RejectPromise(JSContext* ctx, MIKPromise* p, int argc, JSValue* argv);
-JSValue MIK_NewResolvedPromise(JSContext* ctx, int argc, JSValue* argv);
-JSValue MIK_NewRejectedPromise(JSContext* ctx, int argc, JSValue* argv);
+[[nodiscard]] JSValue MIK_NewResolvedPromise(JSContext* ctx, int argc, JSValue* argv);
+[[nodiscard]] JSValue MIK_NewRejectedPromise(JSContext* ctx, int argc, JSValue* argv);
 
 /* A Uint8Array over `data` (js_malloc'd). Takes ownership of `data`, also on failure. */
 JSValue MIK_NewUint8Array(JSContext* ctx, uint8_t* data, size_t size);
 
 #define MIK_THROW_ARG_ERR(ctx, argno, expected) \
-    JS_ThrowTypeError(ctx, "expected argument %d to be %s", argno + 1, expected)
+    JS_ThrowTypeError(ctx, "expected argument %d to be %s", (argno) + 1, expected)
 #define MIK_CHECK_ARG_RET(ctx, check, argno, expected)  \
     if (!(check)) {                                     \
         return MIK_THROW_ARG_ERR(ctx, argno, expected); \
@@ -148,17 +149,17 @@ void mik_dbuf_init(JSContext* ctx, DynBuf* s);
  * directly without a code-to-variant remap — keeps mikrojs/X wrappers as
  * pure re-exports of native:X. */
 
-JSValue mik__result_ok(JSContext* ctx, JSValue value);
-JSValue mik__result_ok_void(JSContext* ctx);
-JSValue mik__result_err(JSContext* ctx, int code, int platform_errno, const char* fmt, ...)
-    __attribute__((format(printf, 4, 5)));
-JSValue mik__result_err_named(JSContext* ctx, const char* name, const char* fmt, ...)
+[[nodiscard]] JSValue mik__result_ok(JSContext* ctx, JSValue value);
+[[nodiscard]] JSValue mik__result_ok_void(JSContext* ctx);
+[[nodiscard]] JSValue mik__result_err(JSContext* ctx, int code, int platform_errno, const char* fmt,
+                                      ...) __attribute__((format(printf, 4, 5)));
+[[nodiscard]] JSValue mik__result_err_named(JSContext* ctx, const char* name, const char* fmt, ...)
     __attribute__((format(printf, 3, 4)));
-JSValue mik__result_err_tag(JSContext* ctx, const char* name);
+[[nodiscard]] JSValue mik__result_err_tag(JSContext* ctx, const char* name);
 /* Wrap an already-built error object (any shape) in a Result. Caller passes
  * ownership of `error_obj`. For variants with extra fields beyond
  * {name, message} — path, code, limit, etc. */
-JSValue mik__result_err_obj(JSContext* ctx, JSValue error_obj);
+[[nodiscard]] JSValue mik__result_err_obj(JSContext* ctx, JSValue error_obj);
 /* Throw a PanicError, for a failure with no Result to return. Use it for
  * hardware failures instead of JS_ThrowInternalError, which means the engine
  * itself is in a bad state and which JS code cannot catch. */

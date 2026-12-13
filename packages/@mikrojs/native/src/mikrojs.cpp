@@ -15,6 +15,7 @@
 #include "mikrojs/platform.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 #ifndef __has_feature
 #define __has_feature(x) 0
@@ -22,9 +23,9 @@
 #if defined(__SANITIZE_ADDRESS__) || __has_feature(address_sanitizer)
 /* ASan inflates native frames severalfold; the regular default overflows
  * on shallow JS recursion in instrumented builds. Never active on device. */
-#define MIK__DEFAULT_STACK_SIZE 8 * 1024 * 1024
+#define MIK__DEFAULT_STACK_SIZE (8 * 1024 * 1024)
 #else
-#define MIK__DEFAULT_STACK_SIZE 1024 * 1024  // 1 MB
+#define MIK__DEFAULT_STACK_SIZE (1024 * 1024)  // 1 MB
 #endif
 
 /* JS malloc functions. Routed through the mik__js_* family so the QuickJS
@@ -70,14 +71,10 @@ static JSValue mik__build_env_object(JSContext* ctx) {
     }
 
     /* Freeze to prevent mutation */
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue object_ctor = JS_GetPropertyStr(ctx, global, "Object");
-    JSValue freeze = JS_GetPropertyStr(ctx, object_ctor, "freeze");
-    JSValue frozen = JS_Call(ctx, freeze, object_ctor, 1, &env);
-    JS_FreeValue(ctx, frozen);
-    JS_FreeValue(ctx, freeze);
-    JS_FreeValue(ctx, object_ctor);
-    JS_FreeValue(ctx, global);
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue object_ctor(ctx, JS_GetPropertyStr(ctx, global.get(), "Object"));
+    MIKValue freeze(ctx, JS_GetPropertyStr(ctx, object_ctor.get(), "freeze"));
+    MIKValue frozen(ctx, JS_Call(ctx, freeze.get(), object_ctor.get(), 1, &env));
 
     return env;
 }
@@ -1284,8 +1281,8 @@ int MIK_RunEntryErr(MIKRuntime* mik_rt, const char* entry, char* err_buf, size_t
         return -ENOENT;
     }
 
-    JSValue result = MIK_EvalModule(ctx, entry, true);
-    bool failed = JS_IsException(result);
+    MIKValue result(ctx, MIK_EvalModule(ctx, entry, true));
+    bool failed = JS_IsException(result.get());
     bool rejected = false;
     /* Modules with top-level await return a Promise. A module body that
      * throws synchronously rejects that promise before JS_EvalFunction
@@ -1294,18 +1291,18 @@ int MIK_RunEntryErr(MIKRuntime* mik_rt, const char* entry, char* err_buf, size_t
      * so callers (e.g. the test supervisor) don't mistake a fatal module
      * for a successful launch and wait for events that will never come.
      * Pending promises (real TLA awaiting something) continue as normal. */
-    if (!failed && JS_IsObject(result)) {
-        JSPromiseStateEnum state = JS_PromiseState(ctx, result);
+    if (!failed && JS_IsObject(result.get())) {
+        JSPromiseStateEnum state = JS_PromiseState(ctx, result.get());
         if (state == JS_PROMISE_REJECTED) {
             failed = true;
             rejected = true;
         }
     }
     if (failed) {
-        JSValue exc = rejected ? JS_PromiseResult(ctx, result) : JS_GetException(ctx);
+        MIKValue exc(ctx, rejected ? JS_PromiseResult(ctx, result.get()) : JS_GetException(ctx));
         if (err_buf && err_buf_size > 0) {
             /* Capture the failure's string form for the caller. */
-            const char* msg = JS_ToCString(ctx, exc);
+            const char* msg = JS_ToCString(ctx, exc.get());
             if (msg) {
                 snprintf(err_buf, err_buf_size, "%s", msg);
                 JS_FreeCString(ctx, msg);
@@ -1324,13 +1321,11 @@ int MIK_RunEntryErr(MIKRuntime* mik_rt, const char* entry, char* err_buf, size_t
          * same way. */
         if (!rejected) {
             if (mik_rt->error_handler_fn) {
-                mik_rt->error_handler_fn(ctx, exc, mik_rt->error_handler_opaque);
+                mik_rt->error_handler_fn(ctx, exc.get(), mik_rt->error_handler_opaque);
             }
-            mik_dump_error1(ctx, exc);
+            mik_dump_error1(ctx, exc.get());
             MIK_Stop(mik_rt);
         }
-        JS_FreeValue(ctx, exc);
     }
-    JS_FreeValue(ctx, result);
     return failed ? -EFAULT : 0;
 }

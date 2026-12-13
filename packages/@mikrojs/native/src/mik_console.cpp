@@ -8,6 +8,7 @@
 #include "mikrojs/platform.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 /* ── Printf-style format (port of format.ts) ────────────────────── */
 
@@ -214,32 +215,33 @@ static void mik__append_primitive(JSContext* ctx, JSValue v, MIKBoundedBuf& out)
  * prefixed to every frame line. Also fits a plain object (a Result error
  * as a panic cause has name/message and no stack). */
 static void mik__append_error_head(JSContext* ctx, JSValue exc, const char* indent, MIKBoundedBuf& out) {
-    JSValue name_val = JS_GetPropertyStr(ctx, exc, "name");
-    JSValue msg_val = JS_GetPropertyStr(ctx, exc, "message");
-    if (JS_IsException(name_val) || JS_IsException(msg_val)) {
-        JS_FreeValue(ctx, JS_GetException(ctx));
-    }
-    /* Non-string name/message count as absent (a native Result error has
-     * code + message and no name) */
-    const char* name = JS_IsString(name_val) ? JS_ToCString(ctx, name_val) : nullptr;
-    const char* emsg = JS_IsString(msg_val) ? JS_ToCString(ctx, msg_val) : nullptr;
-
-    if (name && name[0]) {
-        out.cstr(name);
-        if (emsg && emsg[0]) {
-            out.cstr(": ");
-            out.cstr(emsg);
+    {
+        MIKValue name_val(ctx, JS_GetPropertyStr(ctx, exc, "name"));
+        MIKValue msg_val(ctx, JS_GetPropertyStr(ctx, exc, "message"));
+        if (JS_IsException(name_val.get()) || JS_IsException(msg_val.get())) {
+            JS_FreeValue(ctx, JS_GetException(ctx));
         }
-    } else if (emsg && emsg[0]) {
-        out.cstr(emsg);
-    } else {
-        out.cstr("[object]");
-    }
+        /* Non-string name/message count as absent (a native Result error has
+         * code + message and no name) */
+        const char* name =
+            JS_IsString(name_val.get()) ? JS_ToCString(ctx, name_val.get()) : nullptr;
+        const char* emsg = JS_IsString(msg_val.get()) ? JS_ToCString(ctx, msg_val.get()) : nullptr;
 
-    if (name) JS_FreeCString(ctx, name);
-    if (emsg) JS_FreeCString(ctx, emsg);
-    JS_FreeValue(ctx, name_val);
-    JS_FreeValue(ctx, msg_val);
+        if (name && name[0]) {
+            out.cstr(name);
+            if (emsg && emsg[0]) {
+                out.cstr(": ");
+                out.cstr(emsg);
+            }
+        } else if (emsg && emsg[0]) {
+            out.cstr(emsg);
+        } else {
+            out.cstr("[object]");
+        }
+
+        if (name) JS_FreeCString(ctx, name);
+        if (emsg) JS_FreeCString(ctx, emsg);
+    }
 
     /* Own enumerable fields beyond the standard ones: code, errno, path... */
     JSPropertyEnum* ptab = nullptr;
@@ -251,17 +253,16 @@ static void mik__append_error_head(JSContext* ctx, JSValue exc, const char* inde
             const char* key = JS_AtomToCString(ctx, ptab[i].atom);
             if (key && strcmp(key, "name") != 0 && strcmp(key, "message") != 0 &&
                 strcmp(key, "stack") != 0 && strcmp(key, "cause") != 0) {
-                JSValue v = JS_GetProperty(ctx, exc, ptab[i].atom);
-                if (JS_IsException(v)) {
+                MIKValue v(ctx, JS_GetProperty(ctx, exc, ptab[i].atom));
+                if (JS_IsException(v.get())) {
                     JS_FreeValue(ctx, JS_GetException(ctx));
                 } else {
                     out.cstr(first ? " { " : ", ");
                     first = false;
                     out.cstr(key);
                     out.cstr(": ");
-                    mik__append_primitive(ctx, v, out);
+                    mik__append_primitive(ctx, v.get(), out);
                 }
-                JS_FreeValue(ctx, v);
             }
             if (key) JS_FreeCString(ctx, key);
             JS_FreeAtom(ctx, ptab[i].atom);
@@ -272,9 +273,9 @@ static void mik__append_error_head(JSContext* ctx, JSValue exc, const char* inde
         JS_FreeValue(ctx, JS_GetException(ctx));
     }
 
-    JSValue stack_val = JS_GetPropertyStr(ctx, exc, "stack");
-    if (JS_IsString(stack_val)) {
-        const char* stack = JS_ToCString(ctx, stack_val);
+    MIKValue stack_val(ctx, JS_GetPropertyStr(ctx, exc, "stack"));
+    if (JS_IsString(stack_val.get())) {
+        const char* stack = JS_ToCString(ctx, stack_val.get());
         if (stack) {
             const char* p = stack;
             while (*p) {
@@ -290,10 +291,9 @@ static void mik__append_error_head(JSContext* ctx, JSValue exc, const char* inde
             }
             JS_FreeCString(ctx, stack);
         }
-    } else if (JS_IsException(stack_val)) {
+    } else if (JS_IsException(stack_val.get())) {
         JS_FreeValue(ctx, JS_GetException(ctx));
     }
-    JS_FreeValue(ctx, stack_val);
 }
 
 /* One error can reach here more than once, e.g. `p.then(a); p.then(b)` on a
@@ -462,10 +462,9 @@ void mik__console_init(JSContext* ctx, JSValue global_obj) {
 void MIK_EnableTestHelpers(MIKRuntime* mik_rt) {
     mik_rt->test_mode = true;
     JSContext* ctx = mik_rt->ctx;
-    JSValue global_obj = JS_GetGlobalObject(ctx);
-    JS_SetPropertyStr(ctx, global_obj, "__testEmit",
+    MIKValue global_obj(ctx, JS_GetGlobalObject(ctx));
+    JS_SetPropertyStr(ctx, global_obj.get(), "__testEmit",
                       JS_NewCFunction(ctx, mik__test_emit, "__testEmit", 1));
-    JS_SetPropertyStr(ctx, global_obj, "__testFileDone",
+    JS_SetPropertyStr(ctx, global_obj.get(), "__testFileDone",
                       JS_NewCFunction(ctx, mik__test_file_done, "__testFileDone", 0));
-    JS_FreeValue(ctx, global_obj);
 }

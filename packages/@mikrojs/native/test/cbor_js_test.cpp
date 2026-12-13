@@ -169,10 +169,17 @@ TEST_CASE_FIXTURE(CborFixture, "bad input yields Result errors" * doctest::test_
               "globalThis.__notBytes = name(decode('a string'))\n"
               "globalThis.__truncated = name(decode(encode({a: 1}).value.slice(0, 2)))\n"
               "globalThis.__emptyBuf = name(decode(new Uint8Array(0)))\n"
-              "globalThis.__badEncode = name(encode(() => {}))\n")
+              "globalThis.__badEncode = name(encode(() => {}))\n"
+              /* a getter that returns something else on the second (writing) pass */
+              "let a = 0, b = 0\n"
+              "const long = 'y'.repeat(200)\n"
+              "globalThis.__shrinks = name(encode({get x() { return a++ ? '' : long }}))\n"
+              "globalThis.__grows = name(encode({get x() { return b++ ? long : '' }}))\n")
                  .c_str());
     CHECK(read_global_string(ctx, "__notBytes") == "DecodeFailed");
     CHECK(read_global_string(ctx, "__truncated") == "DecodeFailed");
     CHECK(read_global_string(ctx, "__emptyBuf") == "DecodeFailed");
     CHECK(read_global_string(ctx, "__badEncode") == "EncodeFailed");
+    CHECK(read_global_string(ctx, "__shrinks") == "EncodeFailed");
+    CHECK(read_global_string(ctx, "__grows") == "EncodeFailed");
 }

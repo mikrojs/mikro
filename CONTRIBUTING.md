@@ -131,7 +131,7 @@ Open the project from the terminal (`clion .`), so CLion gets the environment di
 
 ### C/C++
 
-Formatting enforced by `.clang-format` (Google base style, 4-space indent, 100-char line limit). Static analysis via `.clang-tidy`.
+Formatting enforced by `.clang-format` (Google base style, 4-space indent, 100-char line limit). Static analysis via `.clang-tidy`: run `pnpm tidy:lib`.
 
 ### TypeScript
 

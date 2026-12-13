@@ -98,7 +98,7 @@ typedef struct {
     int gpio;
     bool output;
 } MIKGpioCheck;
-JSValue mik__gpio_check(JSContext* ctx, const MIKGpioCheck* checks, int count);
+MIK_NODISCARD JSValue mik__gpio_check(JSContext* ctx, const MIKGpioCheck* checks, int count);
 
 /* Serial binary I/O (mik_serial_io.cpp) */
 void mik__serial_binary_begin_no_echo(void);
@@ -117,12 +117,13 @@ void mik__serial_io_attach_usb(void);
 extern const char* MIK__NVS_NS_ENV;  /* env var values */
 extern const char* MIK__NVS_NS_SEC;  /* secret-flag markers (u8) */
 /* ENV_FLAG_SECRET is defined in mikrojs/private.h as MIK_ENV_FLAG_SECRET */
-bool mik__nvs_put_string_if_diff(const char* ns, const char* key, const char* value,
-                                 bool* out_changed);
+MIK_NODISCARD bool mik__nvs_put_string_if_diff(const char* ns, const char* key, const char* value,
+                                               bool* out_changed);
 bool mik__nvs_is_secret(const char* key);
-bool mik__nvs_set_secret_flag(const char* key, bool secret);
-bool mik__nvs_env_set(const char* key, const char* value, bool secret, bool* out_changed);
-bool mik__nvs_env_delete(const char* key);
+MIK_NODISCARD bool mik__nvs_set_secret_flag(const char* key, bool secret);
+MIK_NODISCARD bool mik__nvs_env_set(const char* key, const char* value, bool secret,
+                                    bool* out_changed);
+MIK_NODISCARD bool mik__nvs_env_delete(const char* key);
 
 /* Read NVS env vars and register them with the runtime via MIK_SetEnvVar() */
 void MIK_LoadEnvFromNVS(MIKRuntime* mik_rt);

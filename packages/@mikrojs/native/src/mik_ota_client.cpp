@@ -14,6 +14,7 @@
 #include "mikrojs/ota_config.h"
 #include "mikrojs/ota_slots.h"
 #include "mikrojs/platform.h"
+#include "mikrojs/value.h"
 
 namespace mikrojs {
 
@@ -101,20 +102,16 @@ namespace {
 /* console.warn, so a misconfigured registry says so on the same channel the
  * TypeScript client used. */
 void warn_offer(JSContext* ctx, const char* reason) {
-    JSValue global = JS_GetGlobalObject(ctx);
-    JSValue console = JS_GetPropertyStr(ctx, global, "console");
-    JSValue warn = JS_GetPropertyStr(ctx, console, "warn");
-    if (JS_IsFunction(ctx, warn)) {
+    MIKValue global(ctx, JS_GetGlobalObject(ctx));
+    MIKValue console(ctx, JS_GetPropertyStr(ctx, global.get(), "console"));
+    MIKValue warn(ctx, JS_GetPropertyStr(ctx, console.get(), "warn"));
+    if (JS_IsFunction(ctx, warn.get())) {
         char buf[256];
         snprintf(buf, sizeof(buf), "ota: ignoring offer (%s)", reason);
-        JSValue msg = JS_NewString(ctx, buf);
-        JSValue ret = JS_Call(ctx, warn, console, 1, &msg);
-        JS_FreeValue(ctx, ret);
-        JS_FreeValue(ctx, msg);
+        MIKValue msg(ctx, JS_NewString(ctx, buf));
+        JSValueConst args[] = {msg.get()};
+        MIKValue ret(ctx, JS_Call(ctx, warn.get(), console.get(), 1, args));
     }
-    JS_FreeValue(ctx, warn);
-    JS_FreeValue(ctx, console);
-    JS_FreeValue(ctx, global);
 }
 
 }  // namespace
@@ -133,45 +130,50 @@ bool mik__ota_parse_offer_js(JSContext* ctx, JSValueConst raw, bool allow_insecu
     // newer still returns a body when the registry has something else to say —
     // a name to adopt, say. Warning here would log on every device whenever a
     // dashboard rename coincided with "up to date".
-    JSValue url_val = JS_GetPropertyStr(ctx, raw, "url");
-    if (JS_IsUndefined(url_val)) {
-        JS_FreeValue(ctx, url_val);
-        return false;
+    std::string url;
+    bool url_is_str = false;
+    {
+        MIKValue url_val(ctx, JS_GetPropertyStr(ctx, raw, "url"));
+        if (JS_IsUndefined(url_val.get())) return false;
+        url_is_str = JS_IsString(url_val.get());
+        if (url_is_str) {
+            const char* url_cstr = JS_ToCString(ctx, url_val.get());
+            url = url_cstr ? url_cstr : "";
+            if (url_cstr) JS_FreeCString(ctx, url_cstr);
+        }
     }
-    if (!JS_IsString(url_val)) {
-        JS_FreeValue(ctx, url_val);
+    if (!url_is_str) {
         warn_offer(ctx, "missing url");
         return false;
     }
-    const char* url_cstr = JS_ToCString(ctx, url_val);
-    std::string url = url_cstr ? url_cstr : "";
-    if (url_cstr) JS_FreeCString(ctx, url_cstr);
-    JS_FreeValue(ctx, url_val);
 
-    JSValue csum_val = JS_GetPropertyStr(ctx, raw, "checksum");
-    bool csum_is_str = JS_IsString(csum_val);
+    bool csum_is_str = false;
     std::string csum;
-    if (csum_is_str) {
-        const char* c = JS_ToCString(ctx, csum_val);
-        if (c) {
-            csum = c;
-            JS_FreeCString(ctx, c);
+    {
+        MIKValue csum_val(ctx, JS_GetPropertyStr(ctx, raw, "checksum"));
+        csum_is_str = JS_IsString(csum_val.get());
+        if (csum_is_str) {
+            const char* c = JS_ToCString(ctx, csum_val.get());
+            if (c) {
+                csum = c;
+                JS_FreeCString(ctx, c);
+            }
         }
     }
-    JS_FreeValue(ctx, csum_val);
 
     // Must be a positive integer: a negative size fails the first write with
     // TooLarge, and 0 disables the cap on both sides.
-    JSValue size_val = JS_GetPropertyStr(ctx, raw, "size");
     int64_t size = -1;
-    if (JS_IsNumber(size_val)) {
-        double d = 0;
-        if (JS_ToFloat64(ctx, &d, size_val) == 0 && d > 0 &&
-            d == static_cast<double>(static_cast<int64_t>(d))) {
-            size = static_cast<int64_t>(d);
+    {
+        MIKValue size_val(ctx, JS_GetPropertyStr(ctx, raw, "size"));
+        if (JS_IsNumber(size_val.get())) {
+            double d = 0;
+            if (JS_ToFloat64(ctx, &d, size_val.get()) == 0 && d > 0 &&
+                d == static_cast<double>(static_cast<int64_t>(d))) {
+                size = static_cast<int64_t>(d);
+            }
         }
     }
-    JS_FreeValue(ctx, size_val);
 
     std::string reason;
     if (!mik__ota_parse_offer(url.c_str(), csum_is_str ? csum.c_str() : nullptr, size,

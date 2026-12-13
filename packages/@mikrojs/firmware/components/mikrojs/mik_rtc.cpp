@@ -154,6 +154,22 @@ static JSValue mik__rtc_set(JSContext* ctx, JSValue this_val, int argc, JSValue*
                                "RTC value length exceeds %d bytes", MIK_RTC_MAX_VAL_LEN);
     }
 
+    /* Encode into a scratch buffer before touching the store: getters run again
+     * here, may return something else, or may set other keys. */
+    auto* val_buf = static_cast<uint8_t*>(js_malloc(ctx, val_len > 0 ? val_len : 1));
+    if (!val_buf) {
+        JS_FreeCString(ctx, key);
+        return JS_EXCEPTION;
+    }
+    nanocbor_encoder_init(&enc, val_buf, val_len);
+    if (mik__cbor_encode_value(ctx, &enc, argv[1], 0) < 0 ||
+        nanocbor_encoded_len(&enc) != val_len) {
+        js_free(ctx, val_buf);
+        JS_FreeCString(ctx, key);
+        return mik__result_err(ctx, MIK_ERR_KV_ENCODE, 0,
+                               "RTC value changed while it was encoded");
+    }
+
     auto* hdr = reinterpret_cast<RtcHeader*>(s_rtc_store);
     uint8_t* data = mik__rtc_data();
 
@@ -165,6 +181,7 @@ static JSValue mik__rtc_set(JSContext* ctx, JSValue this_val, int argc, JSValue*
     size_t used = hdr->data_len - old_size;
     size_t needed = mik__rtc_entry_size(static_cast<uint8_t>(key_len), static_cast<uint16_t>(val_len));
     if (used + needed > MIK_RTC_DATA_CAPACITY) {
+        js_free(ctx, val_buf);
         JS_FreeCString(ctx, key);
         return mik__result_err(ctx, MIK_ERR_KV_STORAGE_FULL, 0,
                                "RTC memory full (need %zu bytes, %zu available)", needed,
@@ -180,15 +197,15 @@ static JSValue mik__rtc_set(JSContext* ctx, JSValue this_val, int argc, JSValue*
         hdr->entry_count--;
     }
 
-    /* Append new entry: encode CBOR directly into the RTC store */
+    /* Append new entry */
     uint8_t* write_pos = data + hdr->data_len;
     write_pos[0] = static_cast<uint8_t>(key_len);
     memcpy(write_pos + 1, key, key_len);
     write_pos[1 + key_len] = static_cast<uint8_t>(val_len & 0xFF);
     write_pos[1 + key_len + 1] = static_cast<uint8_t>((val_len >> 8) & 0xFF);
 
-    nanocbor_encoder_init(&enc, write_pos + 1 + key_len + 2, val_len);
-    mik__cbor_encode_value(ctx, &enc, argv[1], 0);
+    memcpy(write_pos + 1 + key_len + 2, val_buf, val_len);
+    js_free(ctx, val_buf);
 
     hdr->data_len += static_cast<uint16_t>(needed);
     hdr->entry_count++;
@@ -224,7 +241,7 @@ static JSValue mik__rtc_get(JSContext* ctx, JSValue this_val, int argc, JSValue*
     const char* ek;
     uint16_t ev_len;
     const char* ev;
-    mik__rtc_next_entry(found, end, &ek_len, &ek, &ev_len, &ev);
+    if (!mik__rtc_next_entry(found, end, &ek_len, &ek, &ev_len, &ev)) return JS_UNDEFINED;
 
     /* Decode CBOR bytes back into a JS value */
     nanocbor_value_t decoder;

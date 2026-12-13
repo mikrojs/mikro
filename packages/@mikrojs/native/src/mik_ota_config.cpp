@@ -11,6 +11,7 @@
 #include "mikrojs/cbor_helpers.h"
 #include "mikrojs/ota_slots.h"
 #include "mikrojs/platform.h"
+#include "mikrojs/value.h"
 
 namespace mikrojs {
 
@@ -51,13 +52,10 @@ bool CopyOwnProps(JSContext* ctx, JSValue target, JSValue source) {
  * mutate what it got, and a mutation reaching the cache would poison every
  * later read for the runtime's lifetime. */
 JSValue ShallowCopy(JSContext* ctx, JSValue source) {
-    JSValue out = JS_NewObject(ctx);
-    if (JS_IsException(out)) return out;
-    if (!CopyOwnProps(ctx, out, source)) {
-        JS_FreeValue(ctx, out);
-        return JS_EXCEPTION;
-    }
-    return out;
+    MIKValue out(ctx, JS_NewObject(ctx));
+    if (JS_IsException(out.get())) return JS_EXCEPTION;
+    if (!CopyOwnProps(ctx, out.get(), source)) return JS_EXCEPTION;
+    return out.release();
 }
 
 }  // namespace

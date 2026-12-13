@@ -135,7 +135,19 @@ const config = {
   // xdg-open is OS-provided, used by coverage:lib:open. strip and cc are
   // toolchain binaries shelled out to from backfill.ts and quickjs postinstall.
   // idf.py and eim come with ESP-IDF and EIM; `mikro idf` runs them.
-  ignoreBinaries: ['cmake', 'ctest', 'zizmor', 'gcovr', 'xdg-open', 'strip', 'cc', 'idf.py', 'eim'],
+  // run-clang-tidy comes with LLVM (brew, apt); tidy:lib runs it.
+  ignoreBinaries: [
+    'cmake',
+    'ctest',
+    'zizmor',
+    'gcovr',
+    'xdg-open',
+    'strip',
+    'cc',
+    'idf.py',
+    'eim',
+    'run-clang-tidy',
+  ],
   // backfill.ts runs the memory_bench binary it just built by path; knip reports
   // the path prefix as an unresolved import.
   ignoreUnresolved: ['packages/'],

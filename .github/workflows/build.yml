@@ -90,6 +90,33 @@ jobs:
           # QuickJS's address-distance stack-depth checks.
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
 
+  clang-tidy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Init submodules
+        run: git submodule update --init packages/@mikrojs/quickjs/deps/quickjs
+          packages/@mikrojs/native/deps/nanocbor
+
+      - uses: pnpm/setup@fbda4c85fc2e1e08721cd8763afea8f48d60f024 # v3
+        with:
+          runtime: node@24
+          cache: true
+          require-lockfile: true
+
+      # Pinned: .clang-tidy enables check groups by wildcard as errors, so a
+      # newer clang-tidy could add checks and fail unrelated PRs.
+      - run: |
+          sudo apt-get update && sudo apt-get install -y clang-tidy-18
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+
+      # The test build generates check-in wire fixtures from
+      # @mikrojs/registry, which it imports from that package's built dist.
+      - run: pnpm build:ts
+
+      - run: pnpm tidy:lib
+
   coverage:
     runs-on: ubuntu-24.04
     steps:

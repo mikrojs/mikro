@@ -11,6 +11,7 @@
 #include "freertos/queue.h"
 #include "nvs_flash.h"
 #include "mikrojs/platform.h"
+#include "mikrojs/value.h"
 #include "private.h"
 #include "utils.h"
 
@@ -640,30 +641,31 @@ static JSValue mik__wifi_scan(JSContext* ctx, JSValue this_val, int argc, JSValu
     if (argc > 0 && JS_IsObject(argv[0])) {
         JSValue opts = argv[0];
 
-        JSValue ssid_val = JS_GetPropertyStr(ctx, opts, "ssid");
-        if (JS_IsString(ssid_val)) {
-            const char* ssid_str = JS_ToCString(ctx, ssid_val);
-            if (ssid_str) {
-                strncpy(reinterpret_cast<char*>(ssid_buf), ssid_str, sizeof(ssid_buf) - 1);
-                scan_config.ssid = ssid_buf;
-                JS_FreeCString(ctx, ssid_str);
+        {
+            MIKValue ssid_val(ctx, JS_GetPropertyStr(ctx, opts, "ssid"));
+            if (JS_IsString(ssid_val.get())) {
+                const char* ssid_str = JS_ToCString(ctx, ssid_val.get());
+                if (ssid_str) {
+                    strncpy(reinterpret_cast<char*>(ssid_buf), ssid_str, sizeof(ssid_buf) - 1);
+                    scan_config.ssid = ssid_buf;
+                    JS_FreeCString(ctx, ssid_str);
+                }
             }
         }
-        JS_FreeValue(ctx, ssid_val);
 
-        JSValue ch_val = JS_GetPropertyStr(ctx, opts, "channel");
-        if (JS_IsNumber(ch_val)) {
-            int32_t ch;
-            JS_ToInt32(ctx, &ch, ch_val);
-            scan_config.channel = ch;
+        {
+            MIKValue ch_val(ctx, JS_GetPropertyStr(ctx, opts, "channel"));
+            if (JS_IsNumber(ch_val.get())) {
+                int32_t ch;
+                JS_ToInt32(ctx, &ch, ch_val.get());
+                scan_config.channel = ch;
+            }
         }
-        JS_FreeValue(ctx, ch_val);
 
-        JSValue passive_val = JS_GetPropertyStr(ctx, opts, "passive");
-        if (JS_ToBool(ctx, passive_val)) {
+        MIKValue passive_val(ctx, JS_GetPropertyStr(ctx, opts, "passive"));
+        if (JS_ToBool(ctx, passive_val.get())) {
             scan_config.scan_type = WIFI_SCAN_TYPE_PASSIVE;
         }
-        JS_FreeValue(ctx, passive_val);
     }
 
     esp_err_t err = esp_wifi_scan_start(&scan_config, false);  // non-blocking
@@ -808,37 +810,36 @@ static JSValue mik__wifi_set_ip_config(JSContext* ctx, JSValue this_val, int arg
     JSValue opts = argv[0];
 
     // Check for dhcp: true
-    JSValue dhcp_val = JS_GetPropertyStr(ctx, opts, "dhcp");
-    if (JS_ToBool(ctx, dhcp_val)) {
-        JS_FreeValue(ctx, dhcp_val);
-        esp_netif_dhcpc_start(s_sta_netif);
-        return mik__result_ok_void(ctx);
+    {
+        MIKValue dhcp_val(ctx, JS_GetPropertyStr(ctx, opts, "dhcp"));
+        if (JS_ToBool(ctx, dhcp_val.get())) {
+            esp_netif_dhcpc_start(s_sta_netif);
+            return mik__result_ok_void(ctx);
+        }
     }
-    JS_FreeValue(ctx, dhcp_val);
 
     // Stop DHCP before setting static IP
     esp_netif_dhcpc_stop(s_sta_netif);
 
     esp_netif_ip_info_t ip_info = {};
 
-    JSValue ip_val = JS_GetPropertyStr(ctx, opts, "ip");
-    JSValue netmask_val = JS_GetPropertyStr(ctx, opts, "netmask");
-    JSValue gw_val = JS_GetPropertyStr(ctx, opts, "gateway");
+    {
+        MIKValue ip_val(ctx, JS_GetPropertyStr(ctx, opts, "ip"));
+        MIKValue netmask_val(ctx, JS_GetPropertyStr(ctx, opts, "netmask"));
+        MIKValue gw_val(ctx, JS_GetPropertyStr(ctx, opts, "gateway"));
 
-    const char* ip_str = JS_ToCString(ctx, ip_val);
-    const char* netmask_str = JS_ToCString(ctx, netmask_val);
-    const char* gw_str = JS_ToCString(ctx, gw_val);
+        const char* ip_str = JS_ToCString(ctx, ip_val.get());
+        const char* netmask_str = JS_ToCString(ctx, netmask_val.get());
+        const char* gw_str = JS_ToCString(ctx, gw_val.get());
 
-    if (ip_str) esp_netif_str_to_ip4(ip_str, &ip_info.ip);
-    if (netmask_str) esp_netif_str_to_ip4(netmask_str, &ip_info.netmask);
-    if (gw_str) esp_netif_str_to_ip4(gw_str, &ip_info.gw);
+        if (ip_str) esp_netif_str_to_ip4(ip_str, &ip_info.ip);
+        if (netmask_str) esp_netif_str_to_ip4(netmask_str, &ip_info.netmask);
+        if (gw_str) esp_netif_str_to_ip4(gw_str, &ip_info.gw);
 
-    if (ip_str) JS_FreeCString(ctx, ip_str);
-    if (netmask_str) JS_FreeCString(ctx, netmask_str);
-    if (gw_str) JS_FreeCString(ctx, gw_str);
-    JS_FreeValue(ctx, ip_val);
-    JS_FreeValue(ctx, netmask_val);
-    JS_FreeValue(ctx, gw_val);
+        if (ip_str) JS_FreeCString(ctx, ip_str);
+        if (netmask_str) JS_FreeCString(ctx, netmask_str);
+        if (gw_str) JS_FreeCString(ctx, gw_str);
+    }
 
     esp_err_t err = esp_netif_set_ip_info(s_sta_netif, &ip_info);
     if (err != ESP_OK) {
@@ -847,9 +848,9 @@ static JSValue mik__wifi_set_ip_config(JSContext* ctx, JSValue this_val, int arg
     }
 
     // Set DNS if provided
-    JSValue dns_val = JS_GetPropertyStr(ctx, opts, "dns");
-    if (JS_IsString(dns_val)) {
-        const char* dns_str = JS_ToCString(ctx, dns_val);
+    MIKValue dns_val(ctx, JS_GetPropertyStr(ctx, opts, "dns"));
+    if (JS_IsString(dns_val.get())) {
+        const char* dns_str = JS_ToCString(ctx, dns_val.get());
         if (dns_str) {
             esp_netif_dns_info_t dns_info = {};
             esp_netif_str_to_ip4(dns_str, &dns_info.ip.u_addr.ip4);
@@ -858,7 +859,6 @@ static JSValue mik__wifi_set_ip_config(JSContext* ctx, JSValue this_val, int arg
             JS_FreeCString(ctx, dns_str);
         }
     }
-    JS_FreeValue(ctx, dns_val);
 
     return mik__result_ok_void(ctx);
 }
@@ -902,67 +902,70 @@ static JSValue mik__wifi_ap_start(JSContext* ctx, JSValue this_val, int argc, JS
     wifi_config_t ap_config = {};
 
     // SSID (required)
-    JSValue ssid_val = JS_GetPropertyStr(ctx, opts, "ssid");
-    const char* ssid = JS_ToCString(ctx, ssid_val);
-    if (!ssid) {
-        JS_FreeValue(ctx, ssid_val);
-        return JS_EXCEPTION;
+    {
+        MIKValue ssid_val(ctx, JS_GetPropertyStr(ctx, opts, "ssid"));
+        const char* ssid = JS_ToCString(ctx, ssid_val.get());
+        if (!ssid) return JS_EXCEPTION;
+        strncpy(reinterpret_cast<char*>(ap_config.ap.ssid), ssid, sizeof(ap_config.ap.ssid) - 1);
+        ap_config.ap.ssid_len = strlen(ssid);
+        JS_FreeCString(ctx, ssid);
     }
-    strncpy(reinterpret_cast<char*>(ap_config.ap.ssid), ssid, sizeof(ap_config.ap.ssid) - 1);
-    ap_config.ap.ssid_len = strlen(ssid);
-    JS_FreeCString(ctx, ssid);
-    JS_FreeValue(ctx, ssid_val);
 
     // Passphrase (optional — omit for open network)
-    JSValue pass_val = JS_GetPropertyStr(ctx, opts, "passphrase");
-    if (JS_IsString(pass_val)) {
-        const char* pass = JS_ToCString(ctx, pass_val);
-        if (pass && strlen(pass) > 0) {
-            strncpy(reinterpret_cast<char*>(ap_config.ap.password), pass,
-                    sizeof(ap_config.ap.password) - 1);
-            ap_config.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    {
+        MIKValue pass_val(ctx, JS_GetPropertyStr(ctx, opts, "passphrase"));
+        if (JS_IsString(pass_val.get())) {
+            const char* pass = JS_ToCString(ctx, pass_val.get());
+            if (pass && strlen(pass) > 0) {
+                strncpy(reinterpret_cast<char*>(ap_config.ap.password), pass,
+                        sizeof(ap_config.ap.password) - 1);
+                ap_config.ap.authmode = WIFI_AUTH_WPA2_PSK;
+            }
+            if (pass) JS_FreeCString(ctx, pass);
         }
-        if (pass) JS_FreeCString(ctx, pass);
     }
-    JS_FreeValue(ctx, pass_val);
 
     // authMode override (optional)
-    JSValue auth_val = JS_GetPropertyStr(ctx, opts, "authMode");
-    if (JS_IsString(auth_val)) {
-        const char* auth_str = JS_ToCString(ctx, auth_val);
-        if (auth_str) {
-            ap_config.ap.authmode = mik__authmode_from_str(auth_str);
-            JS_FreeCString(ctx, auth_str);
+    {
+        MIKValue auth_val(ctx, JS_GetPropertyStr(ctx, opts, "authMode"));
+        if (JS_IsString(auth_val.get())) {
+            const char* auth_str = JS_ToCString(ctx, auth_val.get());
+            if (auth_str) {
+                ap_config.ap.authmode = mik__authmode_from_str(auth_str);
+                JS_FreeCString(ctx, auth_str);
+            }
         }
     }
-    JS_FreeValue(ctx, auth_val);
 
     // Channel (optional, default 1)
-    JSValue ch_val = JS_GetPropertyStr(ctx, opts, "channel");
-    if (JS_IsNumber(ch_val)) {
-        int32_t ch;
-        JS_ToInt32(ctx, &ch, ch_val);
-        ap_config.ap.channel = ch;
-    } else {
-        ap_config.ap.channel = 1;
+    {
+        MIKValue ch_val(ctx, JS_GetPropertyStr(ctx, opts, "channel"));
+        if (JS_IsNumber(ch_val.get())) {
+            int32_t ch;
+            JS_ToInt32(ctx, &ch, ch_val.get());
+            ap_config.ap.channel = ch;
+        } else {
+            ap_config.ap.channel = 1;
+        }
     }
-    JS_FreeValue(ctx, ch_val);
 
     // Hidden (optional)
-    JSValue hidden_val = JS_GetPropertyStr(ctx, opts, "hidden");
-    ap_config.ap.ssid_hidden = JS_ToBool(ctx, hidden_val);
-    JS_FreeValue(ctx, hidden_val);
+    {
+        MIKValue hidden_val(ctx, JS_GetPropertyStr(ctx, opts, "hidden"));
+        ap_config.ap.ssid_hidden = JS_ToBool(ctx, hidden_val.get());
+    }
 
     // Max connections (optional, default 4)
-    JSValue max_val = JS_GetPropertyStr(ctx, opts, "maxConnections");
-    if (JS_IsNumber(max_val)) {
-        int32_t max_conn;
-        JS_ToInt32(ctx, &max_conn, max_val);
-        ap_config.ap.max_connection = max_conn;
-    } else {
-        ap_config.ap.max_connection = MIK_WIFI_MAX_AP_STATIONS;
+    {
+        MIKValue max_val(ctx, JS_GetPropertyStr(ctx, opts, "maxConnections"));
+        if (JS_IsNumber(max_val.get())) {
+            int32_t max_conn;
+            JS_ToInt32(ctx, &max_conn, max_val.get());
+            ap_config.ap.max_connection = max_conn;
+        } else {
+            ap_config.ap.max_connection = MIK_WIFI_MAX_AP_STATIONS;
+        }
     }
-    JS_FreeValue(ctx, max_val);
 
     err = esp_wifi_set_config(WIFI_IF_AP, &ap_config);
     if (err != ESP_OK) {

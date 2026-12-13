@@ -3,6 +3,7 @@
 #include "mikrojs/mikrojs.h"
 #include "mikrojs/platform.h"
 #include "mikrojs/utils.h"
+#include "mikrojs/value.h"
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -173,18 +174,18 @@ static JSValue mik__make_peer(JSContext* ctx, const char* address, int port, con
 /* Read {address, port} (and optional family) from a JS PeerAddress. */
 static int mik__read_peer(JSContext* ctx, JSValue obj, char* addr_out, size_t addr_size,
                           int* port_out) {
-    JSValue addr_val = JS_GetPropertyStr(ctx, obj, "address");
-    JSValue port_val = JS_GetPropertyStr(ctx, obj, "port");
+    MIKValue addr_val(ctx, JS_GetPropertyStr(ctx, obj, "address"));
+    MIKValue port_val(ctx, JS_GetPropertyStr(ctx, obj, "port"));
     int rc = -1;
 
-    if (JS_IsString(addr_val) && JS_IsNumber(port_val)) {
-        const char* s = JS_ToCString(ctx, addr_val);
+    if (JS_IsString(addr_val.get()) && JS_IsNumber(port_val.get())) {
+        const char* s = JS_ToCString(ctx, addr_val.get());
         if (s) {
             size_t len = strlen(s);
             if (len < addr_size) {
                 memcpy(addr_out, s, len + 1);
                 int32_t p;
-                if (JS_ToInt32(ctx, &p, port_val) == 0) {
+                if (JS_ToInt32(ctx, &p, port_val.get()) == 0) {
                     *port_out = (int)p;
                     rc = 0;
                 }
@@ -193,8 +194,6 @@ static int mik__read_peer(JSContext* ctx, JSValue obj, char* addr_out, size_t ad
         }
     }
 
-    JS_FreeValue(ctx, addr_val);
-    JS_FreeValue(ctx, port_val);
     return rc;
 }
 
@@ -479,45 +478,47 @@ static JSValue mik__udp_bind(JSContext* ctx, JSValue this_val, int argc, JSValue
     JSValue opts = argv[0];
 
     /* port: number (required) */
-    JSValue port_val = JS_GetPropertyStr(ctx, opts, "port");
     int32_t port = 0;
-    if (JS_ToInt32(ctx, &port, port_val)) {
-        JS_FreeValue(ctx, port_val);
-        return JS_ThrowTypeError(ctx, "bind: port must be a number");
+    {
+        MIKValue port_val(ctx, JS_GetPropertyStr(ctx, opts, "port"));
+        if (JS_ToInt32(ctx, &port, port_val.get())) {
+            return JS_ThrowTypeError(ctx, "bind: port must be a number");
+        }
     }
-    JS_FreeValue(ctx, port_val);
 
     /* family: 'ipv4' | 'ipv6' (optional, default dual) */
-    JSValue family_val = JS_GetPropertyStr(ctx, opts, "family");
     int family = AF_INET6;
     bool dual = true;
-    if (JS_IsString(family_val)) {
-        const char* fs = JS_ToCString(ctx, family_val);
-        if (fs && strcmp(fs, "ipv4") == 0) {
-            family = AF_INET;
-            dual = false;
-        } else if (fs && strcmp(fs, "ipv6") == 0) {
-            family = AF_INET6;
-            dual = false;
+    {
+        MIKValue family_val(ctx, JS_GetPropertyStr(ctx, opts, "family"));
+        if (JS_IsString(family_val.get())) {
+            const char* fs = JS_ToCString(ctx, family_val.get());
+            if (fs && strcmp(fs, "ipv4") == 0) {
+                family = AF_INET;
+                dual = false;
+            } else if (fs && strcmp(fs, "ipv6") == 0) {
+                family = AF_INET6;
+                dual = false;
+            }
+            if (fs) JS_FreeCString(ctx, fs);
         }
-        if (fs) JS_FreeCString(ctx, fs);
     }
-    JS_FreeValue(ctx, family_val);
 
     /* address: string (optional) */
-    JSValue address_val = JS_GetPropertyStr(ctx, opts, "address");
+    MIKValue address_val(ctx, JS_GetPropertyStr(ctx, opts, "address"));
     const char* address = nullptr;
-    if (JS_IsString(address_val)) {
-        address = JS_ToCString(ctx, address_val);
+    if (JS_IsString(address_val.get())) {
+        address = JS_ToCString(ctx, address_val.get());
     }
 
     /* recvQueue: number (optional, default 8) */
-    JSValue rq_val = JS_GetPropertyStr(ctx, opts, "recvQueue");
     int32_t recv_queue = 8;
-    if (JS_IsNumber(rq_val)) {
-        JS_ToInt32(ctx, &recv_queue, rq_val);
+    {
+        MIKValue rq_val(ctx, JS_GetPropertyStr(ctx, opts, "recvQueue"));
+        if (JS_IsNumber(rq_val.get())) {
+            JS_ToInt32(ctx, &recv_queue, rq_val.get());
+        }
     }
-    JS_FreeValue(ctx, rq_val);
     if (recv_queue < 1) recv_queue = 1;
 
     /* Create socket. The stack may not be running yet on platforms that
@@ -527,7 +528,6 @@ static JSValue mik__udp_bind(JSContext* ctx, JSValue this_val, int argc, JSValue
     int fd = socket(family, SOCK_DGRAM, 0);
     if (fd < 0) {
         if (address) JS_FreeCString(ctx, address);
-        JS_FreeValue(ctx, address_val);
         JSValue err = mik__udp_err(ctx, "BindFailed", "socket: %s", strerror(errno));
         return MIK_NewResolvedPromise(ctx, 1, &err);
     }
@@ -555,7 +555,6 @@ static JSValue mik__udp_bind(JSContext* ctx, JSValue this_val, int argc, JSValue
             if (mik__parse_addr(address, port, AF_INET, &local, &local_len) != 0) {
                 close(fd);
                 JS_FreeCString(ctx, address);
-                JS_FreeValue(ctx, address_val);
                 JSValue err = mik__udp_err(ctx, "BindFailed", "invalid address");
                 return MIK_NewResolvedPromise(ctx, 1, &err);
             }
@@ -571,7 +570,6 @@ static JSValue mik__udp_bind(JSContext* ctx, JSValue this_val, int argc, JSValue
             if (mik__parse_addr(address, port, AF_INET6, &local, &local_len) != 0) {
                 close(fd);
                 JS_FreeCString(ctx, address);
-                JS_FreeValue(ctx, address_val);
                 JSValue err = mik__udp_err(ctx, "BindFailed", "invalid address");
                 return MIK_NewResolvedPromise(ctx, 1, &err);
             }
@@ -582,7 +580,6 @@ static JSValue mik__udp_bind(JSContext* ctx, JSValue this_val, int argc, JSValue
     }
 
     if (address) JS_FreeCString(ctx, address);
-    JS_FreeValue(ctx, address_val);
 
     if (bind(fd, (struct sockaddr*)&local, local_len) < 0) {
         const char* err_name = (errno == EADDRINUSE) ? "AddressInUse" : "BindFailed";

@@ -11,6 +11,7 @@
 #include <mikrojs/platform.h>
 #include <mikrojs/private.h>
 #include <mikrojs/utils.h>
+#include <mikrojs/value.h>
 
 #include <string.h>
 
@@ -30,8 +31,7 @@ JSValue hc_invoke(JSContext* ctx, JSValue obj, const char* method, int argc, JSV
 
 /* Call settle function `fn` (borrowed) with `arg` (consumed). */
 void hc_settle(JSContext* ctx, JSValue fn, JSValue arg) {
-    JSValue r = JS_Call(ctx, fn, JS_UNDEFINED, 1, &arg);
-    JS_FreeValue(ctx, r);
+    MIKValue r(ctx, JS_Call(ctx, fn, JS_UNDEFINED, 1, &arg));
     JS_FreeValue(ctx, arg);
 }
 
@@ -53,21 +53,17 @@ JSValue hc_iter_result(JSContext* ctx, bool done, JSValue value) {
 /* source[Symbol.asyncIterator]() — returns the iterator (owned) or exception. */
 JSValue hc_get_async_iterator(JSContext* ctx, JSValue source) {
     JSAtom atom = mik__async_iterator_atom(ctx);
-    JSValue fn = JS_GetProperty(ctx, source, atom);
+    MIKValue fn(ctx, JS_GetProperty(ctx, source, atom));
     JS_FreeAtom(ctx, atom);
-    if (JS_IsException(fn)) return fn;
-    JSValue it = JS_Call(ctx, fn, source, 0, nullptr);
-    JS_FreeValue(ctx, fn);
-    return it;
+    if (JS_IsException(fn.get())) return fn.release();
+    return JS_Call(ctx, fn.get(), source, 0, nullptr);
 }
 
 /* Promise.resolve(v) — normalizes thenables and plain values. Consumes `v`. */
 JSValue hc_promise_resolve(JSContext* ctx, JSValue v) {
-    JSValue g = JS_GetGlobalObject(ctx);
-    JSValue promise_ctor = JS_GetPropertyStr(ctx, g, "Promise");
-    JS_FreeValue(ctx, g);
-    JSValue p = hc_invoke(ctx, promise_ctor, "resolve", 1, &v);
-    JS_FreeValue(ctx, promise_ctor);
+    MIKValue g(ctx, JS_GetGlobalObject(ctx));
+    MIKValue promise_ctor(ctx, JS_GetPropertyStr(ctx, g.get(), "Promise"));
+    JSValue p = hc_invoke(ctx, promise_ctor.get(), "resolve", 1, &v);
     JS_FreeValue(ctx, v);
     return p;
 }
@@ -75,17 +71,14 @@ JSValue hc_promise_resolve(JSContext* ctx, JSValue v) {
 /* p.then(on_fulfilled, on_rejected). Consumes both handlers; borrows `p`. */
 void hc_then2(JSContext* ctx, JSValue p, JSValue on_fulfilled, JSValue on_rejected) {
     JSValue args[2] = {on_fulfilled, on_rejected};
-    JSValue derived = hc_invoke(ctx, p, "then", 2, args);
-    JS_FreeValue(ctx, derived);
+    MIKValue derived(ctx, hc_invoke(ctx, p, "then", 2, args));
     JS_FreeValue(ctx, on_fulfilled);
     JS_FreeValue(ctx, on_rejected);
 }
 
 bool hc_get_flag(JSContext* ctx, JSValue st, const char* name) {
-    JSValue v = JS_GetPropertyStr(ctx, st, name);
-    bool b = JS_ToBool(ctx, v) > 0;
-    JS_FreeValue(ctx, v);
-    return b;
+    MIKValue v(ctx, JS_GetPropertyStr(ctx, st, name));
+    return JS_ToBool(ctx, v.get()) > 0;
 }
 
 void hc_set_flag(JSContext* ctx, JSValue st, const char* name, bool v) {
@@ -94,28 +87,20 @@ void hc_set_flag(JSContext* ctx, JSValue st, const char* name, bool v) {
 
 /* `e instanceof Error ? e.message : String(e)` */
 std::string hc_error_message(JSContext* ctx, JSValue e) {
-    JSValue mv = JS_UNDEFINED;
-    if (JS_IsError(e)) {
-        mv = JS_GetPropertyStr(ctx, e, "message");
-    }
-    const char* s = JS_ToCString(ctx, JS_IsUndefined(mv) ? e : mv);
+    MIKValue mv(ctx, JS_IsError(e) ? JS_GetPropertyStr(ctx, e, "message") : JS_UNDEFINED);
+    const char* s = JS_ToCString(ctx, JS_IsUndefined(mv.get()) ? e : mv.get());
     std::string out = s ? s : "";
     JS_FreeCString(ctx, s);
-    JS_FreeValue(ctx, mv);
     return out;
 }
 
 /* `msg.message || fallback` with JS falsy semantics for the string case. */
 std::string hc_message_or(JSContext* ctx, JSValue msg_obj, const std::string& fallback) {
-    JSValue mv = JS_GetPropertyStr(ctx, msg_obj, "message");
-    if (JS_IsUndefined(mv) || JS_IsNull(mv)) {
-        JS_FreeValue(ctx, mv);
-        return fallback;
-    }
-    const char* s = JS_ToCString(ctx, mv);
+    MIKValue mv(ctx, JS_GetPropertyStr(ctx, msg_obj, "message"));
+    if (JS_IsUndefined(mv.get()) || JS_IsNull(mv.get())) return fallback;
+    const char* s = JS_ToCString(ctx, mv.get());
     std::string out = s ? s : "";
     JS_FreeCString(ctx, s);
-    JS_FreeValue(ctx, mv);
     if (out.empty()) return fallback;
     return out;
 }
@@ -123,15 +108,11 @@ std::string hc_message_or(JSContext* ctx, JSValue msg_obj, const std::string& fa
 /* `String(signal.reason ?? 'aborted')`; "aborted" when signal is undefined. */
 std::string hc_abort_reason(JSContext* ctx, JSValue signal) {
     if (!JS_IsObject(signal)) return "aborted";
-    JSValue reason = JS_GetPropertyStr(ctx, signal, "reason");
-    if (JS_IsUndefined(reason) || JS_IsNull(reason)) {
-        JS_FreeValue(ctx, reason);
-        return "aborted";
-    }
-    const char* s = JS_ToCString(ctx, reason);
+    MIKValue reason(ctx, JS_GetPropertyStr(ctx, signal, "reason"));
+    if (JS_IsUndefined(reason.get()) || JS_IsNull(reason.get())) return "aborted";
+    const char* s = JS_ToCString(ctx, reason.get());
     std::string out = s ? s : "";
     JS_FreeCString(ctx, s);
-    JS_FreeValue(ctx, reason);
     return out;
 }
 
@@ -150,9 +131,8 @@ JSValue hc_body_consumed_ctor_cf(JSContext* ctx, JSValue this_val, int argc, JSV
     JS_DefinePropertyValueStr(ctx, e, "name", JS_NewString(ctx, "BodyConsumed"), JS_PROP_C_W_E);
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
     if (!JS_IsUndefined(mik_rt->http_body_consumed_ctor)) {
-        JSValue proto = JS_GetPropertyStr(ctx, mik_rt->http_body_consumed_ctor, "prototype");
-        JS_SetPrototype(ctx, e, proto);
-        JS_FreeValue(ctx, proto);
+        MIKValue proto(ctx, JS_GetPropertyStr(ctx, mik_rt->http_body_consumed_ctor, "prototype"));
+        JS_SetPrototype(ctx, e, proto.get());
     }
     return e;
 }
@@ -163,14 +143,11 @@ JSValue hc_body_consumed_ctor(JSContext* ctx) {
     if (!JS_IsUndefined(mik_rt->http_body_consumed_ctor)) {
         return JS_DupValue(ctx, mik_rt->http_body_consumed_ctor);
     }
-    JSValue g = JS_GetGlobalObject(ctx);
-    JSValue error_ctor = JS_GetPropertyStr(ctx, g, "Error");
-    JSValue error_proto = JS_GetPropertyStr(ctx, error_ctor, "prototype");
-    JS_FreeValue(ctx, error_ctor);
-    JS_FreeValue(ctx, g);
+    MIKValue g(ctx, JS_GetGlobalObject(ctx));
+    MIKValue error_ctor(ctx, JS_GetPropertyStr(ctx, g.get(), "Error"));
+    MIKValue error_proto(ctx, JS_GetPropertyStr(ctx, error_ctor.get(), "prototype"));
 
-    JSValue proto = JS_NewObjectProto(ctx, error_proto);
-    JS_FreeValue(ctx, error_proto);
+    JSValue proto = JS_NewObjectProto(ctx, error_proto.get());
     JSValue ctor = JS_NewCFunction2(ctx, hc_body_consumed_ctor_cf, "BodyConsumedError", 0,
                                     JS_CFUNC_constructor, 0);
     JS_DefinePropertyValueStr(ctx, proto, "constructor", JS_DupValue(ctx, ctor),
@@ -183,9 +160,8 @@ JSValue hc_body_consumed_ctor(JSContext* ctx) {
 
 /* Throw a fresh BodyConsumedError instance. Always returns JS_EXCEPTION. */
 JSValue hc_throw_body_consumed(JSContext* ctx) {
-    JSValue ctor = hc_body_consumed_ctor(ctx);
-    JSValue e = JS_CallConstructor(ctx, ctor, 0, nullptr);
-    JS_FreeValue(ctx, ctor);
+    MIKValue ctor(ctx, hc_body_consumed_ctor(ctx));
+    JSValue e = JS_CallConstructor(ctx, ctor.get(), 0, nullptr);
     if (JS_IsException(e)) return e;
     return JS_Throw(ctx, e);
 }
@@ -259,83 +235,73 @@ JSValue hc_make_request_error_obj(JSContext* ctx) {
 
 /* Normalize headers into a fresh [k, v][] array. Borrows `input`. */
 JSValue hc_normalize_headers(JSContext* ctx, JSValue input) {
-    JSValue out = JS_NewArray(ctx);
-    if (!JS_IsObject(input)) return out;
+    MIKValue out(ctx, JS_NewArray(ctx));
+    if (!JS_IsObject(input)) return out.release();
     uint32_t out_idx = 0;
     if (JS_IsArray(input)) {
-        JSValue len_v = JS_GetPropertyStr(ctx, input, "length");
+        MIKValue len_v(ctx, JS_GetPropertyStr(ctx, input, "length"));
         uint32_t len = 0;
-        JS_ToUint32(ctx, &len, len_v);
-        JS_FreeValue(ctx, len_v);
+        JS_ToUint32(ctx, &len, len_v.get());
         for (uint32_t i = 0; i < len; i++) {
-            JSValue pair = JS_GetPropertyUint32(ctx, input, i);
-            JSValue k = JS_IsException(pair) ? JS_EXCEPTION : JS_GetPropertyUint32(ctx, pair, 0);
-            JSValue v = JS_IsException(k) ? JS_EXCEPTION : JS_GetPropertyUint32(ctx, pair, 1);
-            JS_FreeValue(ctx, pair);
-            if (JS_IsException(v)) {
-                JS_FreeValue(ctx, k);
-                JS_FreeValue(ctx, out);
-                return JS_EXCEPTION;
-            }
+            MIKValue pair(ctx, JS_GetPropertyUint32(ctx, input, i));
+            MIKValue k(ctx, JS_IsException(pair.get()) ? JS_EXCEPTION
+                                                       : JS_GetPropertyUint32(ctx, pair.get(), 0));
+            MIKValue v(ctx, JS_IsException(k.get()) ? JS_EXCEPTION
+                                                    : JS_GetPropertyUint32(ctx, pair.get(), 1));
+            if (JS_IsException(v.get())) return JS_EXCEPTION;
             JSValue tuple = JS_NewArray(ctx);
-            JS_DefinePropertyValueUint32(ctx, tuple, 0, k, JS_PROP_C_W_E);
-            JS_DefinePropertyValueUint32(ctx, tuple, 1, v, JS_PROP_C_W_E);
-            JS_DefinePropertyValueUint32(ctx, out, out_idx++, tuple, JS_PROP_C_W_E);
+            JS_DefinePropertyValueUint32(ctx, tuple, 0, k.release(), JS_PROP_C_W_E);
+            JS_DefinePropertyValueUint32(ctx, tuple, 1, v.release(), JS_PROP_C_W_E);
+            JS_DefinePropertyValueUint32(ctx, out.get(), out_idx++, tuple, JS_PROP_C_W_E);
         }
-        return out;
+        return out.release();
     }
     JSPropertyEnum* tab = nullptr;
     uint32_t count = 0;
     if (JS_GetOwnPropertyNames(ctx, &tab, &count, input,
                                JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) < 0) {
-        JS_FreeValue(ctx, out);
         return JS_EXCEPTION;
     }
     for (uint32_t i = 0; i < count; i++) {
         JSValue val = JS_GetProperty(ctx, input, tab[i].atom);
         if (JS_IsException(val)) {
             JS_FreePropertyEnum(ctx, tab, count);
-            JS_FreeValue(ctx, out);
             return JS_EXCEPTION;
         }
         JSValue key = JS_AtomToString(ctx, tab[i].atom);
         JSValue tuple = JS_NewArray(ctx);
         JS_DefinePropertyValueUint32(ctx, tuple, 0, key, JS_PROP_C_W_E);
         JS_DefinePropertyValueUint32(ctx, tuple, 1, val, JS_PROP_C_W_E);
-        JS_DefinePropertyValueUint32(ctx, out, out_idx++, tuple, JS_PROP_C_W_E);
+        JS_DefinePropertyValueUint32(ctx, out.get(), out_idx++, tuple, JS_PROP_C_W_E);
     }
     JS_FreePropertyEnum(ctx, tab, count);
-    return out;
+    return out.release();
 }
 
 /* Core of prepareBody: {body: Uint8Array|null, headers: [k,v][]}. Borrows opts. */
 JSValue hc_prepare_body(JSContext* ctx, JSValue opts) {
-    JSValue headers_in =
-        JS_IsObject(opts) ? JS_GetPropertyStr(ctx, opts, "headers") : JS_UNDEFINED;
-    JSValue headers = JS_IsException(headers_in) ? JS_EXCEPTION
-                                                 : hc_normalize_headers(ctx, headers_in);
-    JS_FreeValue(ctx, headers_in);
-    if (JS_IsException(headers)) return JS_EXCEPTION;
+    MIKValue headers_in(ctx,
+                        JS_IsObject(opts) ? JS_GetPropertyStr(ctx, opts, "headers") : JS_UNDEFINED);
+    MIKValue headers(ctx, JS_IsException(headers_in.get())
+                              ? JS_EXCEPTION
+                              : hc_normalize_headers(ctx, headers_in.get()));
+    if (JS_IsException(headers.get())) return JS_EXCEPTION;
 
-    JSValue body = JS_IsObject(opts) ? JS_GetPropertyStr(ctx, opts, "body") : JS_UNDEFINED;
-    if (JS_IsException(body)) {
-        JS_FreeValue(ctx, headers);
-        return JS_EXCEPTION;
-    }
+    MIKValue body(ctx, JS_IsObject(opts) ? JS_GetPropertyStr(ctx, opts, "body") : JS_UNDEFINED);
+    if (JS_IsException(body.get())) return JS_EXCEPTION;
     JSValue out = JS_NewObject(ctx);
-    if (JS_IsUndefined(body)) {
+    if (JS_IsUndefined(body.get())) {
         JS_DefinePropertyValueStr(ctx, out, "body", JS_NULL, JS_PROP_C_W_E);
-    } else if (JS_IsString(body)) {
+    } else if (JS_IsString(body.get())) {
         size_t len = 0;
-        const char* s = JS_ToCStringLen(ctx, &len, body);
+        const char* s = JS_ToCStringLen(ctx, &len, body.get());
         JSValue arr = JS_NewUint8ArrayCopy(ctx, reinterpret_cast<const uint8_t*>(s), len);
         JS_FreeCString(ctx, s);
-        JS_FreeValue(ctx, body);
         JS_DefinePropertyValueStr(ctx, out, "body", arr, JS_PROP_C_W_E);
     } else {
-        JS_DefinePropertyValueStr(ctx, out, "body", body, JS_PROP_C_W_E);
+        JS_DefinePropertyValueStr(ctx, out, "body", body.release(), JS_PROP_C_W_E);
     }
-    JS_DefinePropertyValueStr(ctx, out, "headers", headers, JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(ctx, out, "headers", headers.release(), JS_PROP_C_W_E);
     return out;
 }
 
@@ -354,52 +320,46 @@ void hc_drain_step(JSContext* ctx, JSValue st);
 
 void hc_drain_reject_exception(JSContext* ctx, JSValue st) {
     JSValue exc = JS_GetException(ctx);
-    JSValue reject = JS_GetPropertyStr(ctx, st, "rej");
-    hc_settle(ctx, reject, exc);
-    JS_FreeValue(ctx, reject);
+    MIKValue reject(ctx, JS_GetPropertyStr(ctx, st, "rej"));
+    hc_settle(ctx, reject.get(), exc);
 }
 
 /* Best-effort AsyncIteratorClose: call it.return() when present, discard the
  * outcome (marked handled if a promise). Releases foreign-transport resources
  * on early exit; deliberately no await/error propagation. */
 void hc_iterator_close(JSContext* ctx, JSValue it) {
-    JSValue ret_fn = JS_GetPropertyStr(ctx, it, "return");
-    if (!JS_IsFunction(ctx, ret_fn)) {
-        if (JS_IsException(ret_fn)) JS_FreeValue(ctx, JS_GetException(ctx));
-        JS_FreeValue(ctx, ret_fn);
+    MIKValue ret_fn(ctx, JS_GetPropertyStr(ctx, it, "return"));
+    if (!JS_IsFunction(ctx, ret_fn.get())) {
+        if (JS_IsException(ret_fn.get())) JS_FreeValue(ctx, JS_GetException(ctx));
         return;
     }
-    JSValue r = JS_Call(ctx, ret_fn, it, 0, nullptr);
-    JS_FreeValue(ctx, ret_fn);
-    if (JS_IsException(r)) {
+    MIKValue r(ctx, JS_Call(ctx, ret_fn.get(), it, 0, nullptr));
+    if (JS_IsException(r.get())) {
         JS_FreeValue(ctx, JS_GetException(ctx));
         return;
     }
-    if (JS_IsPromise(r)) JS_PromiseMarkAsHandled(ctx, r);
-    JS_FreeValue(ctx, r);
+    if (JS_IsPromise(r.get())) JS_PromiseMarkAsHandled(ctx, r.get());
 }
 
 void hc_drain_finalize(JSContext* ctx, JSValue st) {
-    JSValue resolve = JS_GetPropertyStr(ctx, st, "res");
+    MIKValue resolve(ctx, JS_GetPropertyStr(ctx, st, "res"));
+    /* Manual: freed before each settle, so the chunks go before user code runs. The
+     * state stops keeping them alive: freeing `arr` after the copy frees them. */
     JSValue arr = JS_GetPropertyStr(ctx, st, "arr");
-    /* The state stops keeping the chunks alive: freeing `arr` after the copy frees them. */
     JS_SetPropertyStr(ctx, st, "arr", JS_UNDEFINED);
-    JSValue mode_v = JS_GetPropertyStr(ctx, st, "mode");
+    MIKValue mode_v(ctx, JS_GetPropertyStr(ctx, st, "mode"));
     int32_t mode = 0;
-    JS_ToInt32(ctx, &mode, mode_v);
-    JS_FreeValue(ctx, mode_v);
+    JS_ToInt32(ctx, &mode, mode_v.get());
 
-    JSValue len_v = JS_GetPropertyStr(ctx, arr, "length");
+    MIKValue len_v(ctx, JS_GetPropertyStr(ctx, arr, "length"));
     uint32_t nchunks = 0;
-    JS_ToUint32(ctx, &nchunks, len_v);
-    JS_FreeValue(ctx, len_v);
+    JS_ToUint32(ctx, &nchunks, len_v.get());
 
     if (mode == DRAIN_BYTES && nchunks == 1) {
         /* Single-chunk fast path returns the original array (TS parity). */
         JSValue chunk = JS_GetPropertyUint32(ctx, arr, 0);
         JS_FreeValue(ctx, arr);
-        hc_settle(ctx, resolve, mik__result_ok(ctx, chunk));
-        JS_FreeValue(ctx, resolve);
+        hc_settle(ctx, resolve.get(), mik__result_ok(ctx, chunk));
         return;
     }
 
@@ -407,28 +367,26 @@ void hc_drain_finalize(JSContext* ctx, JSValue st) {
      * the buffer for the JSON parser. */
     size_t total = 0;
     for (uint32_t i = 0; i < nchunks; i++) {
-        JSValue chunk = JS_GetPropertyUint32(ctx, arr, i);
+        MIKValue chunk(ctx, JS_GetPropertyUint32(ctx, arr, i));
         size_t sz = 0;
-        if (JS_GetUint8Array(ctx, &sz, chunk)) {
+        if (JS_GetUint8Array(ctx, &sz, chunk.get())) {
             total += sz;
         } else {
             JSValue exc = JS_GetException(ctx);
             JS_FreeValue(ctx, exc);
         }
-        JS_FreeValue(ctx, chunk);
     }
     uint8_t* buf = static_cast<uint8_t*>(js_malloc(ctx, total + 1));
     if (!buf) {
         JS_FreeValue(ctx, arr);
-        JS_FreeValue(ctx, resolve);
         hc_drain_reject_exception(ctx, st);
         return;
     }
     size_t off = 0;
     for (uint32_t i = 0; i < nchunks; i++) {
-        JSValue chunk = JS_GetPropertyUint32(ctx, arr, i);
+        MIKValue chunk(ctx, JS_GetPropertyUint32(ctx, arr, i));
         size_t sz = 0;
-        uint8_t* p = JS_GetUint8Array(ctx, &sz, chunk);
+        uint8_t* p = JS_GetUint8Array(ctx, &sz, chunk.get());
         if (p && sz) {
             memcpy(buf + off, p, sz);
             off += sz;
@@ -436,7 +394,6 @@ void hc_drain_finalize(JSContext* ctx, JSValue st) {
             JSValue exc = JS_GetException(ctx);
             JS_FreeValue(ctx, exc);
         }
-        JS_FreeValue(ctx, chunk);
     }
     JS_FreeValue(ctx, arr);
 
@@ -445,12 +402,10 @@ void hc_drain_finalize(JSContext* ctx, JSValue st) {
         /* MIK_NewUint8Array takes ownership of buf, also on failure. */
         JSValue u8 = MIK_NewUint8Array(ctx, buf, total);
         if (JS_IsException(u8)) {
-            JS_FreeValue(ctx, resolve);
             hc_drain_reject_exception(ctx, st);
             return;
         }
-        hc_settle(ctx, resolve, mik__result_ok(ctx, u8));
-        JS_FreeValue(ctx, resolve);
+        hc_settle(ctx, resolve.get(), mik__result_ok(ctx, u8));
         return;
     }
 
@@ -462,7 +417,6 @@ void hc_drain_finalize(JSContext* ctx, JSValue st) {
         uint8_t* fixed = static_cast<uint8_t*>(js_malloc(ctx, fixed_len + 1));
         if (!fixed) {
             js_free(ctx, buf);
-            JS_FreeValue(ctx, resolve);
             hc_drain_reject_exception(ctx, st);
             return;
         }
@@ -476,7 +430,6 @@ void hc_drain_finalize(JSContext* ctx, JSValue st) {
         JSValue text = JS_NewStringLen(ctx, reinterpret_cast<const char*>(buf), total);
         js_free(ctx, buf);
         if (JS_IsException(text)) {
-            JS_FreeValue(ctx, resolve);
             hc_drain_reject_exception(ctx, st);
             return;
         }
@@ -486,16 +439,14 @@ void hc_drain_finalize(JSContext* ctx, JSValue st) {
         JSValue parsed = JS_ParseJSON(ctx, reinterpret_cast<const char*>(buf), total, "<json>");
         js_free(ctx, buf);
         if (JS_IsException(parsed)) {
-            JSValue exc = JS_GetException(ctx);
-            std::string msg = hc_error_message(ctx, exc);
-            JS_FreeValue(ctx, exc);
+            MIKValue exc(ctx, JS_GetException(ctx));
+            std::string msg = hc_error_message(ctx, exc.get());
             settled = mik__result_err_named(ctx, "InvalidJson", "%s", msg.c_str());
         } else {
             settled = mik__result_ok(ctx, parsed);
         }
     }
-    hc_settle(ctx, resolve, settled);
-    JS_FreeValue(ctx, resolve);
+    hc_settle(ctx, resolve.get(), settled);
 }
 
 JSValue hc_drain_on_item(JSContext* ctx, JSValue this_val, int argc, JSValue* argv, int magic,
@@ -505,52 +456,45 @@ JSValue hc_drain_on_item(JSContext* ctx, JSValue this_val, int argc, JSValue* ar
     JSValue st = func_data[0];
     JSValue item = argc > 0 ? argv[0] : JS_UNDEFINED;
 
-    JSValue done_v = JS_GetPropertyStr(ctx, item, "done");
-    if (JS_IsException(done_v)) {
+    MIKValue done_v(ctx, JS_GetPropertyStr(ctx, item, "done"));
+    if (JS_IsException(done_v.get())) {
         hc_drain_reject_exception(ctx, st);
         return JS_UNDEFINED;
     }
-    bool done = JS_ToBool(ctx, done_v) > 0;
-    JS_FreeValue(ctx, done_v);
+    bool done = JS_ToBool(ctx, done_v.get()) > 0;
     if (done) {
         hc_drain_finalize(ctx, st);
         return JS_UNDEFINED;
     }
 
-    JSValue r = JS_GetPropertyStr(ctx, item, "value");
-    JSValue ok_v = JS_IsException(r) ? JS_EXCEPTION : JS_GetPropertyStr(ctx, r, "ok");
-    if (JS_IsException(ok_v)) {
-        if (!JS_IsException(r)) JS_FreeValue(ctx, r);
+    MIKValue r(ctx, JS_GetPropertyStr(ctx, item, "value"));
+    MIKValue ok_v(ctx,
+                  JS_IsException(r.get()) ? JS_EXCEPTION : JS_GetPropertyStr(ctx, r.get(), "ok"));
+    if (JS_IsException(ok_v.get())) {
         hc_drain_reject_exception(ctx, st);
         return JS_UNDEFINED;
     }
-    bool ok = JS_ToBool(ctx, ok_v) > 0;
-    JS_FreeValue(ctx, ok_v);
+    bool ok = JS_ToBool(ctx, ok_v.get()) > 0;
     if (!ok) {
         /* Early exit on an err item: close the iterator (AsyncIteratorClose
          * parity — a foreign transport may release its slot in return()),
          * then propagate the error Result verbatim. */
-        JSValue it = JS_GetPropertyStr(ctx, st, "it");
-        hc_iterator_close(ctx, it);
-        JS_FreeValue(ctx, it);
-        JSValue resolve = JS_GetPropertyStr(ctx, st, "res");
-        hc_settle(ctx, resolve, r);
-        JS_FreeValue(ctx, resolve);
+        MIKValue it(ctx, JS_GetPropertyStr(ctx, st, "it"));
+        hc_iterator_close(ctx, it.get());
+        MIKValue resolve(ctx, JS_GetPropertyStr(ctx, st, "res"));
+        hc_settle(ctx, resolve.get(), r.release());
         return JS_UNDEFINED;
     }
-    JSValue chunk = JS_GetPropertyStr(ctx, r, "value");
-    JS_FreeValue(ctx, r);
+    JSValue chunk = JS_GetPropertyStr(ctx, r.get(), "value");
     if (JS_IsException(chunk)) {
         hc_drain_reject_exception(ctx, st);
         return JS_UNDEFINED;
     }
-    JSValue arr = JS_GetPropertyStr(ctx, st, "arr");
-    JSValue len_v = JS_GetPropertyStr(ctx, arr, "length");
+    MIKValue arr(ctx, JS_GetPropertyStr(ctx, st, "arr"));
+    MIKValue len_v(ctx, JS_GetPropertyStr(ctx, arr.get(), "length"));
     uint32_t len = 0;
-    JS_ToUint32(ctx, &len, len_v);
-    JS_FreeValue(ctx, len_v);
-    JS_DefinePropertyValueUint32(ctx, arr, len, chunk, JS_PROP_C_W_E);
-    JS_FreeValue(ctx, arr);
+    JS_ToUint32(ctx, &len, len_v.get());
+    JS_DefinePropertyValueUint32(ctx, arr.get(), len, chunk, JS_PROP_C_W_E);
 
     hc_drain_step(ctx, st);
     return JS_UNDEFINED;
@@ -561,46 +505,39 @@ JSValue hc_drain_on_error(JSContext* ctx, JSValue this_val, int argc, JSValue* a
     (void)this_val;
     (void)magic;
     JSValue st = func_data[0];
-    JSValue reject = JS_GetPropertyStr(ctx, st, "rej");
-    hc_settle(ctx, reject, JS_DupValue(ctx, argc > 0 ? argv[0] : JS_UNDEFINED));
-    JS_FreeValue(ctx, reject);
+    MIKValue reject(ctx, JS_GetPropertyStr(ctx, st, "rej"));
+    hc_settle(ctx, reject.get(), JS_DupValue(ctx, argc > 0 ? argv[0] : JS_UNDEFINED));
     return JS_UNDEFINED;
 }
 
 void hc_drain_step(JSContext* ctx, JSValue st) {
-    JSValue it = JS_GetPropertyStr(ctx, st, "it");
-    JSValue item_p = hc_invoke(ctx, it, "next", 0, nullptr);
-    JS_FreeValue(ctx, it);
+    MIKValue it(ctx, JS_GetPropertyStr(ctx, st, "it"));
+    JSValue item_p = hc_invoke(ctx, it.get(), "next", 0, nullptr);
     if (JS_IsException(item_p)) {
         hc_drain_reject_exception(ctx, st);
         return;
     }
-    JSValue wrapped = hc_promise_resolve(ctx, item_p);
+    MIKValue wrapped(ctx, hc_promise_resolve(ctx, item_p));
     JSValue on_item = JS_NewCFunctionData(ctx, hc_drain_on_item, 1, 0, 1, &st);
     JSValue on_err = JS_NewCFunctionData(ctx, hc_drain_on_error, 1, 0, 1, &st);
-    hc_then2(ctx, wrapped, on_item, on_err);
-    JS_FreeValue(ctx, wrapped);
+    hc_then2(ctx, wrapped.get(), on_item, on_err);
 }
 
 /* Start draining `source` (borrowed); returns a promise for the Result. */
 JSValue hc_drain(JSContext* ctx, JSValue source, int mode) {
-    JSValue it = hc_get_async_iterator(ctx, source);
-    if (JS_IsException(it)) return it;
+    MIKValue it(ctx, hc_get_async_iterator(ctx, source));
+    if (JS_IsException(it.get())) return it.release();
 
     JSValue rfuncs[2];
     JSValue promise = JS_NewPromiseCapability(ctx, rfuncs);
-    if (JS_IsException(promise)) {
-        JS_FreeValue(ctx, it);
-        return promise;
-    }
-    JSValue st = JS_NewObjectProto(ctx, JS_NULL);
-    JS_SetPropertyStr(ctx, st, "it", it);
-    JS_SetPropertyStr(ctx, st, "arr", JS_NewArray(ctx));
-    JS_SetPropertyStr(ctx, st, "res", rfuncs[0]);
-    JS_SetPropertyStr(ctx, st, "rej", rfuncs[1]);
-    JS_SetPropertyStr(ctx, st, "mode", JS_NewInt32(ctx, mode));
-    hc_drain_step(ctx, st);
-    JS_FreeValue(ctx, st);
+    if (JS_IsException(promise)) return promise;
+    MIKValue st(ctx, JS_NewObjectProto(ctx, JS_NULL));
+    JS_SetPropertyStr(ctx, st.get(), "it", it.release());
+    JS_SetPropertyStr(ctx, st.get(), "arr", JS_NewArray(ctx));
+    JS_SetPropertyStr(ctx, st.get(), "res", rfuncs[0]);
+    JS_SetPropertyStr(ctx, st.get(), "rej", rfuncs[1]);
+    JS_SetPropertyStr(ctx, st.get(), "mode", JS_NewInt32(ctx, mode));
+    hc_drain_step(ctx, st.get());
     return promise;
 }
 
@@ -624,10 +561,8 @@ JSValue hc_resp_body_iterator_cf(JSContext* ctx, JSValue this_val, int argc, JSV
     (void)argv;
     (void)magic;
     if (!hc_claim(ctx, func_data[0])) return JS_EXCEPTION;
-    JSValue raw_body = JS_GetPropertyStr(ctx, func_data[1], "body");
-    JSValue it = hc_get_async_iterator(ctx, raw_body);
-    JS_FreeValue(ctx, raw_body);
-    return it;
+    MIKValue raw_body(ctx, JS_GetPropertyStr(ctx, func_data[1], "body"));
+    return hc_get_async_iterator(ctx, raw_body.get());
 }
 
 JSValue hc_resp_header_get_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv,
@@ -642,44 +577,33 @@ JSValue hc_resp_header_get_cf(JSContext* ctx, JSValue this_val, int argc, JSValu
         if (c >= 'A' && c <= 'Z') c += 32;
     }
 
-    JSValue headers = JS_GetPropertyStr(ctx, func_data[1], "headers");
-    JSValue len_v = JS_GetPropertyStr(ctx, headers, "length");
+    MIKValue headers(ctx, JS_GetPropertyStr(ctx, func_data[1], "headers"));
+    MIKValue len_v(ctx, JS_GetPropertyStr(ctx, headers.get(), "length"));
     uint32_t len = 0;
-    JS_ToUint32(ctx, &len, len_v);
-    JS_FreeValue(ctx, len_v);
+    JS_ToUint32(ctx, &len, len_v.get());
 
-    JSValue out = want_all ? JS_NewArray(ctx) : JS_UNDEFINED;
+    MIKValue out(ctx, want_all ? JS_NewArray(ctx) : JS_UNDEFINED);
     uint32_t out_idx = 0;
     for (uint32_t i = 0; i < len; i++) {
-        JSValue pair = JS_GetPropertyUint32(ctx, headers, i);
-        JSValue k = JS_GetPropertyUint32(ctx, pair, 0);
-        const char* ks = JS_ToCString(ctx, k);
-        JS_FreeValue(ctx, k);
-        if (!ks) {
-            JS_FreeValue(ctx, pair);
-            JS_FreeValue(ctx, headers);
-            if (want_all) JS_FreeValue(ctx, out);
-            return JS_EXCEPTION;
-        }
+        MIKValue pair(ctx, JS_GetPropertyUint32(ctx, headers.get(), i));
+        MIKValue k(ctx, JS_GetPropertyUint32(ctx, pair.get(), 0));
+        const char* ks = JS_ToCString(ctx, k.get());
+        if (!ks) return JS_EXCEPTION;
         std::string klower(ks);
         JS_FreeCString(ctx, ks);
         for (auto& c : klower) {
             if (c >= 'A' && c <= 'Z') c += 32;
         }
         if (klower == lower) {
-            JSValue v = JS_GetPropertyUint32(ctx, pair, 1);
+            JSValue v = JS_GetPropertyUint32(ctx, pair.get(), 1);
             if (want_all) {
-                JS_DefinePropertyValueUint32(ctx, out, out_idx++, v, JS_PROP_C_W_E);
+                JS_DefinePropertyValueUint32(ctx, out.get(), out_idx++, v, JS_PROP_C_W_E);
             } else {
-                JS_FreeValue(ctx, pair);
-                JS_FreeValue(ctx, headers);
                 return v;
             }
         }
-        JS_FreeValue(ctx, pair);
     }
-    JS_FreeValue(ctx, headers);
-    return out;
+    return out.release();
 }
 
 JSValue hc_resp_drain_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv, int magic,
@@ -688,9 +612,8 @@ JSValue hc_resp_drain_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* ar
     (void)argc;
     (void)argv;
     if (!hc_claim(ctx, func_data[0])) return hc_reject_pending_exception(ctx);
-    JSValue raw_body = JS_GetPropertyStr(ctx, func_data[1], "body");
-    JSValue p = hc_drain(ctx, raw_body, magic);
-    JS_FreeValue(ctx, raw_body);
+    MIKValue raw_body(ctx, JS_GetPropertyStr(ctx, func_data[1], "body"));
+    JSValue p = hc_drain(ctx, raw_body.get(), magic);
     if (JS_IsException(p)) return hc_reject_pending_exception(ctx);
     return p;
 }
@@ -712,32 +635,23 @@ JSValue hc_resp_close_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* ar
     (void)argv;
     (void)magic;
     hc_set_flag(ctx, func_data[0], "consumed", true);
-    JSValue raw_body = JS_GetPropertyStr(ctx, func_data[1], "body");
-    JSValue it = hc_get_async_iterator(ctx, raw_body);
-    JS_FreeValue(ctx, raw_body);
-    if (JS_IsException(it)) return hc_reject_pending_exception(ctx);
-    JSValue ret_fn = JS_GetPropertyStr(ctx, it, "return");
-    if (!JS_IsFunction(ctx, ret_fn)) {
-        JS_FreeValue(ctx, ret_fn);
-        JS_FreeValue(ctx, it);
+    MIKValue raw_body(ctx, JS_GetPropertyStr(ctx, func_data[1], "body"));
+    MIKValue it(ctx, hc_get_async_iterator(ctx, raw_body.get()));
+    if (JS_IsException(it.get())) return hc_reject_pending_exception(ctx);
+    MIKValue ret_fn(ctx, JS_GetPropertyStr(ctx, it.get(), "return"));
+    if (!JS_IsFunction(ctx, ret_fn.get())) {
         JSValue undef = JS_UNDEFINED;
         return MIK_NewResolvedPromise(ctx, 1, &undef);
     }
-    JSValue r = JS_Call(ctx, ret_fn, it, 0, nullptr);
-    JS_FreeValue(ctx, ret_fn);
-    JS_FreeValue(ctx, it);
-    if (JS_IsException(r)) return hc_reject_pending_exception(ctx);
+    MIKValue r(ctx, JS_Call(ctx, ret_fn.get(), it.get(), 0, nullptr));
+    if (JS_IsException(r.get())) return hc_reject_pending_exception(ctx);
 
     JSValue rfuncs[2];
     JSValue promise = JS_NewPromiseCapability(ctx, rfuncs);
-    if (JS_IsException(promise)) {
-        JS_FreeValue(ctx, r);
-        return promise;
-    }
-    JSValue wrapped = hc_promise_resolve(ctx, r);
+    if (JS_IsException(promise)) return promise;
+    MIKValue wrapped(ctx, hc_promise_resolve(ctx, r.release()));
     JSValue on_done = JS_NewCFunctionData(ctx, hc_resp_close_on_done, 1, 0, 1, &rfuncs[0]);
-    hc_then2(ctx, wrapped, on_done, JS_DupValue(ctx, rfuncs[1]));
-    JS_FreeValue(ctx, wrapped);
+    hc_then2(ctx, wrapped.get(), on_done, JS_DupValue(ctx, rfuncs[1]));
     JS_FreeValue(ctx, rfuncs[0]);
     JS_FreeValue(ctx, rfuncs[1]);
     return promise;
@@ -745,9 +659,9 @@ JSValue hc_resp_close_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* ar
 
 /* Build the public Response object over `raw`. Borrows `raw`. */
 JSValue hc_make_response(JSContext* ctx, JSValue raw) {
-    JSValue claim_st = JS_NewObjectProto(ctx, JS_NULL);
-    hc_set_flag(ctx, claim_st, "consumed", false);
-    JSValue data[2] = {claim_st, raw};
+    MIKValue claim_st(ctx, JS_NewObjectProto(ctx, JS_NULL));
+    hc_set_flag(ctx, claim_st.get(), "consumed", false);
+    JSValue data[2] = {claim_st.get(), raw};
 
     JSValue resp = JS_NewObject(ctx);
     static const char* const kCopied[] = {"status", "statusText", "url", "redirected", "headers"};
@@ -755,10 +669,9 @@ JSValue hc_make_response(JSContext* ctx, JSValue raw) {
         JS_DefinePropertyValueStr(ctx, resp, prop, JS_GetPropertyStr(ctx, raw, prop),
                                   JS_PROP_C_W_E);
     }
-    JSValue status_v = JS_GetPropertyStr(ctx, raw, "status");
+    MIKValue status_v(ctx, JS_GetPropertyStr(ctx, raw, "status"));
     int32_t status = 0;
-    JS_ToInt32(ctx, &status, status_v);
-    JS_FreeValue(ctx, status_v);
+    JS_ToInt32(ctx, &status, status_v.get());
     JS_DefinePropertyValueStr(ctx, resp, "ok", JS_NewBool(ctx, status >= 200 && status < 300),
                               JS_PROP_C_W_E);
 
@@ -788,7 +701,6 @@ JSValue hc_make_response(JSContext* ctx, JSValue raw) {
     JS_DefinePropertyValueStr(ctx, resp, "close",
                               JS_NewCFunctionData(ctx, hc_resp_close_cf, 0, 0, 2, data),
                               JS_PROP_C_W_E);
-    JS_FreeValue(ctx, claim_st);
     return resp;
 }
 
@@ -808,26 +720,22 @@ JSValue hc_make_response_cf(JSContext* ctx, JSValue this_val, int argc, JSValue*
 void hc_req_cleanup(JSContext* ctx, JSValue st) {
     if (hc_get_flag(ctx, st, "clean")) return;
     hc_set_flag(ctx, st, "clean", true);
-    JSValue sig = JS_GetPropertyStr(ctx, st, "sig");
-    JSValue hnd = JS_GetPropertyStr(ctx, st, "hnd");
-    if (JS_IsObject(sig) && JS_IsFunction(ctx, hnd)) {
-        JSValue args[2] = {JS_NewString(ctx, "abort"), hnd};
-        JSValue r = hc_invoke(ctx, sig, "removeEventListener", 2, args);
-        JS_FreeValue(ctx, r);
+    MIKValue sig(ctx, JS_GetPropertyStr(ctx, st, "sig"));
+    MIKValue hnd(ctx, JS_GetPropertyStr(ctx, st, "hnd"));
+    if (JS_IsObject(sig.get()) && JS_IsFunction(ctx, hnd.get())) {
+        JSValue args[2] = {JS_NewString(ctx, "abort"), hnd.get()};
+        MIKValue r(ctx, hc_invoke(ctx, sig.get(), "removeEventListener", 2, args));
         JS_FreeValue(ctx, args[0]);
     }
-    JS_FreeValue(ctx, sig);
-    JS_FreeValue(ctx, hnd);
-    JSValue tmr = JS_GetPropertyStr(ctx, st, "tmr");
-    if (!JS_IsUndefined(tmr)) {
+    MIKValue tmr(ctx, JS_GetPropertyStr(ctx, st, "tmr"));
+    if (!JS_IsUndefined(tmr.get())) {
         int64_t timer_id = 0;
-        JS_ToInt64(ctx, &timer_id, tmr);
+        JS_ToInt64(ctx, &timer_id, tmr.get());
         MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
         if (mik_rt->timers) {
             MIK_Timer_UnSchedule(mik_rt->timers, ctx, static_cast<uint32_t>(timer_id));
         }
     }
-    JS_FreeValue(ctx, tmr);
     /* Break the st <-> cancel-handler reference cycle so refcounting alone
      * reclaims the request state (the handler's func_data holds st). */
     JS_SetPropertyStr(ctx, st, "hnd", JS_UNDEFINED);
@@ -869,11 +777,10 @@ JSValue hc_body_on_msg(JSContext* ctx, JSValue this_val, int argc, JSValue* argv
     JSValue resolve = func_data[1];
     JSValue msg = argc > 0 ? argv[0] : JS_UNDEFINED;
 
-    JSValue kind_v = JS_GetPropertyStr(ctx, msg, "kind");
-    const char* kind = JS_ToCString(ctx, kind_v);
+    MIKValue kind_v(ctx, JS_GetPropertyStr(ctx, msg, "kind"));
+    const char* kind = JS_ToCString(ctx, kind_v.get());
     std::string k(kind ? kind : "");
     JS_FreeCString(ctx, kind);
-    JS_FreeValue(ctx, kind_v);
 
     if (k == "chunk") {
         JSValue data = JS_GetPropertyStr(ctx, msg, "data");
@@ -886,14 +793,12 @@ JSValue hc_body_on_msg(JSContext* ctx, JSValue this_val, int argc, JSValue* argv
         hc_settle(ctx, resolve, hc_iter_result(ctx, true, JS_UNDEFINED));
         return JS_UNDEFINED;
     }
-    JSValue cancelled_v = JS_GetPropertyStr(ctx, msg, "cancelled");
-    bool cancelled = JS_ToBool(ctx, cancelled_v) > 0;
-    JS_FreeValue(ctx, cancelled_v);
+    MIKValue cancelled_v(ctx, JS_GetPropertyStr(ctx, msg, "cancelled"));
+    bool cancelled = JS_ToBool(ctx, cancelled_v.get()) > 0;
     JSValue err;
     if (cancelled) {
-        JSValue sig = JS_GetPropertyStr(ctx, st, "sig");
-        std::string fallback = hc_abort_reason(ctx, sig);
-        JS_FreeValue(ctx, sig);
+        MIKValue sig(ctx, JS_GetPropertyStr(ctx, st, "sig"));
+        std::string fallback = hc_abort_reason(ctx, sig.get());
         std::string m = hc_message_or(ctx, msg, fallback);
         err = mik__result_err_named(ctx, "Aborted", "%s", m.c_str());
     } else {
@@ -929,32 +834,27 @@ JSValue hc_body_next_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* arg
         JSValue done = hc_iter_result(ctx, true, JS_UNDEFINED);
         return MIK_NewResolvedPromise(ctx, 1, &done);
     }
-    JSValue msg_p = hc_call_next_message(ctx, st);
-    if (JS_IsException(msg_p)) {
+    MIKValue msg_p(ctx, hc_call_next_message(ctx, st));
+    if (JS_IsException(msg_p.get())) {
         /* Sync throw from the transport maps to a Network err item. */
         hc_set_flag(ctx, st, "done", true);
         hc_req_cleanup(ctx, st);
-        JSValue exc = JS_GetException(ctx);
-        std::string m = hc_error_message(ctx, exc);
-        JS_FreeValue(ctx, exc);
+        MIKValue exc(ctx, JS_GetException(ctx));
+        std::string m = hc_error_message(ctx, exc.get());
         JSValue item =
             hc_iter_result(ctx, false, mik__result_err_named(ctx, "Network", "%s", m.c_str()));
         return MIK_NewResolvedPromise(ctx, 1, &item);
     }
     JSValue rfuncs[2];
     JSValue promise = JS_NewPromiseCapability(ctx, rfuncs);
-    if (JS_IsException(promise)) {
-        JS_FreeValue(ctx, msg_p);
-        return promise;
-    }
+    if (JS_IsException(promise)) return promise;
     JSValue data[2] = {st, rfuncs[0]};
     JSValue on_msg = JS_NewCFunctionData(ctx, hc_body_on_msg, 1, 0, 2, data);
     JSValue on_err = JS_NewCFunctionData(ctx, hc_body_on_msg_err, 1, 0, 2, data);
     JS_FreeValue(ctx, rfuncs[0]);
     JS_FreeValue(ctx, rfuncs[1]);
-    JSValue wrapped = hc_promise_resolve(ctx, msg_p);
-    hc_then2(ctx, wrapped, on_msg, on_err);
-    JS_FreeValue(ctx, wrapped);
+    MIKValue wrapped(ctx, hc_promise_resolve(ctx, msg_p.release()));
+    hc_then2(ctx, wrapped.get(), on_msg, on_err);
     return promise;
 }
 
@@ -968,11 +868,10 @@ JSValue hc_return_on_msg(JSContext* ctx, JSValue this_val, int argc, JSValue* ar
     (void)magic;
     JSValue st = func_data[0];
     JSValue resolve = func_data[1];
-    JSValue kind_v = JS_GetPropertyStr(ctx, argc > 0 ? argv[0] : JS_UNDEFINED, "kind");
-    const char* kind = JS_ToCString(ctx, kind_v);
+    MIKValue kind_v(ctx, JS_GetPropertyStr(ctx, argc > 0 ? argv[0] : JS_UNDEFINED, "kind"));
+    const char* kind = JS_ToCString(ctx, kind_v.get());
     bool is_chunk = kind && strcmp(kind, "chunk") == 0;
     JS_FreeCString(ctx, kind);
-    JS_FreeValue(ctx, kind_v);
     if (is_chunk) {
         hc_return_drain_step(ctx, st, JS_DupValue(ctx, resolve));
     } else {
@@ -1004,9 +903,8 @@ void hc_return_drain_step(JSContext* ctx, JSValue st, JSValue resolve) {
     JSValue on_msg = JS_NewCFunctionData(ctx, hc_return_on_msg, 1, 0, 2, data);
     JSValue on_err = JS_NewCFunctionData(ctx, hc_return_on_err, 1, 0, 2, data);
     JS_FreeValue(ctx, resolve);
-    JSValue wrapped = hc_promise_resolve(ctx, msg_p);
-    hc_then2(ctx, wrapped, on_msg, on_err);
-    JS_FreeValue(ctx, wrapped);
+    MIKValue wrapped(ctx, hc_promise_resolve(ctx, msg_p));
+    hc_then2(ctx, wrapped.get(), on_msg, on_err);
 }
 
 JSValue hc_body_return_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv, int magic,
@@ -1065,34 +963,30 @@ JSValue hc_on_headers(JSContext* ctx, JSValue this_val, int argc, JSValue* argv,
     JSValue resolve = func_data[1];
     JSValue hr = argc > 0 ? argv[0] : JS_UNDEFINED;
 
-    JSValue ok_v = JS_GetPropertyStr(ctx, hr, "ok");
-    if (JS_IsException(ok_v)) {
+    MIKValue ok_v(ctx, JS_GetPropertyStr(ctx, hr, "ok"));
+    if (JS_IsException(ok_v.get())) {
         /* A throwing getter on a broken transport rejects instead of leaving
          * the exception armed past this callback. */
         hc_req_cleanup(ctx, st);
         hc_settle(ctx, func_data[2], JS_GetException(ctx));
         return JS_UNDEFINED;
     }
-    bool ok = JS_ToBool(ctx, ok_v) > 0;
-    JS_FreeValue(ctx, ok_v);
+    bool ok = JS_ToBool(ctx, ok_v.get()) > 0;
     if (!ok) {
         hc_req_cleanup(ctx, st);
         hc_settle(ctx, resolve, JS_DupValue(ctx, hr));
         return JS_UNDEFINED;
     }
 
-    JSValue hv = JS_GetPropertyStr(ctx, hr, "value");
-    if (JS_IsException(hv)) {
+    MIKValue hv(ctx, JS_GetPropertyStr(ctx, hr, "value"));
+    if (JS_IsException(hv.get())) {
         hc_req_cleanup(ctx, st);
         hc_settle(ctx, func_data[2], JS_GetException(ctx));
         return JS_UNDEFINED;
     }
-    JSValue status = JS_GetPropertyStr(ctx, hv, "status");
-    JSValue resp_headers = JS_GetPropertyStr(ctx, hv, "headers");
-    JS_FreeValue(ctx, hv);
-    if (JS_IsException(status) || JS_IsException(resp_headers)) {
-        JS_FreeValue(ctx, status);
-        JS_FreeValue(ctx, resp_headers);
+    MIKValue status(ctx, JS_GetPropertyStr(ctx, hv.get(), "status"));
+    MIKValue resp_headers(ctx, JS_GetPropertyStr(ctx, hv.get(), "headers"));
+    if (JS_IsException(status.get()) || JS_IsException(resp_headers.get())) {
         hc_req_cleanup(ctx, st);
         hc_settle(ctx, func_data[2], JS_GetException(ctx));
         return JS_UNDEFINED;
@@ -1105,16 +999,16 @@ JSValue hc_on_headers(JSContext* ctx, JSValue this_val, int argc, JSValue* argv,
                            JS_PROP_C_W_E);
     JS_FreeAtom(ctx, iter_atom);
 
-    JSValue raw = JS_NewObject(ctx);
-    JS_DefinePropertyValueStr(ctx, raw, "status", status, JS_PROP_C_W_E);
-    JS_DefinePropertyValueStr(ctx, raw, "statusText", JS_NewString(ctx, ""), JS_PROP_C_W_E);
-    JS_DefinePropertyValueStr(ctx, raw, "url", JS_GetPropertyStr(ctx, st, "url"), JS_PROP_C_W_E);
-    JS_DefinePropertyValueStr(ctx, raw, "redirected", JS_FALSE, JS_PROP_C_W_E);
-    JS_DefinePropertyValueStr(ctx, raw, "headers", resp_headers, JS_PROP_C_W_E);
-    JS_DefinePropertyValueStr(ctx, raw, "body", raw_body, JS_PROP_C_W_E);
+    MIKValue raw(ctx, JS_NewObject(ctx));
+    JS_DefinePropertyValueStr(ctx, raw.get(), "status", status.release(), JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(ctx, raw.get(), "statusText", JS_NewString(ctx, ""), JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(ctx, raw.get(), "url", JS_GetPropertyStr(ctx, st, "url"),
+                              JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(ctx, raw.get(), "redirected", JS_FALSE, JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(ctx, raw.get(), "headers", resp_headers.release(), JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(ctx, raw.get(), "body", raw_body, JS_PROP_C_W_E);
 
-    JSValue resp = hc_make_response(ctx, raw);
-    JS_FreeValue(ctx, raw);
+    JSValue resp = hc_make_response(ctx, raw.get());
     hc_settle(ctx, resolve, mik__result_ok(ctx, resp));
     return JS_UNDEFINED;
 }
@@ -1138,104 +1032,92 @@ JSValue hc_request_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv,
     JSValue options = argc > 1 && JS_IsObject(argv[1]) ? argv[1] : JS_UNDEFINED;
 
     /* Pre-aborted signal short-circuits without touching the transport. */
-    JSValue signal =
-        JS_IsObject(options) ? JS_GetPropertyStr(ctx, options, "signal") : JS_UNDEFINED;
-    if (JS_IsException(signal)) {
+    MIKValue signal(
+        ctx, JS_IsObject(options) ? JS_GetPropertyStr(ctx, options, "signal") : JS_UNDEFINED);
+    if (JS_IsException(signal.get())) {
         return hc_reject_pending_exception(ctx);
     }
-    if (JS_IsObject(signal)) {
-        JSValue aborted = JS_GetPropertyStr(ctx, signal, "aborted");
-        bool is_aborted = JS_ToBool(ctx, aborted) > 0;
-        JS_FreeValue(ctx, aborted);
+    if (JS_IsObject(signal.get())) {
+        MIKValue aborted(ctx, JS_GetPropertyStr(ctx, signal.get(), "aborted"));
+        bool is_aborted = JS_ToBool(ctx, aborted.get()) > 0;
         if (is_aborted) {
-            std::string reason = hc_abort_reason(ctx, signal);
-            JS_FreeValue(ctx, signal);
+            std::string reason = hc_abort_reason(ctx, signal.get());
             JSValue err = mik__result_err_named(ctx, "Aborted", "%s", reason.c_str());
             return MIK_NewResolvedPromise(ctx, 1, &err);
         }
     }
 
-    JSValue prepared = hc_prepare_body(ctx, options);
-    if (JS_IsException(prepared)) {
-        /* Getter/iterator throws from caller options reject (async parity). */
-        JS_FreeValue(ctx, signal);
-        return hc_reject_pending_exception(ctx);
-    }
-    JSValue body = JS_GetPropertyStr(ctx, prepared, "body");
-    JSValue headers = JS_GetPropertyStr(ctx, prepared, "headers");
-    JS_FreeValue(ctx, prepared);
-
-    JSValue method_in =
-        JS_IsObject(options) ? JS_GetPropertyStr(ctx, options, "method") : JS_UNDEFINED;
-    JSValue method;
-    if (JS_IsUndefined(method_in) || JS_IsNull(method_in)) {
-        JS_FreeValue(ctx, method_in);
-        method = JS_NewString(ctx, "GET");
-    } else {
-        method = hc_invoke(ctx, method_in, "toUpperCase", 0, nullptr);
-        JS_FreeValue(ctx, method_in);
-        if (JS_IsException(method)) {
-            JS_FreeValue(ctx, body);
-            JS_FreeValue(ctx, headers);
-            JS_FreeValue(ctx, signal);
-            JSValue exc = JS_GetException(ctx);
-            return MIK_NewRejectedPromise(ctx, 1, &exc);
+    /* Scoped so the body copy is freed right after request(). */
+    JSValue start_raw;
+    {
+        MIKValue prepared(ctx, hc_prepare_body(ctx, options));
+        if (JS_IsException(prepared.get())) {
+            /* Getter/iterator throws from caller options reject (async parity). */
+            return hc_reject_pending_exception(ctx);
         }
-    }
+        MIKValue body(ctx, JS_GetPropertyStr(ctx, prepared.get(), "body"));
+        MIKValue headers(ctx, JS_GetPropertyStr(ctx, prepared.get(), "headers"));
 
-    JSValue transport_opts = JS_NewObject(ctx);
-    JS_DefinePropertyValueStr(ctx, transport_opts, "method", method, JS_PROP_C_W_E);
-    if (!JS_IsNull(body)) {
-        JS_DefinePropertyValueStr(ctx, transport_opts, "body", body, JS_PROP_C_W_E);
-    } else {
-        JS_FreeValue(ctx, body);
-    }
-    JS_DefinePropertyValueStr(ctx, transport_opts, "headers", headers, JS_PROP_C_W_E);
+        MIKValue method_in(
+            ctx, JS_IsObject(options) ? JS_GetPropertyStr(ctx, options, "method") : JS_UNDEFINED);
+        JSValue method;
+        if (JS_IsUndefined(method_in.get()) || JS_IsNull(method_in.get())) {
+            method = JS_NewString(ctx, "GET");
+        } else {
+            method = hc_invoke(ctx, method_in.get(), "toUpperCase", 0, nullptr);
+            if (JS_IsException(method)) {
+                JSValue exc = JS_GetException(ctx);
+                return MIK_NewRejectedPromise(ctx, 1, &exc);
+            }
+        }
 
-    JSValue req_args[2] = {url, transport_opts};
-    JSValue start = hc_invoke(ctx, ns, "request", 2, req_args);
-    JS_FreeValue(ctx, transport_opts);
-    if (JS_IsException(start)) {
-        JS_FreeValue(ctx, signal);
+        MIKValue transport_opts(ctx, JS_NewObject(ctx));
+        JS_DefinePropertyValueStr(ctx, transport_opts.get(), "method", method, JS_PROP_C_W_E);
+        if (!JS_IsNull(body.get())) {
+            JS_DefinePropertyValueStr(ctx, transport_opts.get(), "body", body.release(),
+                                      JS_PROP_C_W_E);
+        }
+        JS_DefinePropertyValueStr(ctx, transport_opts.get(), "headers", headers.release(),
+                                  JS_PROP_C_W_E);
+
+        JSValue req_args[2] = {url, transport_opts.get()};
+        start_raw = hc_invoke(ctx, ns, "request", 2, req_args);
+    }
+    MIKValue start(ctx, start_raw);
+    if (JS_IsException(start.get())) {
         JSValue exc = JS_GetException(ctx);
         return MIK_NewRejectedPromise(ctx, 1, &exc);
     }
 
-    JSValue start_ok = JS_GetPropertyStr(ctx, start, "ok");
-    bool ok = JS_ToBool(ctx, start_ok) > 0;
-    JS_FreeValue(ctx, start_ok);
+    MIKValue start_ok(ctx, JS_GetPropertyStr(ctx, start.get(), "ok"));
+    bool ok = JS_ToBool(ctx, start_ok.get()) > 0;
     if (!ok) {
-        JS_FreeValue(ctx, signal);
-        return MIK_NewResolvedPromise(ctx, 1, &start);
+        JSValue start_v = start.release();
+        return MIK_NewResolvedPromise(ctx, 1, &start_v);
     }
 
+    /* Manual: its address is the cancel closure's func_data below. */
     JSValue st = JS_NewObjectProto(ctx, JS_NULL);
     JS_SetPropertyStr(ctx, st, "ns", JS_DupValue(ctx, ns));
-    JS_SetPropertyStr(ctx, st, "id", JS_GetPropertyStr(ctx, start, "id"));
+    JS_SetPropertyStr(ctx, st, "id", JS_GetPropertyStr(ctx, start.get(), "id"));
     JS_SetPropertyStr(ctx, st, "url", JS_DupValue(ctx, url));
     hc_set_flag(ctx, st, "done", false);
     hc_set_flag(ctx, st, "clean", false);
 
-    JSValue timeout_v =
-        JS_IsObject(options) ? JS_GetPropertyStr(ctx, options, "timeoutMs") : JS_UNDEFINED;
-    if (JS_IsException(timeout_v)) {
+    MIKValue timeout_v(
+        ctx, JS_IsObject(options) ? JS_GetPropertyStr(ctx, options, "timeoutMs") : JS_UNDEFINED);
+    if (JS_IsException(timeout_v.get())) {
         /* TS parity: a throwing timeoutMs getter rejects the request; the
          * already-started transport request is not cancelled, as in TS. */
-        JS_FreeValue(ctx, signal);
-        JS_FreeValue(ctx, start);
         JS_FreeValue(ctx, st);
         return hc_reject_pending_exception(ctx);
     }
     /* The plain request(url) fast path never allocates the cancel closure. */
-    if (!JS_IsUndefined(timeout_v) || JS_IsObject(signal)) {
-        JSValue cancel_fn = JS_NewCFunctionData(ctx, hc_req_cancel_cf, 0, 0, 1, &st);
-        if (!JS_IsUndefined(timeout_v)) {
+    if (!JS_IsUndefined(timeout_v.get()) || JS_IsObject(signal.get())) {
+        MIKValue cancel_fn(ctx, JS_NewCFunctionData(ctx, hc_req_cancel_cf, 0, 0, 1, &st));
+        if (!JS_IsUndefined(timeout_v.get())) {
             int64_t timeout_ms = 0;
-            if (JS_ToInt64(ctx, &timeout_ms, timeout_v) < 0) {
-                JS_FreeValue(ctx, cancel_fn);
-                JS_FreeValue(ctx, timeout_v);
-                JS_FreeValue(ctx, signal);
-                JS_FreeValue(ctx, start);
+            if (JS_ToInt64(ctx, &timeout_ms, timeout_v.get()) < 0) {
                 JS_FreeValue(ctx, st);
                 return hc_reject_pending_exception(ctx);
             }
@@ -1243,43 +1125,33 @@ JSValue hc_request_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv,
             /* Null during teardown only; unreachable from the loop, guarded
              * for consistency with wc_connect_on_result. */
             if (mik_rt->timers) {
-                uint32_t timer_id = MIK_Timer_Schedule(mik_rt->timers, ctx, cancel_fn, 0, nullptr,
-                                                       timeout_ms * 1000, false,
-                                                       MIK_GetPlatform()->get_boot_us());
+                uint32_t timer_id =
+                    MIK_Timer_Schedule(mik_rt->timers, ctx, cancel_fn.get(), 0, nullptr,
+                                       timeout_ms * 1000, false, MIK_GetPlatform()->get_boot_us());
                 JS_SetPropertyStr(ctx, st, "tmr", JS_NewInt64(ctx, timer_id));
             }
         }
-        if (JS_IsObject(signal)) {
-            JS_SetPropertyStr(ctx, st, "sig", JS_DupValue(ctx, signal));
-            JS_SetPropertyStr(ctx, st, "hnd", JS_DupValue(ctx, cancel_fn));
-            JSValue add_args[2] = {JS_NewString(ctx, "abort"), cancel_fn};
-            JSValue r = hc_invoke(ctx, signal, "addEventListener", 2, add_args);
+        if (JS_IsObject(signal.get())) {
+            JS_SetPropertyStr(ctx, st, "sig", JS_DupValue(ctx, signal.get()));
+            JS_SetPropertyStr(ctx, st, "hnd", JS_DupValue(ctx, cancel_fn.get()));
+            JSValue add_args[2] = {JS_NewString(ctx, "abort"), cancel_fn.get()};
+            MIKValue r(ctx, hc_invoke(ctx, signal.get(), "addEventListener", 2, add_args));
             JS_FreeValue(ctx, add_args[0]);
-            if (JS_IsException(r)) {
+            if (JS_IsException(r.get())) {
                 /* TS parity: an addEventListener throw rejects the request.
                  * An already-armed timeout timer stays armed, as in TS. */
-                JS_FreeValue(ctx, cancel_fn);
-                JS_FreeValue(ctx, timeout_v);
-                JS_FreeValue(ctx, signal);
-                JS_FreeValue(ctx, start);
                 JS_FreeValue(ctx, st);
                 return hc_reject_pending_exception(ctx);
             }
-            JS_FreeValue(ctx, r);
         }
-        JS_FreeValue(ctx, cancel_fn);
     }
-    JS_FreeValue(ctx, timeout_v);
-    JS_FreeValue(ctx, signal);
 
-    JSValue headers_p = JS_GetPropertyStr(ctx, start, "headers");
-    JS_FreeValue(ctx, start);
+    MIKValue headers_p(ctx, JS_GetPropertyStr(ctx, start.get(), "headers"));
 
     JSValue rfuncs[2];
     JSValue promise = JS_NewPromiseCapability(ctx, rfuncs);
     if (JS_IsException(promise)) {
         JS_FreeValue(ctx, st);
-        JS_FreeValue(ctx, headers_p);
         return promise;
     }
     JSValue data[3] = {st, rfuncs[0], rfuncs[1]};
@@ -1288,9 +1160,8 @@ JSValue hc_request_cf(JSContext* ctx, JSValue this_val, int argc, JSValue* argv,
     JS_FreeValue(ctx, st);
     JS_FreeValue(ctx, rfuncs[0]);
     JS_FreeValue(ctx, rfuncs[1]);
-    JSValue wrapped = hc_promise_resolve(ctx, headers_p);
-    hc_then2(ctx, wrapped, on_h, on_h_err);
-    JS_FreeValue(ctx, wrapped);
+    MIKValue wrapped(ctx, hc_promise_resolve(ctx, headers_p.release()));
+    hc_then2(ctx, wrapped.get(), on_h, on_h_err);
     return promise;
 }
 

@@ -1,4 +1,5 @@
 #include "mikrojs.h"
+#include "mikrojs/value.h"
 #include "private.h"
 #include "quickjs.h"
 #include "unity.h"
@@ -34,32 +35,26 @@ static JSValue pub_fs_eval(const char* code) {
 }
 
 static bool get_global_bool(const char* name) {
-    JSValue global = JS_GetGlobalObject(mik_ctx);
-    JSValue val = JS_GetPropertyStr(mik_ctx, global, name);
-    bool result = JS_ToBool(mik_ctx, val);
-    JS_FreeValue(mik_ctx, val);
-    JS_FreeValue(mik_ctx, global);
+    MIKValue global(mik_ctx, JS_GetGlobalObject(mik_ctx));
+    MIKValue val(mik_ctx, JS_GetPropertyStr(mik_ctx, global.get(), name));
+    bool result = JS_ToBool(mik_ctx, val.get());
     return result;
 }
 
 static char* get_global_string(const char* name) {
-    JSValue global = JS_GetGlobalObject(mik_ctx);
-    JSValue val = JS_GetPropertyStr(mik_ctx, global, name);
-    const char* str = JS_ToCString(mik_ctx, val);
+    MIKValue global(mik_ctx, JS_GetGlobalObject(mik_ctx));
+    MIKValue val(mik_ctx, JS_GetPropertyStr(mik_ctx, global.get(), name));
+    const char* str = JS_ToCString(mik_ctx, val.get());
     char* result = str ? strdup(str) : NULL;
     if (str) JS_FreeCString(mik_ctx, str);
-    JS_FreeValue(mik_ctx, val);
-    JS_FreeValue(mik_ctx, global);
     return result;
 }
 
 static int32_t get_global_int32(const char* name) {
-    JSValue global = JS_GetGlobalObject(mik_ctx);
-    JSValue val = JS_GetPropertyStr(mik_ctx, global, name);
+    MIKValue global(mik_ctx, JS_GetGlobalObject(mik_ctx));
+    MIKValue val(mik_ctx, JS_GetPropertyStr(mik_ctx, global.get(), name));
     int32_t result;
-    JS_ToInt32(mik_ctx, &result, val);
-    JS_FreeValue(mik_ctx, val);
-    JS_FreeValue(mik_ctx, global);
+    JS_ToInt32(mik_ctx, &result, val.get());
     return result;
 }
 
