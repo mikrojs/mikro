@@ -50,7 +50,7 @@ export function read(channel: number): Result<number, {type: 'ReadFailed'}> {
 - Import other builtins from `mikrojs/xxx`
 - Both `native:*` and `mikrojs/*` are marked external by esbuild
 - Take `ok` and `err` from `native:mikro/result`. Importing them from `mikro/result` also loads that module's bytecode; import it only for types, `PanicError` or `matchError`
-- A module that reads `import.meta` or calls `import()` must be added to the `-s` case in `scripts/compile-bytecode.sh`. Every other builtin compiles with `-ss`, which drops the function filename both need, and the failure only shows when the code runs
+- Builtins compile with `-ss` (`scripts/compile-bytecode.sh`), which drops the function filename that `import.meta` and `import()` need. A module that uses either must compile with `-s`: give the script a per-module case for it. Without it the failure only shows when the code runs
 - Keep code minimal; every byte becomes firmware flash
 
 ### 2. If needed: create the native C module
@@ -121,4 +121,4 @@ cd esp32 && pn mikro idf build  # ESP-IDF firmware
 4. [ ] Generated header included in `builtins.cpp`
 5. [ ] Table entry added to `builtins[]` array
 6. [ ] Type declarations added (optional)
-7. [ ] Added to the `-s` case in `compile-bytecode.sh` if it reads `import.meta` or calls `import()`
+7. [ ] A `-s` case for it in `compile-bytecode.sh` if it reads `import.meta` or calls `import()`
