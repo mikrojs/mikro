@@ -727,6 +727,12 @@ static JSValue mik__http_request(JSContext* ctx, JSValue this_val, int argc, JSV
         JS_FreeValue(ctx, headers_val);
     }
 
+    /* Converting the headers ran app code, which may have filled the slots. */
+    if (mik__http_st(mik_rt)->pending_count >= MIK_HTTP_MAX_PENDING) {
+        mik__http_free_request(&req);
+        return mik__result_err_tag(ctx, "TooManyPending");
+    }
+
     MIKHttpPending pending = {};
     pending.id = mik__http_st(mik_rt)->next_id++;
     MIKValue headers_promise(ctx, MIK_InitPromise(ctx, &pending.headers_promise));
