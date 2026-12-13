@@ -1,15 +1,5 @@
 /* eslint-disable no-console */
-import {
-  accessSync,
-  chmodSync,
-  constants,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
+import {chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import * as pathlib from 'node:path'
 import {styleText} from 'node:util'
@@ -17,7 +7,7 @@ import {styleText} from 'node:util'
 import {bash, fish, zsh} from '@optique/core/completion'
 
 import {isAgentMode} from './agent.ts'
-import {mikroCommand, type PkgManager, pmFromUserAgent} from './pkgManager.ts'
+import {firstMikroOnPath, type PkgManager, pmCommand, pmFromUserAgent} from './pkgManager.ts'
 
 /** Bump when the shim script changes, the shell setups in it included, so the
  *  CLI reports installed copies as out of date. A test fails until this is done. */
@@ -235,22 +225,6 @@ export function isOnPath(dir: string, pathVar: string | undefined): boolean {
   return pathEntries(pathVar).some((entry) => pathlib.resolve(entry) === pathlib.resolve(dir))
 }
 
-/** The `mikro` a shell finds first. Skips `node_modules/.bin` entries: package
- *  managers put those in front for the commands they run, shells do not. */
-export function firstMikroOnPath(pathVar: string | undefined): string | undefined {
-  for (const entry of pathEntries(pathVar)) {
-    if (pathlib.resolve(entry).endsWith(pathlib.join('node_modules', '.bin'))) continue
-    const candidate = pathlib.join(entry, 'mikro')
-    try {
-      accessSync(candidate, constants.X_OK)
-      if (statSync(candidate).isFile()) return realpathSync(candidate)
-    } catch {
-      // not in this entry
-    }
-  }
-  return undefined
-}
-
 /** The startup file to put the `mikro shell init` line in, and that line. Off
  *  the PATH the line names the shim by its path, so it runs before the PATH is set. */
 function startup(
@@ -384,12 +358,12 @@ export function shimOfferApplies(
 /** The tip about the shim, in a box like the update notice so it reads apart
  *  from the command's output. Plain lines when the terminal is too narrow. */
 export function shimTip(pm: PkgManager, columns: number = process.stderr.columns ?? 80): string {
-  const install = mikroCommand(pm, 'shell install')
-  const dismiss = mikroCommand(pm, 'shell dismiss')
+  const install = pmCommand(pm, 'shell install')
+  const dismiss = pmCommand(pm, 'shell dismiss')
   const hide = `(Run ${dismiss} to never see this tip again.)`
   const lines = [
     'Tip: install the shell helper to run `mikro <command>`',
-    `in any project, without going through \`${mikroCommand(pm, '').split(' ')[0]}\`:`,
+    `in any project, without going through \`${pmCommand(pm, '').split(' ')[0]}\`:`,
     '',
     `    ${install}`,
     '',
