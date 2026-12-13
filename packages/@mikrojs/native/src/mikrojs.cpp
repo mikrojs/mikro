@@ -371,7 +371,6 @@ MIKRuntime* MIK_NewRuntimeInternal(MIKRunOptions* options) {
     mik__result_init(ctx);
     mik__cbor_init(ctx);
     mik__udp_init(ctx);
-    mik__watchdog_init(ctx);
     mik__observable_init(ctx);
 
     /* Native mikrojs modules (replace bytecode builtins). The http client

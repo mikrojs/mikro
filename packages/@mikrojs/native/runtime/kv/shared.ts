@@ -1,12 +1,9 @@
-import {err, ok} from 'mikro/result'
-// Typed loosely to avoid deep type instantiation from Infer<S> in parse's generics.
-// Type safety is provided by the storage interface overloads in types.ts.
-import {parse as _parse} from 'mikro/schema'
+// The native validator, not mikro/schema's parse(): importing the facade would
+// load the schema bytecode module for every kv user, schema option or not.
+import {err, ok} from 'native:mikro/result'
+import {validate} from 'native:mikro/schema'
 
 import type {NativeError} from '../result/types.ts'
-
-type ParseResult = {ok: true; value: unknown} | {ok: false; error: {message: string; path: string}}
-const parse = _parse as unknown as (schema: unknown, value: unknown) => ParseResult
 
 export const KVError = {
   StorageFull: (message: string) => ({name: 'StorageFull', message}) as const,
@@ -51,6 +48,7 @@ export function mapKvError(e: NativeError) {
 }
 
 export function makeCreateValue(native: NativeKvFns) {
+  // Typed loosely; the storage interface overloads in types.ts give the types.
   return function createValue(key: string, options?: any): any {
     const schema = options?.schema
     const initialValue = options?.initialValue
@@ -59,7 +57,7 @@ export function makeCreateValue(native: NativeKvFns) {
 
     function doGet(): unknown {
       let v: unknown
-      // Only the native read is guarded: a throw from parse() or from the
+      // Only the native read is guarded: a throw from validate() or from the
       // handler itself is a caller bug, and treating it as corruption would
       // delete data that read back fine.
       try {
@@ -79,10 +77,9 @@ export function makeCreateValue(native: NativeKvFns) {
       }
       if (v === undefined) return hasInitialValue ? initialValue : undefined
       if (schema) {
-        const result = parse(schema, v)
+        const result = validate(schema, v, '')
         // Schema mismatch: data decoded fine, don't delete it
-        if (!result.ok) return onReadError(result.error)
-        return result.value
+        if (result !== null) return onReadError(result.error)
       }
       return v
     }
@@ -94,8 +91,8 @@ export function makeCreateValue(native: NativeKvFns) {
     function doSet(value: unknown) {
       if (value === undefined) return doDelete()
       if (schema) {
-        const result = parse(schema, value)
-        if (!result.ok) {
+        const result = validate(schema, value, '')
+        if (result !== null) {
           return err(KVError.ValidationFailed(result.error.message, result.error.path))
         }
       }

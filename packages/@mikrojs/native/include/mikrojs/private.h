@@ -328,6 +328,9 @@ bool MIK_Timer_UnSchedule(MIKTimers* timers, JSContext* ctx, uint32_t id);
 
 /* CBOR module (mik_cbor.cpp) */
 JSModuleDef* mik__cbor_init(JSContext* ctx);
+/* mikro/cbor: the same two functions under the public name, served from the
+ * C-module table in modules.cpp. */
+JSModuleDef* mik__cbor_load(JSContext* ctx);
 
 /* Schema module (mik_schema.cpp). Registered lazily: the loader calls its
  * init on first import of native:mikro/schema. */
@@ -378,8 +381,8 @@ void mik__watchdog_wake(struct MIKRuntime* mik_rt);
  * paused span to the awake budget. */
 void mik__watchdog_pause_begin(struct MIKRuntime* mik_rt);
 void mik__watchdog_pause_end(struct MIKRuntime* mik_rt);
-/* Registers native:mikro/watchdog (feed) on ctx. */
-void mik__watchdog_init(JSContext* ctx);
+/* mikro/watchdog (`watchdog.feed()`), loaded through the lazy C-module table. */
+JSModuleDef* mik__watchdog_load(JSContext* ctx);
 
 bool mik__repl_is_evaluating(void);
 

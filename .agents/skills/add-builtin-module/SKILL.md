@@ -34,7 +34,8 @@ Create `packages/@mikrojs/native/runtime/{name}/{name}.ts`:
 ```typescript
 // packages/@mikrojs/native/runtime/example/example.ts
 import * as native from 'native:example'
-import {type Result, err, ok} from 'mikro/result'
+import type {Result} from 'mikro/result'
+import {err, ok} from 'native:mikro/result'
 
 export function read(channel: number): Result<number, {type: 'ReadFailed'}> {
   const result = native.read(channel)
@@ -48,6 +49,8 @@ export function read(channel: number): Result<number, {type: 'ReadFailed'}> {
 - Import native bindings from `native:xxx` (internal, not user-facing)
 - Import other builtins from `mikrojs/xxx`
 - Both `native:*` and `mikrojs/*` are marked external by esbuild
+- Take `ok` and `err` from `native:mikro/result`. Importing them from `mikro/result` also loads that module's bytecode; import it only for types, `PanicError` or `matchError`
+- A module that reads `import.meta` or calls `import()` must be added to the `-s` case in `scripts/compile-bytecode.sh`. Every other builtin compiles with `-ss`, which drops the function filename both need, and the failure only shows when the code runs
 - Keep code minimal; every byte becomes firmware flash
 
 ### 2. If needed: create the native C module
@@ -118,3 +121,4 @@ cd esp32 && pn mikro idf build  # ESP-IDF firmware
 4. [ ] Generated header included in `builtins.cpp`
 5. [ ] Table entry added to `builtins[]` array
 6. [ ] Type declarations added (optional)
+7. [ ] Added to the `-s` case in `compile-bytecode.sh` if it reads `import.meta` or calls `import()`

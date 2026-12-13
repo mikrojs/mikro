@@ -354,8 +354,8 @@ static int mik__cbor_module_init(JSContext* ctx, JSModuleDef* m) {
     return 0;
 }
 
-JSModuleDef* mik__cbor_init(JSContext* ctx) {
-    JSModuleDef* m = JS_NewCModule(ctx, "native:mikro/cbor", mik__cbor_module_init);
+static JSModuleDef* mik__cbor_new_module(JSContext* ctx, const char* name) {
+    JSModuleDef* m = JS_NewCModule(ctx, name, mik__cbor_module_init);
     if (!m) return nullptr;
     JS_AddModuleExport(ctx, m, "encode");
     JS_AddModuleExport(ctx, m, "decode");
@@ -364,4 +364,12 @@ JSModuleDef* mik__cbor_init(JSContext* ctx) {
 
 // Registered explicitly in mikrojs.cpp (MIK_NewRuntime) rather than via
 // MIK_REGISTER_MODULE, which relies on __attribute__((constructor)) that
-// doesn't survive static library linking into Node.js addons.
+// doesn't survive static library linking into Node.js addons. Only the
+// simulator's kv stubs import native:mikro/cbor; apps get mikro/cbor below.
+JSModuleDef* mik__cbor_init(JSContext* ctx) {
+    return mik__cbor_new_module(ctx, "native:mikro/cbor");
+}
+
+JSModuleDef* mik__cbor_load(JSContext* ctx) {
+    return mik__cbor_new_module(ctx, "mikro/cbor");
+}

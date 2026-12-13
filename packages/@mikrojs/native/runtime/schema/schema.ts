@@ -10,7 +10,7 @@
  * validate() is deliberately not re-exported: parse() is the public entry, and
  * that has been true since this module was bytecode. */
 
-import {err, ok} from 'mikro/result'
+import {err, ok} from 'native:mikro/result'
 import {validate} from 'native:mikro/schema'
 
 import type {Result} from '../result/types.ts'

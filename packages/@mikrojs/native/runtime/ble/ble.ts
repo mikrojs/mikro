@@ -1,6 +1,6 @@
 import {lazyEvent} from 'mikro/observable/lazy'
-import {err, ok} from 'mikro/result'
 import {Ble as NativeBle} from 'native:mikro/ble'
+import {err, ok} from 'native:mikro/result'
 
 import type {Result} from '../result/types.ts'
 import type {

@@ -1,50 +1,54 @@
-import {err, ok, PanicError, type Result} from 'mikro/result'
-import * as native from 'native:mikro/sys'
+import {PanicError, type Result} from 'mikro/result'
+import {err, ok} from 'native:mikro/result'
+import {
+  app,
+  board,
+  deviceId,
+  deviceName as nativeDeviceName,
+  firmware,
+  gc,
+  getWakeupCause,
+  jsMemoryUsage,
+  memoryUsage,
+  resetReason,
+  restart,
+  setDeviceName as nativeSetDeviceName,
+  setTime,
+  storageUsage,
+  uptime,
+  version,
+} from 'native:mikro/sys'
 
 import type {DeviceName} from './types.ts'
 
-export function uptime(): {boot: number; rtc: number} {
-  return native.uptime()
+// The rest are the native functions; their public signatures are in types.ts.
+export {
+  app,
+  board,
+  deviceId,
+  restart as exit,
+  firmware,
+  gc,
+  getWakeupCause,
+  jsMemoryUsage,
+  memoryUsage,
+  resetReason,
+  restart,
+  storageUsage,
+  uptime,
+  version,
 }
 
 export function setSystemTime(millisSinceEpoch: number): void
 export function setSystemTime(date: Date): void
 export function setSystemTime(dateOrMillisSinceEpoch: Date | number): void
 export function setSystemTime(dateOrMillisSinceEpoch: Date | number): void {
-  return native.setTime(
+  return setTime(
     dateOrMillisSinceEpoch instanceof Date
       ? dateOrMillisSinceEpoch.getTime()
       : dateOrMillisSinceEpoch,
   )
 }
-
-export function memoryUsage() {
-  return native.memoryUsage()
-}
-
-/** Bytes on the app filesystem, the partition an OTA build is downloaded and
- *  staged onto. Undefined when the platform cannot report it. */
-export function storageUsage() {
-  return native.storageUsage()
-}
-
-export function jsMemoryUsage() {
-  return native.jsMemoryUsage()
-}
-
-export function gc() {
-  return native.gc()
-}
-
-export const version: string = native.version
-
-export const board = native.board
-
-export const firmware = native.firmware
-
-export const app = native.app
-
-export const deviceId: string = native.deviceId
 
 /**
  * The device's name and the logical revision that orders renames against a
@@ -53,7 +57,7 @@ export const deviceId: string = native.deviceId
  * with no name means never named, and callers fall back to {@link deviceId}.
  */
 export function deviceName(): DeviceName {
-  const raw = native.deviceName()
+  const raw = nativeDeviceName()
   if (typeof raw !== 'string') return {rev: 0}
   try {
     const pair = JSON.parse(raw) as unknown
@@ -69,30 +73,16 @@ export function deviceName(): DeviceName {
 
 /** Persist a name pair, e.g. one adopted from a registry check-in. */
 export function setDeviceName(value: DeviceName): void {
-  native.setDeviceName(
+  nativeSetDeviceName(
     JSON.stringify(value.name === undefined ? [value.rev] : [value.rev, value.name]),
   )
-}
-
-export const resetReason = native.resetReason
-
-export function restart(): never {
-  return native.restart() as never
-}
-
-export function getWakeupCause(): string {
-  return native.getWakeupCause()
-}
-
-export function exit(_exitCode?: number): never {
-  return native.restart() as never
 }
 
 export function panic(message: string): never {
   throw new PanicError(message)
 }
 
-const buildDate = new Date(native.firmware.date)
+const buildDate = new Date(firmware.date)
 
 export class MonotonicTimestamp {
   readonly uptimeMs: number
