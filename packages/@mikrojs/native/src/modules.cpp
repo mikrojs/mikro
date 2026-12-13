@@ -171,6 +171,10 @@ static JSModuleDef* mik_module_load_from_fs(JSContext* ctx, const char* module_n
     if (!is_json && !is_txt && mik_rt && mik_rt->preprocess_fn) {
         pp_source = mik_rt->preprocess_fn(module_name, (char*)dbuf.buf, dbuf.size - 1, &pp_len,
                                           mik_rt->preprocess_opaque);
+        if (!pp_source && JS_HasException(ctx)) {
+            dbuf_free(&dbuf);
+            return NULL;
+        }
     }
 
     const char* eval_source = pp_source ? pp_source : (char*)dbuf.buf;

@@ -1136,6 +1136,7 @@ JSValue MIK_EvalModuleContent(JSContext* ctx, const char* filename, const char* 
     if (mik_rt && mik_rt->preprocess_fn) {
         pp_source =
             mik_rt->preprocess_fn(filename, content, len, &pp_len, mik_rt->preprocess_opaque);
+        if (!pp_source && JS_HasException(ctx)) return JS_EXCEPTION;
     }
     const char* eval_src = pp_source ? pp_source : content;
     size_t eval_len = pp_source ? pp_len : len;
@@ -1281,6 +1282,10 @@ JSValue MIK_EvalModule(JSContext* ctx, const char* filename, bool is_main) {
         if (mik_rt && mik_rt->preprocess_fn) {
             pp_source = mik_rt->preprocess_fn(filename, src, src_len, &pp_len,
                                               mik_rt->preprocess_opaque);
+            if (!pp_source && JS_HasException(ctx)) {
+                dbuf_free(&dbuf);
+                return JS_EXCEPTION;
+            }
         }
         const char* eval_src = pp_source ? pp_source : src;
         size_t eval_len = pp_source ? pp_len : src_len;

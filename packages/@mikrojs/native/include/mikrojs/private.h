@@ -183,6 +183,7 @@ struct MIKRuntime {
     std::unordered_map<std::string, std::unordered_set<std::string>> module_importers;
     /* Optional preprocessor called on module source before compilation.
      * Returns a malloc'd string (caller frees), or NULL to use original source.
+     * To fail the load, throw on the runtime's context and return NULL.
      * Used by the Node.js addon to strip TypeScript types. */
     char* (*preprocess_fn)(const char* filename, const char* source, size_t source_len,
                            size_t* out_len, void* opaque) = nullptr;
