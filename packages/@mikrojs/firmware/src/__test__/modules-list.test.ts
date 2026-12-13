@@ -20,7 +20,6 @@ function run(list: string, ...args: string[]): string[] {
 
 const deviceBytecode = [
   'abort',
-  'cbor',
   'env',
   'result',
   'schema',
@@ -33,8 +32,6 @@ const deviceBytecode = [
   'observable',
   'observable/lazy',
   'ota',
-  'ota/client',
-  'ota/config',
   'reader',
   'sleep',
   'sntp',
@@ -42,7 +39,6 @@ const deviceBytecode = [
   'stream',
   'sys',
   'udp',
-  'watchdog',
 ]
 
 const deviceNative = [

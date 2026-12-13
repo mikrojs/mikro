@@ -9,7 +9,7 @@
  * lazy-load efficiency.
  */
 
-import {err, ok} from 'mikro/result'
+import {err, ok} from 'native:mikro/result'
 
 import type {Result} from '../result/types.ts'
 

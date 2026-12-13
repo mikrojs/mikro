@@ -1,68 +1,30 @@
-import {err, ok} from 'mikro/result'
-import * as native from 'native:mikro/fs'
+import {open} from 'native:mikro/fs'
+import {err, ok} from 'native:mikro/result'
 
 import type {Result} from '../result/types.ts'
-import type {
-  DirEntry,
-  FSError,
-  MkdirOptions,
-  ReadStreamOptions,
-  StatResult,
-  WriteFileOptions,
-} from './types.ts'
+import type {FSError, ReadStreamOptions} from './types.ts'
 
-// native:mikro/fs emits typed FSError variants directly (see mik__fs_err_result in
-// src/fs.cpp), including the `path` field for path-level operations. These
-// wrappers are thin pass-throughs that only exist to expose a typed public
-// API surface for mikrojs/fs.
-
-export function readFile(path: string): Result<Uint8Array, FSError>
-export function readFile(path: string, encoding: 'utf-8'): Result<string, FSError>
-export function readFile(path: string, encoding?: 'utf-8'): Result<Uint8Array | string, FSError> {
-  return encoding ? native.readFile(path, encoding) : native.readFile(path)
-}
-
-export function writeFile(
-  path: string,
-  contents: string | Uint8Array,
-  options?: WriteFileOptions,
-): Result<void, FSError> {
-  return typeof contents === 'string'
-    ? native.writeFile(path, contents, options)
-    : native.writeFile(path, contents, options)
-}
-
-export function stat(path: string): Result<StatResult, FSError> {
-  return native.stat(path)
-}
-
-export function readDir(path: string): Result<DirEntry[], FSError> {
-  return native.readDir(path)
-}
-
-export function unlink(path: string): Result<void, FSError> {
-  return native.unlink(path)
-}
-
-export function rename(from: string, to: string): Result<void, FSError> {
-  return native.rename(from, to)
-}
-
-export function mkdir(path: string, options?: MkdirOptions): Result<void, FSError> {
-  return native.mkdir(path, options)
-}
-
-export function rmdir(path: string): Result<void, FSError> {
-  return native.rmdir(path)
-}
-
-export const exists = native.exists
+// native:mikro/fs emits typed FSError variants directly (see mik__fs_err_result
+// in src/fs.cpp), including the `path` field for path-level operations, so the
+// path operations are the native functions. The public signatures are in
+// types.ts.
+export {
+  exists,
+  mkdir,
+  readDir,
+  readFile,
+  rename,
+  rmdir,
+  stat,
+  unlink,
+  writeFile,
+} from 'native:mikro/fs'
 
 export function readStream(
   path: string,
   options?: ReadStreamOptions,
 ): Result<AsyncIterable<Result<Uint8Array, FSError>>, FSError> {
-  const openResult = native.open(path)
+  const openResult = open(path)
   if (!openResult.ok) return openResult
   const fh = openResult.value
   const chunkSize = options?.chunkSize ?? 512

@@ -3,6 +3,8 @@
 // tests can inject a fake native module (mirrors http/native.ts for the client).
 
 import {makeResponse, RequestError} from 'mikro/http/helpers'
+// mikro/result, not native:mikro/result: the mikro package takes its
+// mikro/http/server types from this file and cannot resolve native:* imports.
 import {err, ok} from 'mikro/result'
 
 import type {Result} from '../result/types.ts'

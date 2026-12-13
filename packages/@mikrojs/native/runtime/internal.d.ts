@@ -11,10 +11,6 @@ declare module 'mikro/kv/shared' {
   export {KVError, makeCreateValue, mapKvError, type NativeKvFns} from './kv/shared.ts'
 }
 
-declare module 'mikro/ota/config' {
-  export {config} from './ota/config.ts'
-}
-
 declare module 'mikro/observable/lazy' {
   export {lazyEvent} from './observable/lazy.ts'
 }
@@ -159,10 +155,6 @@ declare module 'native:mikro/stdio' {
     setHandler(handler: (data: Uint8Array) => void): void
     clearHandler(): void
   }
-}
-
-declare module 'native:mikro/watchdog' {
-  export function feed(): void
 }
 
 declare module 'native:mikro/sleep' {

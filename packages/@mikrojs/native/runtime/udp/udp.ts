@@ -1,5 +1,5 @@
-import {ok} from 'mikro/result'
 import {Observable} from 'native:mikro/observable'
+import {ok} from 'native:mikro/result'
 import {bind as nativeBind, type NativeUdpSocket} from 'native:mikro/udp'
 
 import type {Subscriber} from '../observable/types.ts'

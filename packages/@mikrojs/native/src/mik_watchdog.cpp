@@ -143,7 +143,7 @@ void mik__watchdog_pause_end(MIKRuntime* mik_rt) {
     mik_rt->feed_last_us = now;
 }
 
-/* ── native:mikro/watchdog ──────────────────────────────────────────── */
+/* ── mikro/watchdog ─────────────────────────────────────────────────── */
 
 static JSValue mik__watchdog_feed(JSContext* ctx, JSValueConst this_val, int argc,
                                   JSValueConst* argv) {
@@ -158,12 +158,16 @@ static JSValue mik__watchdog_feed(JSContext* ctx, JSValueConst this_val, int arg
 }
 
 static int mik__watchdog_module_init(JSContext* ctx, JSModuleDef* m) {
-    JS_SetModuleExport(ctx, m, "feed", JS_NewCFunction(ctx, mik__watchdog_feed, "feed", 0));
+    JSValue watchdog = JS_NewObject(ctx);
+    if (JS_IsException(watchdog)) return -1;
+    JS_SetPropertyStr(ctx, watchdog, "feed", JS_NewCFunction(ctx, mik__watchdog_feed, "feed", 0));
+    JS_SetModuleExport(ctx, m, "watchdog", watchdog);
     return 0;
 }
 
-void mik__watchdog_init(JSContext* ctx) {
-    JSModuleDef* m = JS_NewCModule(ctx, "native:mikro/watchdog", mik__watchdog_module_init);
-    if (!m) return;
-    JS_AddModuleExport(ctx, m, "feed");
+JSModuleDef* mik__watchdog_load(JSContext* ctx) {
+    JSModuleDef* m = JS_NewCModule(ctx, "mikro/watchdog", mik__watchdog_module_init);
+    if (!m) return nullptr;
+    JS_AddModuleExport(ctx, m, "watchdog");
+    return m;
 }

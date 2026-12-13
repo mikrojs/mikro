@@ -2,7 +2,7 @@
   "$comment": "Single source of truth for builtin runtime modules. Read by both CMake builds, the mikro CLI, the tsconfig preset emitter and the simulator tests. The fields are documented at the top of scripts/modules-list.js. Order matters.",
   "modules": [
     {"name": "abort", "public": false},
-    {"name": "cbor"},
+    {"name": "cbor", "bytecode": false},
     {"name": "env"},
     {"name": "result"},
     {"name": "schema"},
@@ -15,8 +15,7 @@
     {"name": "observable"},
     {"name": "observable/lazy", "public": false},
     {"name": "ota", "native": "ota"},
-    {"name": "ota/client", "native": "ota_client"},
-    {"name": "ota/config", "public": false},
+    {"name": "ota/client", "bytecode": false, "native": "ota_client"},
     {"name": "reader"},
     {"name": "sleep", "native": "sleep"},
     {"name": "sntp", "native": "sntp"},
@@ -24,7 +23,7 @@
     {"name": "stream"},
     {"name": "sys"},
     {"name": "udp"},
-    {"name": "watchdog"},
+    {"name": "watchdog", "bytecode": false},
     {"name": "ble", "native": "ble", "feature": "ble", "when": "ble"},
     {
       "name": "matter",

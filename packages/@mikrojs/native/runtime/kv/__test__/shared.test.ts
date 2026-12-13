@@ -64,7 +64,7 @@ describe('read failures', () => {
 
   it('keeps the stored value when the read succeeded but a handler throws', () => {
     // The value decoded fine, so nothing about it is corrupt: a throw from
-    // parse() or from onReadError must not be read as the corruption marker.
+    // validate() or from onReadError must not be read as the corruption marker.
     const {native, removed} = recordingNative(() => 42)
     const createValue = makeCreateValue(native)
     const v = createValue('k', {
@@ -111,6 +111,27 @@ describe('delete', () => {
   it('set(undefined) returns the same failure as delete()', () => {
     const v = valueWithRemove(false)
     expect(v.set(undefined)).toEqual(v.delete())
+  })
+})
+
+describe('schema', () => {
+  it('set() returns ValidationFailed with message and path on a mismatch', () => {
+    const written: unknown[] = []
+    const native = {
+      ...fakeNative({ok: true}),
+      set: (_k: string, v: unknown) => (written.push(v), {ok: true} as const),
+    }
+    const v = makeCreateValue(native)('k', {schema: string()}) as {
+      set: (x: unknown) => {ok: boolean; error?: unknown}
+    }
+    const result = v.set(42)
+    expect(result.ok).toBe(false)
+    expect(result.error).toEqual({
+      name: 'ValidationFailed',
+      message: 'expected string, got number',
+      path: '',
+    })
+    expect(written).toEqual([])
   })
 })
 

@@ -1,6 +1,6 @@
 import {KVError, makeCreateValue, mapKvError} from 'mikro/kv/shared'
-import {err, ok} from 'mikro/result'
 import {clear, get, info, remove, set, sysClear} from 'native:mikro/nvs_kv'
+import {err, ok} from 'native:mikro/result'
 
 import type {Result} from '../result/types.ts'
 import type {KVError as KVErrorType, NvsStorage} from './types.ts'
