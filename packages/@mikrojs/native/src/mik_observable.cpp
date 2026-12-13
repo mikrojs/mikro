@@ -810,6 +810,7 @@ static JSValue from_promise_subscribe(JSContext* ctx, JSValueConst this_val, int
     JSValue then_handler =
         JS_NewCFunctionData(ctx, from_promise_on_resolve, 1, 0, 1, &subscriber_dup);
     JS_FreeValue(ctx, subscriber_dup);
+    if (JS_IsException(then_handler)) return JS_EXCEPTION;
 
     JSAtom then_atom = JS_NewAtom(ctx, "then");
     MIKValue ret(ctx, JS_Invoke(ctx, c->promise, then_atom, 1, &then_handler));
@@ -1077,7 +1078,7 @@ static JSValue observable_with_emitters(JSContext* ctx, JSValueConst this_val, i
 
 /* ── Operators (mikro/observable/operators) ─────────────────────────── */
 
-static void ensure_protos(JSContext* ctx);
+static int ensure_protos(JSContext* ctx);
 
 /* Each factory (map(fn), take(n), ...) validates its arguments and returns
  * an operator function whose func_data holds them; applying it to a source
@@ -1853,7 +1854,7 @@ static JSValue pipe_factory(JSContext* ctx, JSValueConst this_val, int argc, JSV
 }
 
 static int operators_module_init(JSContext* ctx, JSModuleDef* m) {
-    ensure_protos(ctx);
+    if (ensure_protos(ctx) < 0) return -1;
     for (int kind = OP_MAP; kind < OP_TAKE_WHILE; kind++) {
         const char* name = op_names[kind];
         JS_SetModuleExport(
@@ -1877,30 +1878,37 @@ static const JSCFunctionListEntry observable_proto_funcs[] = {
  * import of either module: operators create Observables without the
  * observable module ever being imported. The classes themselves are
  * registered by mik__observable_init below. */
-static void ensure_protos(JSContext* ctx) {
+static int ensure_protos(JSContext* ctx) {
     MIKValue existing(ctx, JS_GetClassProto(ctx, observable_class_id));
-    if (JS_IsObject(existing.get())) return;
+    if (JS_IsObject(existing.get())) return 0;
 
+    /* The observable proto is set last, so a failure here retries next time. */
     JSValue subscriber_proto = JS_NewObject(ctx);
+    if (JS_IsException(subscriber_proto)) return -1;
     JS_SetPropertyFunctionList(ctx, subscriber_proto, subscriber_proto_funcs,
                                sizeof(subscriber_proto_funcs) /
                                    sizeof(subscriber_proto_funcs[0]));
     JS_SetClassProto(ctx, subscriber_class_id, subscriber_proto);
 
     JSValue subscription_proto = JS_NewObject(ctx);
+    if (JS_IsException(subscription_proto)) return -1;
     JS_SetPropertyFunctionList(ctx, subscription_proto, subscription_proto_funcs,
                                sizeof(subscription_proto_funcs) /
                                    sizeof(subscription_proto_funcs[0]));
     JS_SetClassProto(ctx, subscription_class_id, subscription_proto);
 
     JSValue obs_proto = JS_NewObject(ctx);
+    if (JS_IsException(obs_proto)) return -1;
     JS_SetPropertyFunctionList(ctx, obs_proto, observable_proto_funcs,
                                sizeof(observable_proto_funcs) /
                                    sizeof(observable_proto_funcs[0]));
-    JS_SetClassProto(ctx, observable_class_id, obs_proto);
 
     JSValue obs_ctor = JS_NewCFunction2(ctx, observable_constructor, "Observable", 1,
                                         JS_CFUNC_constructor, 0);
+    if (JS_IsException(obs_ctor)) {
+        JS_FreeValue(ctx, obs_proto);
+        return -1;
+    }
     JS_SetConstructor(ctx, obs_ctor, obs_proto);
 
     JS_DefinePropertyValueStr(
@@ -1908,10 +1916,12 @@ static void ensure_protos(JSContext* ctx) {
         JS_NewCFunction(ctx, observable_with_emitters, "withEmitters", 0), JS_PROP_C_W_E);
     /* The prototype keeps the constructor reachable (proto.constructor). */
     JS_FreeValue(ctx, obs_ctor);
+    JS_SetClassProto(ctx, observable_class_id, obs_proto);
+    return 0;
 }
 
 static int observable_module_init(JSContext* ctx, JSModuleDef* m) {
-    ensure_protos(ctx);
+    if (ensure_protos(ctx) < 0) return -1;
     MIKValue obs_proto(ctx, JS_GetClassProto(ctx, observable_class_id));
     JSValue obs_ctor = JS_GetPropertyStr(ctx, obs_proto.get(), "constructor");
     JS_SetModuleExport(ctx, m, "Observable", obs_ctor);
@@ -1937,7 +1947,7 @@ JSModuleDef* mik__observable_operators_load(JSContext* ctx) {
 int mik__observable_multicast_new(JSContext* ctx, JSValue* observable, JSValue* next,
                                   JSValue* complete) {
     /* A C module can hand out an Observable before any JS imports mikro/observable. */
-    ensure_protos(ctx);
+    if (ensure_protos(ctx) < 0) return -1;
     return multicast_new(ctx, observable, next, complete);
 }
 
