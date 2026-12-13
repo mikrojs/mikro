@@ -6,6 +6,7 @@
 
 #include "mikrojs/cbor_helpers.h"
 #include "mikrojs/mikrojs.h"
+#include "mikrojs/private.h"
 #include "mikrojs/utils.h"
 #include "mikrojs/value.h"
 
@@ -56,7 +57,20 @@ int mik__cbor_encode_value(JSContext* ctx, nanocbor_encoder_t* enc, JSValue val,
             size_t len = 0;
             const char* str = JS_ToCStringLen(ctx, &len, val);
             if (!str) return -1;
-            nanocbor_put_tstrn(enc, str, len);
+            if (mik__utf8_has_lone_surrogate((const uint8_t*)str, len)) {
+                /* A CBOR text string must be valid UTF-8. */
+                uint8_t* fixed = static_cast<uint8_t*>(js_malloc(ctx, len ? len : 1));
+                if (!fixed) {
+                    JS_FreeCString(ctx, str);
+                    return -1;
+                }
+                memcpy(fixed, str, len);
+                mik__utf8_replace_lone_surrogates(fixed, len);
+                nanocbor_put_tstrn(enc, (const char*)fixed, len);
+                js_free(ctx, fixed);
+            } else {
+                nanocbor_put_tstrn(enc, str, len);
+            }
             JS_FreeCString(ctx, str);
             return 0;
         }

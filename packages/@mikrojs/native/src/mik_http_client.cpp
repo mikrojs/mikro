@@ -418,25 +418,32 @@ void hc_drain_finalize(JSContext* ctx, JSValue st) {
         return;
     }
 
-    /* Invalid UTF-8 is repaired the way this runtime's TextDecoder does it (U+FFFD per bad
-     * byte), so text() and json() match TextDecoder.decode(). */
+    /* Invalid UTF-8 is repaired and a leading BOM dropped the way this runtime's
+     * TextDecoder does it, so text() and json() match TextDecoder.decode(). */
     size_t tail = 0;
-    size_t fixed_len = mik__utf8_replace(buf, total, false, nullptr, &tail);
-    if (fixed_len != total) {
+    bool replaced = false;
+    size_t fixed_len = mik__utf8_replace(buf, total, false, nullptr, &tail, &replaced);
+    if (replaced) {
         uint8_t* fixed = static_cast<uint8_t*>(js_malloc(ctx, fixed_len + 1));
         if (!fixed) {
             js_free(ctx, buf);
             hc_drain_reject_exception(ctx, st);
             return;
         }
-        mik__utf8_replace(buf, total, false, fixed, &tail);
+        mik__utf8_replace(buf, total, false, fixed, &tail, &replaced);
         js_free(ctx, buf);
         buf = fixed;
         total = fixed_len;
     }
+    const char* text_start = reinterpret_cast<const char*>(buf);
+    size_t text_len = total;
+    if (total >= 3 && buf[0] == 0xEF && buf[1] == 0xBB && buf[2] == 0xBF) {
+        text_start += 3;
+        text_len -= 3;
+    }
 
     if (mode == DRAIN_TEXT) {
-        JSValue text = JS_NewStringLen(ctx, reinterpret_cast<const char*>(buf), total);
+        JSValue text = JS_NewStringLen(ctx, text_start, text_len);
         js_free(ctx, buf);
         if (JS_IsException(text)) {
             hc_drain_reject_exception(ctx, st);
@@ -445,7 +452,7 @@ void hc_drain_finalize(JSContext* ctx, JSValue st) {
         settled = mik__result_ok(ctx, text);
     } else {
         buf[total] = 0;
-        JSValue parsed = JS_ParseJSON(ctx, reinterpret_cast<const char*>(buf), total, "<json>");
+        JSValue parsed = JS_ParseJSON(ctx, text_start, text_len, "<json>");
         js_free(ctx, buf);
         if (JS_IsException(parsed)) {
             MIKValue exc(ctx, JS_GetException(ctx));
