@@ -115,7 +115,7 @@ mikro flash
 | `--from URL`          | URL of a `.tar.gz` firmware archive created by [`mikro fw pack`](#mikro-fw-pack), flashed as it is                                                                                                                                                                                               |
 | `--baud BAUD`         | Baud rate for flashing (default: `460800`)                                                                                                                                                                                                                                                       |
 | `-y, --yes`           | Skip confirmation prompt                                                                                                                                                                                                                                                                         |
-| `--force`             | Flash over custom firmware, or when the new partition table shrinks the app filesystem and erases its files. Skips reading the device first, so it drops the board name on a generic-firmware device and flashes the full image when `--features` is omitted                                     |
+| `--force`             | Flash over custom firmware, or when the new partition table moves or shrinks the app filesystem, which erases its files. Skips reading the device first, so it drops the board name on a generic-firmware device and flashes the full image when `--features` is omitted                         |
 
 When `--board` is omitted, `mikro flash` picks the board in this order:
 
@@ -196,7 +196,7 @@ mikro fw build
 | `--image IMAGE` | Build only this image (`full` or a [leaner image](/develop/creating-boards#leaner-images)) and keep other images. A bare `--image` prompts or lists images. Refused on boards that run the generic firmware      |
 | `--parallel N`  | Build up to N images at once across all boards (for example `--parallel 4`). Logs write beside each build folder, for example `.mikro/build-fw+no-ble.log` for the board at `.`. On failure, no new builds start |
 | `--flash`       | Flash the built image after building. Requires a single board (`--board` in multi-board packages) and `--image` when the board has leaner images                                                                 |
-| `--force`       | With `--flash`, flash over custom firmware, or when the new partition table shrinks the app filesystem and erases its files                                                                                      |
+| `--force`       | With `--flash`, flash over custom firmware, or when the new partition table moves or shrinks the app filesystem, which erases its files                                                                          |
 
 ### mikro fw list
 

@@ -282,12 +282,79 @@ describe('resolveFlashPlan', () => {
     expect(plan.warnings).toEqual([])
   })
 
+  it('blanks the superblocks of a moved filesystem, so the firmware formats it', async () => {
+    const table = Buffer.from(GENERIC_TABLE)
+    table.writeUInt32LE(0x2e0000, 3 * 32 + 4)
+    table.writeUInt32LE(0x120000, 3 * 32 + 8)
+    await firmware(table)
+    device('4MB')
+    const plan = await planFor({port: '/dev/tty.fixture'})
+    expect(plan.flasherArgs.files.map((f) => f.address)).toEqual([0x0, 0x8000, 0x10000, 0x2e0000])
+    expect(await fs.readFile(plan.flasherArgs.files[3]!.filename)).toEqual(
+      Buffer.alloc(0x2000, 0xff),
+    )
+    expect(plan.warnings).toEqual([
+      "This firmware moves the app filesystem, so it is reformatted and the app's files are lost. " +
+        'Deploy the app again after flashing.',
+    ])
+  })
+
+  it('blanks the superblocks of a shrunk filesystem too', async () => {
+    const table = Buffer.from(GENERIC_TABLE)
+    table.writeUInt32LE(0x100000, 3 * 32 + 8)
+    await firmware(table)
+    // A flash esptool cannot size, so the table is flashed as built
+    device(undefined)
+    const plan = await planFor({port: '/dev/tty.fixture'})
+    expect(plan.flasherArgs.files.map((f) => f.address)).toEqual([0x0, 0x8000, 0x10000, 0x290000])
+    expect(plan.warnings).toEqual([
+      expect.stringMatching(/^This firmware shrinks the app filesystem/),
+    ])
+  })
+
+  it('erases nothing when the new table has no filesystem', async () => {
+    await firmware(GENERIC_TABLE.subarray(0, 3 * 32))
+    device('4MB')
+    const plan = await planFor({port: '/dev/tty.fixture'})
+    expect(plan.flasherArgs.files.map((f) => f.address)).toEqual([0x0, 0x8000, 0x10000])
+    expect(plan.warnings).toEqual([])
+  })
+
+  it('leaves a filesystem alone when the table only grows it', async () => {
+    device('8MB')
+    const plan = await planFor({port: '/dev/tty.fixture'})
+    expect(plan.flasherArgs.files.map((f) => f.address)).toEqual([0x0, 0x8000, 0x10000])
+    expect(plan.warnings).toEqual([])
+  })
+
+  it("erases nothing when the device's table can't be read", async () => {
+    const table = Buffer.from(GENERIC_TABLE)
+    table.writeUInt32LE(0x2e0000, 3 * 32 + 4)
+    await firmware(table)
+    execFile.mockImplementation((_file: string, _args: string[], cb: (err: Error) => void) =>
+      cb(new Error('No serial data received')),
+    )
+    const plan = await planFor({port: '/dev/tty.fixture', chip: 'esp32c6'})
+    expect(plan.flasherArgs.files.map((f) => f.address)).toEqual([0x0, 0x8000, 0x10000])
+    expect(plan.warnings).toEqual([])
+  })
+
   it('leaves a --build-dir build as it was built', async () => {
     device('8MB')
     const plan = await planFor({port: '/dev/tty.fixture', buildDir: dir})
-    expect(execFile).not.toHaveBeenCalled()
     expect(plan.flasherArgs.flashSize).toBe('4MB')
     expect(plan.filesystemSize).toBe(0x170000)
+    expect(plan.flasherArgs.files.map((f) => f.address)).toEqual([0x0, 0x8000, 0x10000])
+  })
+
+  it('blanks the superblocks when a --build-dir build moves the filesystem', async () => {
+    const table = Buffer.from(GENERIC_TABLE)
+    table.writeUInt32LE(0x2e0000, 3 * 32 + 4)
+    table.writeUInt32LE(0x120000, 3 * 32 + 8)
+    await firmware(table)
+    device('4MB')
+    const plan = await planFor({port: '/dev/tty.fixture', buildDir: dir})
+    expect(plan.flasherArgs.files.map((f) => f.address)).toEqual([0x0, 0x8000, 0x10000, 0x2e0000])
   })
 
   it("grows a board package's image on a variant with more flash", async () => {
