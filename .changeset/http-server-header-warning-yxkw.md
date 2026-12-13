@@ -1,1 +1,0 @@
-The HTTP server warns when a streamed response body reads `req.headers`. The lookup still gets `undefined`, because ESP-IDF drops the request headers once it sends the response headers. Read the headers you need in the handler, before you return the body.

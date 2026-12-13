@@ -1,5 +1,133 @@
 # Changelog
 
+## 0.24.0 (2026-12-13)
+
+### Breaking changes
+
+- **cli:** trace static file usage instead of deploying static folder ([#550](https://github.com/mikrojs/mikro/pull/550))
+
+  The build no longer deploys a whole `static/` folder. It deploys each file the app reads with `readFile` or `readStream` from `mikro/fs`, when the path is a relative string, or `import.meta.dirname` followed by a string. A file read by a path made at runtime, such as `` `${import.meta.dirname}/static/${name}` ``, is no longer on the device. List those files in `build.include`:
+
+  ```ts
+  export default defineConfig({
+    build: {include: ['app/static/**']},
+  })
+  ```
+
+  The recommended ESLint config warns about these reads with `@mikrojs/no-untraced-file-read`. The build now also fails when a file that the app reads by a known path is missing.
+
+  In a bundled app (`build.bundle`), `import.meta.dirname` in a module is now that module's own folder, as it is without bundling. It used to be the entry's folder in every module.
+- **sys:** read the app's name and version from mikro/sys ([#548](https://github.com/mikrojs/mikro/pull/548))
+
+  **Breaking:** an app can no longer import its own `package.json`: `mikro build` fails, and the recommended ESLint config reports `@mikrojs/no-package-json-import`. Read the name and version from `mikro/sys` instead:
+
+  ```ts
+  // Before
+  import pkg from '../package.json' with {type: 'json'}
+  console.log(pkg.version)
+
+  // After
+  import {app} from 'mikro/sys'
+  console.log(app.version)
+  ```
+
+  `app.name` and `app.version` are `undefined` when `package.json` does not have them. No other field of `package.json` is available on the device. A dependency's `package.json` can still be imported. Custom firmware needs a rebuild against this release before apps can use `app`.
+- **firmware:** keep the deployed build in a read-only /build folder ([#543](https://github.com/mikrojs/mikro/pull/543))
+
+### Features
+
+- **cli:** add user global shell helper delegating to project local cli ([#553](https://github.com/mikrojs/mikro/pull/553))
+
+  `mikro` now works on its own inside a project, without `npx` or `pn` before it. Install the shell helper once, from any project:
+
+  ```sh
+  npx mikro shell install
+  ```
+
+  The command also prints one line for the shell's startup file, which turns on completion. A completion file installed by hand with `mikro completion <shell>` can be deleted.
+
+  A globally installed `mikro` now runs the project's own `mikro` inside a project, so an old global install no longer fails in projects that need a newer version.
+- **matter:** let apps run as Matter accessories ([#551](https://github.com/mikrojs/mikro/pull/551))
+
+  New `mikro/matter` module, in a new Matter image for the ESP32-C5, ESP32-C6 and ESP32-S3 (`pn mikro flash --features matter`). See the [docs](https://mikrojs.dev/api/matter) and the [matter-light example](https://github.com/mikrojs/mikro/tree/main/examples/matter-light).
+- **eslint-plugin:** add prefer-ts-extension rule ([#535](https://github.com/mikrojs/mikro/pull/535))
+
+### Bug fixes
+
+- **flash:** erase the app filesystem when partition layout changes ([#566](https://github.com/mikrojs/mikro/pull/566))
+- **cli:** make mikro through the shell helper find package bins ([#565](https://github.com/mikrojs/mikro/pull/565))
+- **udp:** reject ports past 65535 instead of wrapping them ([61e9ddf6](https://github.com/mikrojs/mikro/commit/61e9ddf6b301c3c28e9199cd446e1f8f414ba565))
+
+  In `mikro/udp`, a port past 65535 makes `bind()` throw a RangeError and `send()` a TypeError. Port 70000 used to become port 4464.
+- **wifi:** get credential lengths right and range-check TX power ([1abef5dc](https://github.com/mikrojs/mikro/commit/1abef5dcfb255739babb519010172f1aa8b7ca57))
+
+  WiFi networks with a 32-byte SSID or a 64-digit hex password connect; the last character was cut off. A longer SSID or password, which could never match, now fails with `ConfigFailed` from `wifi.connect()` and `ApStartFailed` from `wifi.ap.start()`. `wifi.connect({txPower})` fails with `SetFailed` outside 2 to 21 dBm.
+- **http:** stop a restarted server panicking on a request still in flight ([aa0f6565](https://github.com/mikrojs/mikro/commit/aa0f6565ce4098ff53af8e13e4ffa3df2dc057f5))
+- **http:** warn when a streamed body reads a request header ([8d90ce4c](https://github.com/mikrojs/mikro/commit/8d90ce4c5783f47f2d1739c10d7cd63405b4b8e8))
+
+  The HTTP server warns when a streamed response body reads `req.headers`. The lookup still gets `undefined`, because ESP-IDF drops the request headers once it sends the response headers. Read the headers you need in the handler, before you return the body.
+- **firmware:** fix sleep range checks, scan status, http chunks, uart reads and BLE listeners ([64c86f36](https://github.com/mikrojs/mikro/commit/64c86f368f3853f2e1bb5b15f2a60964e2bf6154))
+
+  `deepSleep()` throws a RangeError for a timer that is NaN or infinite, and for a wake-up GPIO that the chip does not have.
+- **native:** check allocations in observables and the test runner ([15c86c11](https://github.com/mikrojs/mikro/commit/15c86c11c987134d50f0d722285db65b3a9ba25e))
+- **wifi:** stop a connect retry from reconnecting after disconnect() ([4807f809](https://github.com/mikrojs/mikro/commit/4807f8097a29c0bbaeab3f807cd5a18211052a6a))
+
+  `wifi.disconnect()` cancels a `connect()` that waits to retry. The pending `connect()` resolves with the error of its last attempt, instead of trying again after the delay.
+- **native:** follow WHATWG for lone surrogates, the BOM and invalid UTF-8 ([572cffc9](https://github.com/mikrojs/mikro/commit/572cffc992d7bc905b722836b21dd4187d1d1e7a))
+
+  `TextDecoder` follows the WHATWG Encoding standard. It replaces each invalid UTF-8 sequence with one U+FFFD, where it used to write one for each byte, and drops a byte-order mark at the start of the text. `TextEncoder` and CBOR encode a lone surrogate as U+FFFD. The `text()` and `json()` methods of an HTTP response do the same, so `json()` now accepts a body that starts with a byte-order mark. `new TextEncoder().encode()` with no argument returns an empty `Uint8Array`.
+- **native:** import .json and .txt files as values, not template literals ([f22b450f](https://github.com/mikrojs/mikro/commit/f22b450fb3a72fb233534ecd3afcec4306311ecb))
+
+  `.json` and `.txt` imports keep their content as written. Backslashes, backticks and `${` in these files were read as escapes or template expressions.
+- **native:** stop the Node addon crashing on disposal, RPC and preprocessor errors ([60a9adf3](https://github.com/mikrojs/mikro/commit/60a9adf3be553bbd37b8cf8fee8aabf707a36c5f))
+- **native:** keep the simulator running after a REPL error ([0d7eb29a](https://github.com/mikrojs/mikro/commit/0d7eb29a5acb0c788646921276ea2d42d149af0a))
+- **native:** stop leaving exceptions pending after a normal return ([28c4e043](https://github.com/mikrojs/mikro/commit/28c4e043644b1e3942fc65b5347b01e392d0d486))
+
+  `request()` rejects with a TypeError when `body` is not a string or a `Uint8Array`. An `ArrayBuffer` body used to be dropped without an error. `undefined` and `null` still mean no body.
+- **native:** stop app-reachable overflows in decode, paths, inspect, uart and http ([846db352](https://github.com/mikrojs/mikro/commit/846db35282b8c8ff0da4e9fac2129c13a8671d39))
+
+  The console and `inspect` show at most 10 levels of nesting, also when you ask for `Infinity`, and at most 100 items of an array, typed array, `Map` or `Set`, followed by a count of the rest, such as `... 200 more items`.
+- **ota:** refuse re-entrant watch() and fix own-transport config and finish() ([9856bd26](https://github.com/mikrojs/mikro/commit/9856bd26760a7299d1259bdad712ab5f7164efd6))
+- **native:** fix crashes and leaks that app code can trigger ([c5b0a6ea](https://github.com/mikrojs/mikro/commit/c5b0a6ea068b7fc535807a237940513bd45ddc93))
+- **http:** make cancel() wake blocked requests and plug a headers promise leak ([#560](https://github.com/mikrojs/mikro/pull/560))
+- **cli:** label boot figures as free RAM and show MB with two decimals ([#557](https://github.com/mikrojs/mikro/pull/557))
+- **native:** reject module paths too long for import.meta ([#556](https://github.com/mikrojs/mikro/pull/556))
+- **config:** export full WifiCountryCode union from mikro ([#554](https://github.com/mikrojs/mikro/pull/554))
+- **cli:** fix issue with picking a leaner image when full image is missing ([#549](https://github.com/mikrojs/mikro/pull/549))
+- **gpio:** refuse flash and PSRAM pins instead of crashing ([#546](https://github.com/mikrojs/mikro/pull/546))
+- **cli:** keep console.log in production builds by default ([#542](https://github.com/mikrojs/mikro/pull/542))
+- **tsconfig:** allow .ts extensions in app imports ([#523](https://github.com/mikrojs/mikro/pull/523))
+- **cli:** require apps to be esm ([#522](https://github.com/mikrojs/mikro/pull/522))
+- **firmware:** stop timers firing up to a tick late ([#521](https://github.com/mikrojs/mikro/pull/521))
+- **test:** build the watchdog test on dual-core chips ([#520](https://github.com/mikrojs/mikro/pull/520))
+- **firmware:** avoid freezing on log lines when no attached USB reader ([#517](https://github.com/mikrojs/mikro/pull/517))
+
+### Performance
+
+- **native:** serve mikro/ota and mikro/env from C ([#562](https://github.com/mikrojs/mikro/pull/562))
+- **native:** shrink builtin bytecode and replace TS wrappers with C ([#561](https://github.com/mikrojs/mikro/pull/561))
+- **firmware:** build mbedTLS as a TLS client only ([#531](https://github.com/mikrojs/mikro/pull/531))
+- **firmware:** run event loop without waiting for next tick ([#519](https://github.com/mikrojs/mikro/pull/519))
+- **console:** drop per-line fsync and char-by-char line building ([#518](https://github.com/mikrojs/mikro/pull/518))
+
+### Other
+
+- **ota:** fix clang-tidy error in OTA module test ([#564](https://github.com/mikrojs/mikro/pull/564))
+- **native:** cover pending exceptions in response close, the REPL and the addon ([429cd06d](https://github.com/mikrojs/mikro/commit/429cd06d66fbe3501f7c056377d43b775cd76503))
+- **native:** improve memory safety ([#559](https://github.com/mikrojs/mikro/pull/559))
+- **firmware:** compile only Matter clusters used by mikro/matter ([#558](https://github.com/mikrojs/mikro/pull/558))
+- fix stale API and CLI references and simplify prose ([#555](https://github.com/mikrojs/mikro/pull/555))
+- **firmware:** give the C5 a test ADC pin ([#547](https://github.com/mikrojs/mikro/pull/547))
+- **firmware:** pick chip and image when running the firmware workflow ([#545](https://github.com/mikrojs/mikro/pull/545))
+- **releaser:** add release notes from changeset(ish) files ([#544](https://github.com/mikrojs/mikro/pull/544))
+- **deps:** update dependency @swc/core to v1.16.30 ([#540](https://github.com/mikrojs/mikro/pull/540))
+- **deps:** update dependency lefthook to v2.3.1 ([#539](https://github.com/mikrojs/mikro/pull/539))
+- use .ts for relative imports ([#534](https://github.com/mikrojs/mikro/pull/534))
+- **deps:** update dependencies ([#528](https://github.com/mikrojs/mikro/pull/528))
+- **deps:** update dependency terser to v5.51.3 [security] ([#526](https://github.com/mikrojs/mikro/pull/526))
+- run pr title check on pull_request instead of pull_request_target ([#524](https://github.com/mikrojs/mikro/pull/524))
+- **prebuilds:** move darwin build off retired macos-14 runner ([#515](https://github.com/mikrojs/mikro/pull/515))
+
 ## 0.23.0 (2026-11-21)
 
 ### Breaking changes
