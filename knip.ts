@@ -120,6 +120,8 @@ const config = {
     // the export names, so nothing imports them by name
     'packages/@mikrojs/native/cmake.d.ts',
     'packages/@mikrojs/quickjs/index.d.ts',
+    // run by quickjs.cmake, not imported
+    'packages/@mikrojs/quickjs/qjsc.js',
     // todo: ideally we should run knip here too, but not sure how
     'packages/create-mikro/src/templates/**',
     // mikro.config.ts is discovered at runtime by the CLI, not imported
@@ -132,8 +134,8 @@ const config = {
   ],
   ignoreDependencies: ['unbarrelify', 'taze'],
   // zizmor and gcovr are installed system-wide (brew/uv/pipx), not via npm.
-  // xdg-open is OS-provided, used by coverage:lib:open. strip and cc are
-  // toolchain binaries shelled out to from backfill.ts and quickjs postinstall.
+  // xdg-open is OS-provided, used by coverage:lib:open. strip is a
+  // toolchain binary shelled out to from backfill.ts.
   // idf.py and eim come with ESP-IDF and EIM; `mikro idf` runs them.
   // run-clang-tidy comes with LLVM (brew, apt); tidy:lib runs it.
   ignoreBinaries: [
@@ -143,7 +145,6 @@ const config = {
     'gcovr',
     'xdg-open',
     'strip',
-    'cc',
     'idf.py',
     'eim',
     'run-clang-tidy',

@@ -82,7 +82,8 @@ The project is a pnpm workspace (pnpm 10.30.1, Node >= 24). Key areas:
 - **`packages/@mikrojs/quickjs/`** — QuickJS-NG engine wrapper package
   - `deps/quickjs/` — QuickJS-NG source (git submodule)
   - `quickjs.cmake` — Shared CMake module (dual-mode: CMake target + variable exports for ESP-IDF)
-  - `postinstall.js` — Builds `qjsc` bytecode compiler at install time
+  - `qjsc.js` — Builds the `qjsc` bytecode compiler into `bin/` when CMake configures (`quickjs.cmake` runs it), rebuilding it when the engine sources change
+  - `apply-patches.js` — Repo only (not published): syncs the submodule and applies `patches/*.patch`; the root `postinstall` and `quickjs.cmake` run it
   - `index.js` — Exports `cmakePath`, `includePath`, `qjscPath`
 - **`packages/@mikrojs/native/`** — Standalone C++ library + Node-API addon
   - `include/mikrojs/` — Public headers (`mikrojs.h`, `platform.h`, `private.h`, etc.)
@@ -129,7 +130,7 @@ ctest --test-dir build --output-on-failure
 ### Node.js / TypeScript side
 
 ```sh
-pnpm install                    # Install all workspace dependencies (builds qjsc via postinstall)
+pnpm install                    # Install all workspace dependencies (root postinstall syncs and patches QuickJS)
 pnpm dev                        # Watch mode: recompile TS, rebuild native addon, serve docs
 pnpm build                      # Build everything (C++ + TypeScript + docs)
 pnpm build:cpp                  # Build C++ only (libmikrojs.a + native addon)
@@ -203,7 +204,7 @@ A default POSIX implementation (`src/platform_posix.cpp`) is provided for deskto
 Wraps the QuickJS-NG engine source as a workspace package. Provides:
 
 - `quickjs.cmake` — Shared CMake module with include guard. For normal CMake consumers, creates a `quickjs` static library target. For ESP-IDF, exports `QUICKJS_SOURCES`, `QUICKJS_INCLUDE_DIR`, `QUICKJS_COMPILE_OPTIONS` variables.
-- `qjsc` — Bytecode compiler, built at `pnpm install` time via `postinstall.js`. Path exported as `QJSC_EXECUTABLE` in CMake and `qjscPath` in JS.
+- `qjsc` — Bytecode compiler, built on demand by `qjsc.js` when `quickjs.cmake` is configured (standalone, addon and firmware builds alike), and cached in `bin/` with a stamp of the engine sources. The package has no install script. Path exported as `QJSC_EXECUTABLE` in CMake and `qjscPath` in JS.
 
 ### ESP-IDF Component (`packages/@mikrojs/firmware/components/mikrojs/`)
 
@@ -318,7 +319,7 @@ Missing step 2 means the property exists on the internal namespace but `import {
 Runtime module bytecode headers are generated during each CMake build (both standalone lib and ESP-IDF):
 
 1. **Bundle**: `scripts/bundle-runtime.js` uses esbuild to bundle each TypeScript runtime module (`packages/@mikrojs/native/runtime/*.ts`) into a single JS file, marking `native:*` and `mikrojs/*` imports as external.
-2. **Compile**: `scripts/compile-bytecode.sh` runs `qjsc` (from `@mikrojs/quickjs` postinstall) on each bundled JS file to produce a C header with a bytecode array.
+2. **Compile**: `scripts/compile-bytecode.sh` runs `qjsc` (built by `@mikrojs/quickjs`'s `qjsc.js`) on each bundled JS file to produce a C header with a bytecode array.
 3. **Include**: `builtins.cpp` includes the generated headers from `${CMAKE_CURRENT_BINARY_DIR}/gen/`.
 
 The `qjsc` executable is built from the same QuickJS source as the runtime, guaranteeing bytecode version compatibility.

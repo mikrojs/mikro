@@ -95,7 +95,7 @@ mikro idf build flash monitor
 
 An IDE that runs CMake directly, such as the ESP-IDF extension for VS Code, must pass `MikroFirmware_DIR` too. Run `mikro idf reconfigure` once and read the `MikroFirmware_DIR` line in `.mikro/build-fw/CMakeCache.txt` (or `.mikro/build-fw-<folder>/` for a firmware project in a subfolder). Add `-DMikroFirmware_DIR=<folder>` to the IDE's CMake arguments. After updating `@mikrojs/firmware`, check that path again because it can change.
 
-::: tip The build says "qjsc not found"
+::: tip The build says "could not build qjsc"
 The build compiles the QuickJS bytecode compiler (`qjsc`) with your computer's C compiler when it configures, and it found none. Install one (the Xcode Command Line Tools on macOS, `gcc` or `clang` on Linux) and build again.
 :::
 

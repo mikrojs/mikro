@@ -6,12 +6,8 @@
  * Patches live in patches/*.patch and are applied idempotently: if
  * `git apply --reverse --check` succeeds the patch is already present.
  *
- * Importable (`applyPatches()`) and runnable (`node apply-patches.js`).
- * The release publish job runs it explicitly: that job installs with
- * --ignore-scripts, so the postinstall that normally applies the patch
- * never runs. Without this the packed @mikrojs/quickjs tarball ships
- * unpatched QuickJS source and every consumer fails to compile
- * @mikrojs/native (which calls the patched module-management symbols).
+ * Repository only (not published). Run directly, it first syncs the submodule;
+ * the root postinstall, quickjs.cmake and the release job run it.
  */
 import {execFileSync} from 'node:child_process'
 import {existsSync, readdirSync} from 'node:fs'
@@ -52,20 +48,37 @@ export function applyPatches() {
 // Run directly: sync the submodule, then apply patches.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const repoRoot = join(__dirname, '..', '..', '..')
+  // Sync only when the checkout moved: an unconditional sync would re-checkout
+  // every run and wipe the applied patch series (and any local experiments).
+  // --force because the applied patches count as local changes and would
+  // otherwise block the checkout when a branch switch moves the pinned
+  // commit; the patches are reapplied below, so discarding them is safe.
+  const submodulePath = 'packages/@mikrojs/quickjs/deps/quickjs'
+  let recordedCommit = ''
+  let checkedOutCommit = ''
   try {
-    execFileSync(
-      'git',
-      ['submodule', 'update', '--init', 'packages/@mikrojs/quickjs/deps/quickjs'],
-      {
+    recordedCommit = execFileSync('git', ['ls-tree', '--object-only', 'HEAD', submodulePath], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+    }).trim()
+    checkedOutCommit = execFileSync('git', ['-C', qjsDir, 'rev-parse', 'HEAD'], {
+      encoding: 'utf8',
+    }).trim()
+  } catch {
+    // Submodule not checked out yet; the sync below initializes it.
+  }
+  try {
+    if (!recordedCommit || recordedCommit !== checkedOutCommit) {
+      execFileSync('git', ['submodule', 'update', '--init', '--force', submodulePath], {
         cwd: repoRoot,
         stdio: 'inherit',
-      },
-    )
+      })
+    }
   } catch {
     if (!existsSync(join(qjsDir, 'quickjs.c'))) {
       console.error(
         '@mikrojs/quickjs: Failed to initialize QuickJS submodule.\n' +
-          'Run manually: git submodule update --init packages/@mikrojs/quickjs/deps/quickjs',
+          `Run manually: git submodule update --init ${submodulePath}`,
       )
       process.exit(1)
     }

@@ -41,9 +41,10 @@ function(mikrojs_generate_bytecode)
         message(FATAL_ERROR "mikrojs_generate_bytecode: MODULES is required")
     endif()
 
-    # Verify qjsc exists (set by quickjs.cmake)
+    # Verify qjsc exists (quickjs.cmake builds it)
     if(NOT EXISTS "${QJSC_EXECUTABLE}")
-        message(FATAL_ERROR "qjsc not found at ${QJSC_EXECUTABLE}. Run 'pnpm install' first.")
+        message(FATAL_ERROR "qjsc not found at ${QJSC_EXECUTABLE}. Include "
+            "@mikrojs/quickjs's quickjs.cmake first; it builds qjsc.")
     endif()
 
     set(_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/gen")
