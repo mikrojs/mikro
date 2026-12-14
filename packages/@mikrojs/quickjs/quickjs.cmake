@@ -29,17 +29,16 @@ endif()
 get_filename_component(_QUICKJS_CMAKE_DIR "${CMAKE_CURRENT_LIST_FILE}" DIRECTORY)
 set(QUICKJS_INCLUDE_DIR "${_QUICKJS_CMAKE_DIR}/deps/quickjs")
 
-# Sync the engine before anything compiles QuickJS sources: apply the
-# mikrojs patch series AND rebuild bin/qjsc when it was built from a
-# different submodule commit or patch set. Running postinstall.js here
-# (instead of apply-patches.js alone) closes a stale-toolchain hole: after
-# a branch switch across an engine bump, a qjsc built from the old engine
-# silently compiled builtin bytecode in the wrong format, which the device
-# then rejected with "invalid version" errors that survive fullclean.
-# postinstall.js is stamp-guarded so this is cheap when nothing changed;
-# the GLOB's CONFIGURE_DEPENDS reruns configure when the patch set
-# changes, and CMAKE_CONFIGURE_DEPENDS reruns it when patch contents
-# change.
+# Build qjsc before anything compiles bytecode, and in the repository sync
+# the engine first. qjsc.js rebuilds bin/qjsc when the engine sources
+# changed since it was built: after a branch switch across an engine bump,
+# a qjsc built from the old engine silently compiled builtin bytecode in the
+# wrong format, which the device then rejected with "invalid version"
+# errors that survive fullclean. Both scripts do nothing when nothing
+# changed. apply-patches.js (repository only, not published) syncs the
+# submodule and applies the mikrojs patch series; the GLOB's
+# CONFIGURE_DEPENDS reruns configure when the patch set changes, and
+# CMAKE_CONFIGURE_DEPENDS reruns it when patch contents change.
 #
 # Guarded for CMake script mode: ESP-IDF's early component-requirements
 # pass includes component CMakeLists (and through them this file) via
@@ -47,14 +46,23 @@ set(QUICKJS_INCLUDE_DIR "${_QUICKJS_CMAKE_DIR}/deps/quickjs")
 # properties are hard errors. The real project-mode configure that
 # follows runs the sync; the requirements pass only needs the variables.
 if(NOT CMAKE_SCRIPT_MODE_FILE)
-    file(GLOB _QUICKJS_PATCHES CONFIGURE_DEPENDS "${_QUICKJS_CMAKE_DIR}/patches/*.patch")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_QUICKJS_PATCHES})
+    if(EXISTS "${_QUICKJS_CMAKE_DIR}/apply-patches.js")
+        file(GLOB _QUICKJS_PATCHES CONFIGURE_DEPENDS "${_QUICKJS_CMAKE_DIR}/patches/*.patch")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_QUICKJS_PATCHES})
+        execute_process(
+            COMMAND node "${_QUICKJS_CMAKE_DIR}/apply-patches.js"
+            RESULT_VARIABLE _QUICKJS_PATCH_RC
+        )
+        if(NOT _QUICKJS_PATCH_RC EQUAL 0)
+            message(FATAL_ERROR "quickjs.cmake: QuickJS patch sync failed (see output above)")
+        endif()
+    endif()
     execute_process(
-        COMMAND node "${_QUICKJS_CMAKE_DIR}/postinstall.js"
-        RESULT_VARIABLE _QUICKJS_PATCH_RC
+        COMMAND node "${_QUICKJS_CMAKE_DIR}/qjsc.js"
+        RESULT_VARIABLE _QUICKJS_QJSC_RC
     )
-    if(NOT _QUICKJS_PATCH_RC EQUAL 0)
-        message(FATAL_ERROR "quickjs.cmake: QuickJS patch/qjsc sync failed (see output above)")
+    if(NOT _QUICKJS_QJSC_RC EQUAL 0)
+        message(FATAL_ERROR "quickjs.cmake: building qjsc failed (see output above)")
     endif()
 endif()
 
@@ -95,7 +103,7 @@ endif()
 # baseline retention (2.2 KB vs 39.3 KB) with the arena's speed kept.
 set(QUICKJS_COMPILE_DEFINITIONS JS_ARENA_SIZE=1024 JS_ARENA_MAX_SMALL_SIZE=128)
 
-# qjsc executable path (built by postinstall)
+# qjsc executable path (built by qjsc.js above)
 if(WIN32)
     set(QJSC_EXECUTABLE "${_QUICKJS_CMAKE_DIR}/bin/qjsc.exe")
 else()

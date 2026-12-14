@@ -37,7 +37,7 @@ git submodule update --init --recursive
 pnpm install
 ```
 
-This installs all workspace dependencies and builds the `qjsc` bytecode compiler (used during firmware builds).
+This installs all workspace dependencies and applies the Mikro.js patches to QuickJS. The first CMake or firmware build compiles the `qjsc` bytecode compiler.
 
 ## What's next
 

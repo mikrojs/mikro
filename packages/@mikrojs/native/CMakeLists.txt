@@ -20,11 +20,6 @@ endif()
 
 include("${QUICKJS_CMAKE_PATH}")
 
-# qjsc is built by @mikrojs/quickjs postinstall during pnpm install
-if(NOT EXISTS "${QJSC_EXECUTABLE}")
-    message(FATAL_ERROR "qjsc not found at ${QJSC_EXECUTABLE}. Run 'pnpm install' first.")
-endif()
-
 # ── mikrojs static library ──────────────────────────────────────────
 # Core source files shared between standalone lib and ESP-IDF builds.
 # platform_posix.cpp is only used in the standalone build (ESP-IDF uses platform_esp32.cpp).

@@ -6,7 +6,7 @@ QuickJS-NG engine wrapper for Mikro.js. Provides the engine source, a shared CMa
 
 - **`deps/quickjs/`** - QuickJS-NG source (git submodule)
 - **`quickjs.cmake`** - Shared CMake module. Creates a `quickjs` static library target for normal CMake builds; exports source/include variables for ESP-IDF builds.
-- **`qjsc`** - Bytecode compiler, built from source at `pnpm install` time via `postinstall.js`.
+- **`qjsc`** - Bytecode compiler, built from source by `qjsc.js` when CMake configures `quickjs.cmake`. It needs a C compiler (`cc`). Installing the package compiles nothing.
 
 ## JS exports
 
