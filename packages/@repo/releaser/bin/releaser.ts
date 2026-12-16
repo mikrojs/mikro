@@ -12,6 +12,7 @@ import * as commentPrCommand from '../src/commands/commentPr.ts'
 import * as githubReleaseCommand from '../src/commands/githubRelease.ts'
 import * as guardReleasePrCommand from '../src/commands/guardReleasePr.ts'
 import * as planCommand from '../src/commands/plan.ts'
+import * as promoteCommand from '../src/commands/promote.ts'
 import * as publishCommand from '../src/commands/publish.ts'
 import * as releasePrBodyCommand from '../src/commands/releasePrBody.ts'
 import * as tagCommand from '../src/commands/tag.ts'
@@ -23,6 +24,7 @@ const argsParser = or(
   object({command: changelogCommand.args}),
   object({command: releasePrBodyCommand.args}),
   object({command: publishCommand.args}),
+  object({command: promoteCommand.args}),
   object({command: commentPrCommand.args}),
   object({command: tagCommand.args}),
   object({command: unlabelPreviewCommand.args}),
@@ -57,6 +59,9 @@ try {
       break
     case 'publish':
       await publishCommand.run(parsed.command)
+      break
+    case 'promote':
+      await promoteCommand.run(parsed.command)
       break
     case 'comment-pr':
       await commentPrCommand.run(parsed.command)

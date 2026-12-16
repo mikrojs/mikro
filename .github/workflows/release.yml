@@ -23,14 +23,6 @@ on:
         type: boolean
         default: true
 
-# Concurrency:
-#   - PR previews: serialize per PR (avoid out-of-order publishes from rapid pushes).
-#   - Latest releases (push to main) / dispatches: serialize per mode/branch.
-concurrency:
-  group: release-${{ github.event.pull_request.number || github.event.inputs.mode
-    || 'main' }}
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
@@ -177,30 +169,22 @@ jobs:
     needs: [plan, build-prebuilds, build-firmware]
     if: needs.plan.outputs.should_run == 'true'
     runs-on: ubuntu-latest
+    # One publish per channel at a time; `queue: max` keeps waiting runs
+    # instead of letting a newer one cancel them.
+    concurrency:
+      group: release-publish-${{ needs.plan.outputs.npm_tag }}
+      cancel-in-progress: false
+      queue: max
+    environment: release # npm's trusted publisher requires it
     permissions:
-      contents: write # for `releaser tag` (push tag in release mode)
-      pull-requests: write # for `releaser comment-pr`
+      contents: read
       id-token: write # OIDC for npm trusted publishing
     steps:
-      # Mint mikrodroid App token first so checkout uses it for the credential
-      # helper. That makes `git push` of the release tag attribute to
-      # mikrodroid[bot] instead of github-actions[bot]. Required mikrodroid
-      # App permissions: Contents: Write (tag push + GitHub Release),
-      # Pull requests: Write (PR-preview conversation comments).
-      - name: Generate mikrodroid token
-        id: app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
-        with:
-          client-id: ${{ secrets.MIKRODROID_CLIENT_ID }}
-          private-key: ${{ secrets.MIKRODROID_APP_PRIVATE_KEY }}
-          permission-contents: write # tag push + GitHub Release
-          permission-pull-requests: write # PR-preview conversation comments
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           fetch-tags: true
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
 
       - name: Init submodules
         # nanocbor must be checked out so the `deps/nanocbor` entries in
@@ -285,16 +269,13 @@ jobs:
       # `null && X || ''` evaluates to '' there, which is the desired no-flag
       # case. Don't "simplify" — the explicit truthy check is correct.
       #
-      # --skip-existing on preview modes: safety net for partial-publish
-      # recovery — re-running failed jobs reuses the plan job's version, so
-      # already-published packages must be skipped instead of failing the
-      # workflow on a duplicate publish. (Fresh runs never collide: preview
-      # versions are timestamped per run.)
+      # Publishes under pending-<npm_tag>; the promote job moves npm_tag.
+      # --skip-existing lets a re-run finish a partial publish.
       - name: Publish
         run: |
           pnpm --silent releaser publish \
             --tag ${{ needs.plan.outputs.npm_tag }} \
-            ${{ (needs.plan.outputs.mode == 'pr-preview' || needs.plan.outputs.mode == 'release-preview') && '--skip-existing' || '' }} \
+            --skip-existing \
             ${{ inputs.dry_run && '--dry-run' || '' }}
         env:
           # OIDC trusted publishing: no token needed. Trust relationships are
@@ -305,8 +286,64 @@ jobs:
           NPM_CONFIG_PROVENANCE: 'true'
           GITHUB_REPOSITORY: ${{ github.repository }}
 
+  # Moves npm_tag once every package is installable (npm scans each new
+  # version first). If it fails, re-run this job; it skips what is done.
+  promote:
+    needs: [plan, publish]
+    if: inputs.dry_run != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 75 # the 60-minute wait, the install check and the tag moves
+    concurrency:
+      group: release-promote-${{ needs.plan.outputs.npm_tag }}
+      cancel-in-progress: false
+      queue: max
+    environment: release # npm's trusted publisher requires it
+    permissions:
+      contents: read
+      id-token: write # OIDC for the npm dist-tag moves
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          ignore-scripts: 'true'
+
+      # Needs "manage dist-tags" on each package's trusted publisher (npmjs.com).
+      - name: Promote
+        run: pnpm --silent releaser promote --tag ${{ needs.plan.outputs.npm_tag }}
+          --version ${{ needs.plan.outputs.version }}
+
+  finalize:
+    needs: [plan, promote]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Minted after promote's long wait so it can't expire. Checkout uses it,
+      # so the tag push is attributed to mikrodroid[bot].
+      - name: Generate mikrodroid token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
+        with:
+          client-id: ${{ secrets.MIKRODROID_CLIENT_ID }}
+          private-key: ${{ secrets.MIKRODROID_APP_PRIVATE_KEY }}
+          permission-contents: write # tag push + GitHub Release
+          permission-pull-requests: write # PR-preview conversation comments
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          token: ${{ steps.app-token.outputs.token }}
+
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          ignore-scripts: 'true'
+
       - name: Tag (release mode only)
-        if: needs.plan.outputs.mode == 'release' && inputs.dry_run != true
+        if: needs.plan.outputs.mode == 'release'
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
@@ -315,7 +352,7 @@ jobs:
           pnpm --silent releaser tag --version ${{ needs.plan.outputs.version }}
 
       - name: Create GitHub Release (release mode only)
-        if: needs.plan.outputs.mode == 'release' && inputs.dry_run != true
+        if: needs.plan.outputs.mode == 'release'
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -325,8 +362,8 @@ jobs:
             --latest
 
       - name: Comment on PR (preview modes only)
-        if: (needs.plan.outputs.mode == 'pr-preview' || needs.plan.outputs.mode ==
-          'release-preview') && inputs.dry_run != true
+        if: needs.plan.outputs.mode == 'pr-preview' || needs.plan.outputs.mode ==
+          'release-preview'
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}

@@ -7,6 +7,7 @@ import type {InferValue} from '@optique/core/parser'
 import {flag, option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
 
+import {holdingTagFor} from '../util/constants.ts'
 import {isPublished} from '../util/registry.ts'
 import {MONOREPO_ROOT} from '../util/repo.ts'
 import {stripBuildMetadata} from '../util/version.ts'
@@ -26,17 +27,36 @@ export const args = command(
     ),
     dryRun: optional(flag('--dry-run', {description: message`Pack tarballs but skip npm publish`})),
   }),
-  {description: message`Publish all coordinated packages to npm under <tag>`},
+  {
+    description: message`Publish all coordinated packages to npm under pending-<tag>; \`releaser promote\` moves <tag> to them`,
+  },
 )
 
 type PublishArgs = InferValue<typeof args>
 
-function exec(cmd: string, args: string[]): void {
+function spawn(cmd: string, args: string[]): number | null {
   console.error(`$ ${cmd} ${args.join(' ')}`)
-  const r = spawnSync(cmd, args, {cwd: MONOREPO_ROOT, stdio: 'inherit'})
-  if (r.status !== 0) {
-    throw new Error(`${cmd} exited with status ${r.status}`)
+  return spawnSync(cmd, args, {cwd: MONOREPO_ROOT, stdio: 'inherit'}).status
+}
+
+function exec(cmd: string, args: string[]): void {
+  const status = spawn(cmd, args)
+  if (status !== 0) {
+    throw new Error(`${cmd} exited with status ${status}`)
   }
+}
+
+// npm refuses to publish a version it already has, even one it holds back for
+// publish-time scanning and doesn't serve yet; say so, since a 403 alone doesn't.
+export function publishFailedMessage(status: number | null, missing: string[]): string {
+  const failed = `pnpm publish exited with status ${status}`
+  if (missing.length === 0) return failed
+  return [
+    `${failed}. npm doesn't serve these versions yet: ${missing.join(', ')}.`,
+    'If npm answered 403 for one of them, it already has the upload and is holding it for',
+    'publish-time scanning, which can take up to 24 hours. Re-running now fails the same way:',
+    'wait until npm serves it, then re-run the failed jobs (publish skips what npm serves).',
+  ].join('\n')
 }
 
 // Build the same `--filter <name>` list that bump/changelog operate on.
@@ -58,6 +78,7 @@ export function selectPackagesToPublish(
 }
 
 export async function run(opts: PublishArgs): Promise<void> {
+  const holdingTag = holdingTagFor(opts.tag)
   const candidates = getPublishablePackages()
   if (candidates.length === 0) {
     throw new Error('No publishable packages found')
@@ -100,11 +121,11 @@ export async function run(opts: PublishArgs): Promise<void> {
 
   if (opts.dryRun) {
     exec('pnpm', ['-r', ...filters, 'pack', '--pack-destination', '/tmp'])
-    console.error(`[dry-run] Would publish ${pkgs.length} packages with --tag ${opts.tag}`)
+    console.error(`[dry-run] Would publish ${pkgs.length} packages with --tag ${holdingTag}`)
     return
   }
 
-  exec('pnpm', [
+  const status = spawn('pnpm', [
     '-r',
     ...filters,
     'publish',
@@ -112,6 +133,15 @@ export async function run(opts: PublishArgs): Promise<void> {
     'public',
     '--no-git-checks',
     '--tag',
-    opts.tag,
+    holdingTag,
   ])
+  if (status !== 0) {
+    const versions = pkgs.map((pkg) => ({name: pkg.name, version: stripBuildMetadata(pkg.version)}))
+    // A failed lookup counts as served, so it can't hide the publish failure.
+    const served = await Promise.all(
+      versions.map((v) => isPublished(v.name, v.version).catch(() => true)),
+    )
+    const missing = versions.filter((_, i) => !served[i]).map((v) => `${v.name}@${v.version}`)
+    throw new Error(publishFailedMessage(status, missing))
+  }
 }

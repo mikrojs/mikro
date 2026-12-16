@@ -1,7 +1,7 @@
 import {describe, expect, test} from 'vitest'
 
 import type {PnpmPackage} from '../util/workspace.ts'
-import {selectPackagesToPublish} from './publish.ts'
+import {publishFailedMessage, selectPackagesToPublish} from './publish.ts'
 
 function pkg(name: string, version = '0.10.0-next.7.gabc1234'): PnpmPackage {
   return {name, version, path: `/repo/${name}`, private: false}
@@ -38,5 +38,17 @@ describe('selectPackagesToPublish', () => {
   test('--skip-existing keeps all when none are published yet', () => {
     const result = selectPackagesToPublish(PKGS, true, () => false)
     expect(result).toEqual(PKGS)
+  })
+})
+
+describe('publishFailedMessage', () => {
+  test('names the versions npm does not serve and says to re-run the failed jobs', () => {
+    const msg = publishFailedMessage(1, ['@mikrojs/quickjs@0.24.0'])
+    expect(msg).toContain('@mikrojs/quickjs@0.24.0')
+    expect(msg).toContain('re-run the failed jobs')
+  })
+
+  test('is the bare status when npm serves every version', () => {
+    expect(publishFailedMessage(1, [])).toBe('pnpm publish exited with status 1')
   })
 })
