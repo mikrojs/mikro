@@ -830,6 +830,9 @@ importers:
       conventional-commits-parser:
         specifier: ^7.1.4
         version: 7.1.4
+      npm:
+        specifier: ^12.2.3
+        version: 12.2.3
       semver:
         specifier: ^7.8.6
         version: 7.8.6
