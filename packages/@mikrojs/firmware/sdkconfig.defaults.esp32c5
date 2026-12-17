@@ -13,3 +13,9 @@ CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_USE_MALLOC=y
 CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+
+# TLS allocates through malloc: blocks over 16 KB, such as a full incoming
+# record, go to PSRAM first, and smaller ones move there when internal RAM runs
+# out (IDF's default keeps all of it in internal RAM). Not EXTERNAL_MEM_ALLOC:
+# that fails every handshake on a board without PSRAM.
+CONFIG_MBEDTLS_DEFAULT_MEM_ALLOC=y

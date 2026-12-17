@@ -103,9 +103,9 @@ JSValue mik__result_err(JSContext* ctx, int code, int platform_errno, const char
 
 static JSValue result_err_named_v(JSContext* ctx, const char* name, const char* fmt,
                                   va_list ap) {
-    /* 384 matches the HTTP task's error_buf: fetch errors pass through here
+    /* 448 matches the HTTP task's error_buf: fetch errors pass through here
      * verbatim, and a smaller buffer truncates their trailing heap figures. */
-    char msg[384];
+    char msg[448];
     vsnprintf(msg, sizeof(msg), fmt, ap);
 
     const MIKResultAtoms& a = result_atoms(ctx);
