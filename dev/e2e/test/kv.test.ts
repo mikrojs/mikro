@@ -1,9 +1,13 @@
 import {nvsStorage} from 'mikro/kv/nvs'
 import {rtcStorage} from 'mikro/kv/rtc'
 import {number, object, string} from 'mikro/schema'
-import {afterAll, assert, describe, test} from 'mikro/test'
+import {afterAll, assert, beforeAll, describe, test} from 'mikro/test'
 
 describe('kv: rtcStorage', () => {
+  // RTC memory survives resets and reflashes, so other suites can leave it full
+  beforeAll(() => {
+    rtcStorage.clear()
+  })
   afterAll(() => {
     rtcStorage.clear()
   })
