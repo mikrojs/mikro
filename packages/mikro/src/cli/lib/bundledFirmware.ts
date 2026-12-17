@@ -18,9 +18,8 @@ export function genericBoardOf(
     board?: string | undefined
     chip?: string | null | undefined
   },
-  bundledName: string | undefined = bundledBoards().find(
-    (b) => b.chip === ready.chip && b.dir && b.fullBuilt !== false,
-  )?.name,
+  bundledName: string | undefined = bundledBoards().find((b) => b.chip === ready.chip && b.dir)
+    ?.name,
 ): DeviceBoard | undefined {
   if (ready.fw === undefined || ready.board === undefined || ready.board === ready.fw) {
     return undefined
@@ -45,9 +44,8 @@ export function genericBoardOf(
  */
 export function customFirmwareOf(
   ready: {fw?: string | undefined; chip?: string | null | undefined},
-  bundledName: string | undefined = bundledBoards().find(
-    (b) => b.chip === ready.chip && b.dir && b.fullBuilt !== false,
-  )?.name,
+  bundledName: string | undefined = bundledBoards().find((b) => b.chip === ready.chip && b.dir)
+    ?.name,
 ): string | undefined {
   if (ready.fw === undefined) return undefined
   return ready.fw === bundledName ? undefined : ready.fw
