@@ -143,6 +143,12 @@ idf_component_register(
     ${_MIK_WIFI_SRCS}
 )
 
+# CHIP's BLE shutdown calls ble_hs_is_enabled(), which reads NimBLE state that only exists
+# once BLE has started. mik_matter.cpp wraps it so a BLE that never started reads as off.
+if(CONFIG_MIKROJS_MATTER AND CONFIG_ENABLE_CHIPOBLE AND CONFIG_BT_NIMBLE_STATIC_TO_DYNAMIC)
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=ble_hs_is_enabled")
+endif()
+
 # QuickJS headers as SYSTEM includes (suppresses warnings)
 target_include_directories(${COMPONENT_LIB} SYSTEM PUBLIC "${QUICKJS_INCLUDE_DIR}")
 # nanocbor headers
