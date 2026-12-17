@@ -129,6 +129,20 @@ function warningsFrom(parsed: unknown): string[] {
   return warnings.filter((w): w is string => typeof w === 'string')
 }
 
+/** The lines push and release print for a registry's schema warnings. The
+ *  "requires an operator" text does not say that it holds the release back
+ *  (registry spec, offer rule 5), so a note after them does. */
+export function formatWarnings(warnings: readonly string[]): string[] {
+  const lines = warnings.map((warning) => `  warning: ${warning}`)
+  if (warnings.some((warning) => warning.startsWith('requires an operator:'))) {
+    lines.push(
+      '  A device that these changes affect is not offered this release until its config',
+      '  is set or corrected in the registry. Other devices get the release as usual.',
+    )
+  }
+  return lines
+}
+
 /**
  * Upload the build to the registry. HTTP is confined to the injected
  * `fetchImpl` (defaults to global fetch) so callers can mock it.

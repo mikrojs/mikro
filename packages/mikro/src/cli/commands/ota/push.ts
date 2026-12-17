@@ -8,7 +8,7 @@ import {displayPath} from '../../lib/displayPath.ts'
 import {describeError, UserError} from '../../lib/errorMessage.ts'
 import {formatSize} from '../../lib/formatSize.ts'
 import {readManifestFromTarball, sha256File} from '../../lib/ota.ts'
-import {publishBuild, type PublishInput} from '../../lib/otaPublish.ts'
+import {formatWarnings, publishBuild, type PublishInput} from '../../lib/otaPublish.ts'
 import {parseLogLevel, parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.ts'
 import {getMikroDir} from '../../lib/projectRoot.ts'
 import {
@@ -91,7 +91,7 @@ export async function run(config: Args, jsonFlag = false): Promise<void> {
 
     log(`Pushing ${displayPath(buildPath)}…`)
     const {warnings} = await publishBuild(input, buildPath, token)
-    for (const warning of warnings) log(`  warning: ${warning}`)
+    for (const line of formatWarnings(warnings)) log(line)
 
     if (packedPath !== undefined) {
       const removing = packedPath

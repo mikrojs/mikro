@@ -2,7 +2,7 @@ import type {InferValue} from '@optique/core/parser'
 
 import {agentError, agentResult, isAgentMode} from '../../lib/agent.ts'
 import {describeError, UserError} from '../../lib/errorMessage.ts'
-import {releaseBuild} from '../../lib/otaPublish.ts'
+import {formatWarnings, releaseBuild} from '../../lib/otaPublish.ts'
 import {readProjectApp} from '../../lib/projectApp.ts'
 import {
   requireRegistryToken,
@@ -44,7 +44,7 @@ export async function run(config: Args): Promise<void> {
       // eslint-disable-next-line no-console
       console.log(`  registry  ${registry}`)
       // eslint-disable-next-line no-console
-      for (const warning of warnings) console.log(`  warning: ${warning}`)
+      for (const line of formatWarnings(warnings)) console.log(line)
     }
   } catch (err) {
     if (jsonOutput) {

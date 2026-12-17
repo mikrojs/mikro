@@ -11,6 +11,13 @@ export default [
     languageOptions: {
       parserOptions: { projectService: true },
     },
+    rules: {
+      // Typing ota.config() takes \`interface OtaConfig extends InferRead<...> {}\`.
+      "@typescript-eslint/no-empty-object-type": [
+        "error",
+        { allowInterfaces: "with-single-extends" },
+      ],
+    },
   },
   ...mikrojs.configs.recommended,
 ];
