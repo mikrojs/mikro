@@ -113,7 +113,7 @@ otaClient
       return () => wifi.disconnect() // teardown: runs after the round
     },
   })
-  .orPanic('device not enrolled')
+  .orPanic('Unable to start OTA watch')
 ```
 
 Return whichever of these fits:
@@ -135,8 +135,7 @@ Unwinding a partial setup is the hook's own job: when it reports failure, no tea
 The teardown runs after its round settles (after the check and any download, including
 before a restart), and a `beforeCheck` failure skips the round without running it.
 
-A watch loop is otherwise silent about what its rounds found. `onConfig` fires after a round
-changes the config the running build reads, whether delivered or cleared by that round or
+`onConfig` fires after a round changes the config the running build reads, whether delivered or cleared by that round or
 applied by this boot's install or rollback, so an app does not have to poll for it:
 
 ```ts
@@ -147,12 +146,32 @@ otaClient
     },
     onConfig: (config) => applySettings(config),
   })
-  .orPanic('device not enrolled')
+  .orPanic('Unable to start OTA watch')
 ```
 
 It is not called for a config staged alongside an offered build: that one applies at its
 trial boot, so the running app cannot read it yet. Nor is it called when a registry re-sends a
 document the device already holds unchanged: that is not a change, and it costs nothing.
+
+`onResult` receives each round's outcome, the same `CheckResult` that `check()` returns. Use
+it to show the last check-in on a screen or a status LED, where the device log does not reach:
+
+```ts
+let lastCheckin: otaClient.CheckResult | undefined
+
+otaClient
+  .watch({
+    onResult: (result) => {
+      lastCheckin = result
+      if (result.status === 'failed') console.warn('OTA check-in failed:', result.error)
+    },
+  })
+  .orPanic('Unable to start OTA watch')
+```
+
+It runs before `onConfig` and before the restart that follows a staged build, so a `staged`
+result is reported too. A round that `beforeCheck` skipped never checked in, so it is not
+reported.
 
 `watcher.stop()` cancels the pending sleep and prevents future rounds. A round already in
 flight completes, but a build it stages no longer auto-restarts: it stays armed for the next
@@ -167,7 +186,7 @@ const watcher = otaClient
     checkinIntervalMs: config.checkinInterval,
     onConfig: (next) => watcher.setCheckinInterval(next.checkinInterval),
   })
-  .orPanic('device not enrolled')
+  .orPanic('Unable to start OTA watch')
 ```
 
 It is floored at 30s like `checkinIntervalMs`, and pulls `retryAfterFailureMs` down with it if
@@ -196,6 +215,7 @@ Watch mode adds:
 | `jitter`              | `true`      | Spread every sleep by ±10%                                                                                                                                              |
 | `beforeCheck`         | none        | Per-round network setup; returns the teardown                                                                                                                           |
 | `onConfig`            | none        | Called after a round changes the config the running build reads                                                                                                         |
+| `onResult`            | none        | Called after each round that checked in, with its `CheckResult`                                                                                                         |
 
 By default every scheduled sleep is jittered by ±10% so a fleet that lost power together
 does not check in phase-locked forever. Pass `jitter: false` for exact intervals, at the

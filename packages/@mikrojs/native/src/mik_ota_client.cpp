@@ -489,6 +489,8 @@ bool MIKOtaClient::Step() {
             if (hook == MIKOtaHookState::kFailed) {
                 Log(MIK_LOG_WARN, "ota: beforeCheck failed; skipping this check");
                 // No teardown: unwinding a partial setup is the hook's own job.
+                // Nor a report: the round never checked in, so it has no result.
+                round_skipped_ = true;
                 Finalize(NextRound::kSoon);
                 return true;
             }
@@ -531,6 +533,7 @@ void MIKOtaClient::StartRound() {
     queue_.erase(queue_.begin());
     result_ = MIKOtaCheckResult();
     teardown_armed_ = false;
+    round_skipped_ = false;
 
     if (active_.is_watch && watch_options_.hooks && watch_options_.hooks->BeginBeforeCheck()) {
         state_ = MIKOtaClientState::kBeforeCheck;
@@ -1110,7 +1113,7 @@ void MIKOtaClient::Finalize(NextRound next) {
 
     /* Before the restart decision: a round that staged a build is still a round
      * the app is entitled to hear about. */
-    if (watch_options_.on_round) watch_options_.on_round(result_);
+    if (watch_options_.on_round && !round_skipped_) watch_options_.on_round(result_);
 
     if (result_.status == MIKOtaCheckStatus::kStaged) {
         if (watch_stopped_) {

@@ -105,7 +105,7 @@ struct MIKOtaWatchOptions : MIKOtaCheckOptions {
     bool jitter = true;
     /* Borrowed, not owned: must outlive the watch. */
     MIKOtaRoundHooks* hooks = nullptr;
-    /* Fires as each round settles, before any restart. A watch loop otherwise
+    /* Fires as each round that checked in settles, before any restart. A watch loop otherwise
      * reports nothing to the app, which then has to poll for what changed —
      * config delivery in particular, which is invisible from outside. */
     MIKOtaCheckSink on_round;
@@ -279,6 +279,8 @@ private:
     MIKOtaRunningBuild running_ = {};
     MIKOtaCheckResult result_;
     bool teardown_armed_ = false;
+    /* beforeCheck failed, so the round never checked in and is not reported. */
+    bool round_skipped_ = false;
     NextRound pending_next_ = NextRound::kLater;
 
     /* The exchange in flight. */
