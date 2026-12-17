@@ -10,6 +10,7 @@ import {
   buildReleaseRequest,
   buildUploadRequest,
   type FetchLike,
+  formatWarnings,
   joinUrl,
   publishBuild,
   type PublishInput,
@@ -282,5 +283,23 @@ describe('releaseBuild', () => {
       text: async () => 'no such build',
     }))
     await expect(releaseBuild(releaseInput, 't', fetchImpl)).rejects.toThrow(/404.*no such build/)
+  })
+})
+
+describe('formatWarnings', () => {
+  it('explains held releases after a warning that requires an operator', () => {
+    const lines = formatWarnings([
+      'requires an operator: .txPower added min (stored overrides may no longer validate)',
+    ])
+    expect(lines[0]).toBe(
+      '  warning: requires an operator: .txPower added min (stored overrides may no longer validate)',
+    )
+    expect(lines.slice(1).join(' ')).toMatch(/not offered this release/)
+  })
+
+  it('adds nothing after notes alone', () => {
+    expect(formatWarnings(['note: default of .interval changed'])).toEqual([
+      '  warning: note: default of .interval changed',
+    ])
   })
 })
