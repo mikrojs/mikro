@@ -51,6 +51,8 @@ function I2s(port: number, options: I2sPdmRxOptions): Result<I2s & I2sRx, I2sErr
 
 Claims the pins, allocates the I2S channels, starts the DMA and returns a [`Result`](/api/result) with the handle. The clock pins and `dout` must be able to drive a signal, or you get `InvalidGpio`. If another handle, a peripheral, the console, the flash or the PSRAM holds a pin, you get `GpioInUse`. A port, sample rate or DMA size out of range returns `InvalidParam`.
 
+The DMA buffers hold `dmaFrames × dmaBuffers` frames in internal RAM, 4 bytes each for 32-bit mono, so 960 × 24 takes 90 KB. On the Matter image, call [`matter.start()`](/api/matter#matter-start) before `I2s()`: Matter's BLE needs internal RAM too, until it shuts down.
+
 Direction is inferred from the pins you provide. The available methods depend on direction:
 
 - **`dout` provided**: `write()` available (transmit).

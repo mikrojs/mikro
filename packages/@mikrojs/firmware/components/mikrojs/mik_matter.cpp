@@ -35,6 +35,8 @@
 #include <setup_payload/SetupPayload.h>
 #if CONFIG_ENABLE_CHIPOBLE
 #include <platform/internal/BLEManager.h>
+
+#include "host/ble_hs.h"
 #endif
 
 #include "esp_random.h"
@@ -216,8 +218,10 @@ bool s_server_failed = false;
 /* Set by the start task, reported by the JS thread once the start is done. */
 CHIP_ERROR s_serial_err = CHIP_NO_ERROR;
 unsigned s_start_stack_free = 0;
-/* Set by the start task when the app was on WiFi already, so BLE was shut down. */
+/* Set by the start task when an unpaired device pairs over the network only: it was on WiFi
+ * already, or BLE did not start (s_ble_failed). */
 bool s_ble_off = false;
+bool s_ble_failed = false;
 bool s_pushed = false;
 std::atomic<uint32_t> s_dirty{0};
 /* Never deleted: the Matter task may send at any time, even during runtime teardown. */
@@ -1348,6 +1352,16 @@ bool mik__matter_server_running() {
     return chip::app::InteractionModelEngine::GetInstance()->GetExchangeManager() != nullptr;
 }
 
+#if CONFIG_ENABLE_CHIPOBLE && CONFIG_BT_NIMBLE_STATIC_TO_DYNAMIC
+/* Linked with --wrap (CMakeLists.txt). NimBLE keeps its state in memory it allocates when BLE
+ * starts, and its ble_hs_is_enabled() reads it without a check. CHIP's BLE shutdown calls it,
+ * ours and esp-matter's for a paired device, so it must report off when BLE never started. */
+extern "C" int __real_ble_hs_is_enabled(void);
+extern "C" int __wrap_ble_hs_is_enabled(void) {
+    return ble_hs_get_enabled_state() != 0 && __real_ble_hs_is_enabled();
+}
+#endif
+
 void mik__matter_start_task(void*) {
     s_start_err = esp_matter::start(mik__matter_event_cb);
     if (s_start_err == ESP_OK && !mik__matter_server_running()) {
@@ -1356,14 +1370,22 @@ void mik__matter_start_task(void*) {
     }
     if (s_start_err == ESP_OK) mik__matter_store_serial();
 #if CONFIG_ENABLE_CHIPOBLE
-    // An unpaired app already on WiFi pairs over the network, so free BLE now; esp-matter
-    // frees it for a paired device.
-    wifi_ap_record_t ap;
-    if (s_start_err == ESP_OK && esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
+    if (s_start_err == ESP_OK) {
+        wifi_ap_record_t ap;
+        bool on_wifi = esp_wifi_sta_get_ap_info(&ap) == ESP_OK;
         esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
         if (chip::Server::GetInstance().GetFabricTable().FabricCount() == 0) {
-            chip::DeviceLayer::Internal::BLEMgr().Shutdown();
-            s_ble_off = true;
+            if (on_wifi) {
+                // An unpaired app already on WiFi pairs over the network, so free BLE now;
+                // esp-matter frees it for a paired device.
+                chip::DeviceLayer::Internal::BLEMgr().Shutdown();
+                s_ble_off = true;
+            } else if (!ble_hs_is_enabled()) {
+                // BLE did not start, e.g. for lack of internal RAM: the device pairs over the
+                // network once the app joins WiFi.
+                s_ble_failed = true;
+                s_ble_off = true;
+            }
         }
     }
 #endif
@@ -1745,6 +1767,11 @@ JSValue mik__matter_start_info(JSContext* ctx) {
         storage = s_pairing.storage_error();
         commissioned = chip::Server::GetInstance().GetFabricTable().FabricCount() > 0;
     }
+    bool ble = false;
+#if CONFIG_ENABLE_CHIPOBLE
+    ble = !commissioned && !s_ble_off;
+    if (s_ble_failed) mik__print_error_line("Matter: BLE did not start; pair over WiFi");
+#endif
     CHIP_ERROR code_err = qr_err != CHIP_NO_ERROR ? qr_err : manual_err;
     if (code_err != CHIP_NO_ERROR) {
         char why[96];
@@ -1763,6 +1790,7 @@ JSValue mik__matter_start_info(JSContext* ctx) {
     JSValue info = JS_NewObject(ctx);
     if (JS_IsException(info)) return info;
     JS_SetPropertyStr(ctx, info, "commissioned", JS_NewBool(ctx, commissioned));
+    JS_SetPropertyStr(ctx, info, "ble", JS_NewBool(ctx, ble));
     JS_SetPropertyStr(ctx, info, "manualCode",
                       JS_NewStringLen(ctx, manual.data(),
                                       manual_err == CHIP_NO_ERROR ? manual.size() : 0));

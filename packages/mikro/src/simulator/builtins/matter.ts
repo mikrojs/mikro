@@ -217,7 +217,7 @@ export const matter: SimMatter['matter'] = {
     started = true
     events.next({type: 'server-ready'})
     return Promise.resolve(
-      ok({commissioned: false, manualCode: '34970112332', qrCode: 'MT:Y.K9042C00KA0648G00'}),
+      ok({commissioned: false, ble: true, manualCode: '34970112332', qrCode: 'MT:Y.K9042C00KA0648G00'}),
     )
   },
   decommission() {

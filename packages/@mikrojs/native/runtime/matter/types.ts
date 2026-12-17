@@ -46,6 +46,9 @@ export interface MatterEvent {
 export interface MatterInfo {
   /** Whether the device belongs to at least one home. */
   commissioned: boolean
+  /** Whether a controller can pair over BLE with this code. When false, the device pairs
+   *  only over the network, once it is on WiFi. */
+  ble: boolean
   /** 11-digit pairing code to type into a controller app. Unique to this device. */
   manualCode: string
   /** Pairing QR payload ("MT:..."). Encode it as a QR image to show it on a display. */

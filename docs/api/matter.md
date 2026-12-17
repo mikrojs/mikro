@@ -70,9 +70,11 @@ chip-tool onoff toggle 0x11 1
 matter.start(): Promise<Result<MatterInfo, MatterError>>
 ```
 
-Starts the stack. The result holds `commissioned`, the 11-digit `manualCode` and the `qrCode` payload (`MT:...`). Each device generates its own code on first start and keeps it in flash.
+Starts the stack. The result holds `commissioned`, `ble` (whether a controller can pair over BLE), the 11-digit `manualCode` and the `qrCode` payload (`MT:...`). Each device generates its own code on first start and keeps it in flash.
 
 A new code is made only when none is stored, so a code printed on a device stays valid. If the stored code can't be read, an unpaired device gets `StartFailed`; call `decommission()` to make a new one. A paired device keeps working, with empty `manualCode` and `qrCode`.
+
+`start()` brings up BLE, which holds a large block of internal RAM until BLE shuts down: shortly after `start()` returns for a paired device or one already on WiFi, otherwise once the device is paired. Large DMA buffers, such as an [I2S](/api/i2s) ring, take internal RAM too, so call `start()` before you create them. If BLE can't start, `start()` still succeeds with `ble: false`, and the device pairs over the network once it is on WiFi.
 
 ### matter.decommission()
 
