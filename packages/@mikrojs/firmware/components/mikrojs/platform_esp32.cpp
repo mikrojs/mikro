@@ -1,4 +1,5 @@
 #include "mikrojs/platform.h"
+#include "mikrojs/private.h"
 #include "mikrojs_esp32.h"
 
 #include <esp_attr.h>
@@ -390,40 +391,29 @@ static const char* esp32_get_wakeup_cause(void) {
     return "undefined";
 }
 
+/* MIK_LOG_LEVEL from NVS, else warn as on the host. Separate from ESP-IDF's tag
+ * levels, which protocol mode sets to none so raw output cannot break the stream. */
+static int s_log_level = MIK_LOG_WARN;
+
+/* Frame writes take no lock, so only one task may send them: MIK_Main's, which
+ * evaluates the app and then runs the loop. Without MIK_Main, the loop task. */
+static TaskHandle_t s_log_task = nullptr;
+
+void mik__esp32_set_log_level(int level) {
+    s_log_level = level;
+}
+
+void mik__esp32_bind_log_task(void) {
+    s_log_task = xTaskGetCurrentTaskHandle();
+}
+
 static void esp32_log(int level, const char* tag, const char* fmt, ...) {
-    /* Map MIK_LOG_xxx to ESP_LOG_xxx for the runtime filter check. */
-    esp_log_level_t esp_level;
-    switch (level) {
-        case MIK_LOG_ERROR:
-            esp_level = ESP_LOG_ERROR;
-            break;
-        case MIK_LOG_WARN:
-            esp_level = ESP_LOG_WARN;
-            break;
-        case MIK_LOG_INFO:
-            esp_level = ESP_LOG_INFO;
-            break;
-        case MIK_LOG_DEBUG:
-            esp_level = ESP_LOG_DEBUG;
-            break;
-        case MIK_LOG_VERBOSE:
-            esp_level = ESP_LOG_VERBOSE;
-            break;
-        default:
-            return;
-    }
+    if (level < MIK_LOG_ERROR || level > s_log_level) return;
+    bool framed = mik__repl_is_protocol_mode();
+    if (framed && xTaskGetCurrentTaskHandle() != (s_log_task ? s_log_task : s_loop_task)) return;
 
-    /* Apply the same runtime tag filter esp_log_writev would. We can't
-     * delegate to esp_log_writev directly because it passes fmt straight
-     * to vprintf without a prefix or newline, and we want a cross-platform
-     * `[LEVEL] tag: ...` shape that's visually distinct from ESP-IDF's
-     * own `D (12345) tag: ...` subsystem logs. */
-    esp_log_level_t tag_level = esp_log_level_get(tag);
-    if (tag_level == ESP_LOG_NONE || esp_level > tag_level) return;
-
-    /* Route through mik__console_write rather than printf so the file-log
-     * tap captures these lines along with JS console output. */
-    char buf[256];
+    /* 512: a full OTA line (MIKOtaClient::Log) plus the level and tag. */
+    char buf[512];
     int n = snprintf(buf, sizeof(buf), "[%s] %s: ", mik_log_level_name(level), tag);
     if (n < 0) return;
     if ((size_t)n >= sizeof(buf)) n = (int)sizeof(buf) - 1;
@@ -434,7 +424,14 @@ static void esp32_log(int level, const char* tag, const char* fmt, ...) {
     if (m < 0) m = 0;
     size_t total = (size_t)n + (size_t)m;
     if (total >= sizeof(buf)) total = sizeof(buf) - 1;
-    /* Replace trailing NUL with newline; if exactly full, overwrite last byte. */
+    if (framed) {
+        uint8_t type = MIK_MSG_LOG;
+        if (level == MIK_LOG_ERROR) type = MIK_MSG_ERROR;
+        if (level == MIK_LOG_WARN) type = MIK_MSG_WARN;
+        mik__repl_proto_send_output(type, buf, total);
+        return;
+    }
+    /* Through mik__console_write, not printf, so the file-log tap sees the line. */
     buf[total] = '\n';
     mik__console_write(buf, total + 1);
 }

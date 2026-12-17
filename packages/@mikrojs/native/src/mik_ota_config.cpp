@@ -299,11 +299,13 @@ namespace {
 /* `arg` fills the one %s a config log line ever carries. */
 void LogConfig(const MIKOtaEnv* env, int level, const char* fmt, const char* arg = nullptr) {
     if (!env || !env->log) return;
-    if (arg) {
-        env->log(env->opaque, level, fmt, arg);
-    } else {
-        env->log(env->opaque, level, "%s", fmt);
+    if (!arg) {
+        env->log(env->opaque, level, fmt);
+        return;
     }
+    char buf[160];
+    snprintf(buf, sizeof(buf), fmt, arg);
+    env->log(env->opaque, level, buf);
 }
 
 }  // namespace

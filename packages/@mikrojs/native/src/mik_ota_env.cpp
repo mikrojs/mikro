@@ -10,7 +10,6 @@
  * device state in a way no compile catches.
  */
 
-#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -199,14 +198,9 @@ double env_random_fraction(void*) {
     return static_cast<double>(MIK_GetPlatform()->random()) / 4294967296.0;
 }
 
-void env_log(void*, int level, const char* fmt, ...) {
-    va_list args;
-    va_start(args, fmt);
-    char buf[320];
-    vsnprintf(buf, sizeof(buf), fmt, args);
-    va_end(args);
+void env_log(void*, int level, const char* msg) {
     const MIKPlatform* platform = MIK_GetPlatform();
-    if (platform && platform->log) platform->log(level, MIK_OTA_ENV_TAG, "%s", buf);
+    if (platform && platform->log) platform->log(level, MIK_OTA_ENV_TAG, "%s", msg);
 }
 
 /* Join a file in the runtime's app dir onto its fs base, the way the fs layer

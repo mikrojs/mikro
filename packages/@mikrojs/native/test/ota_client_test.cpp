@@ -15,6 +15,7 @@
 #include "doctest.h"
 #include "mikrojs/mikrojs.h"
 #include "mikrojs/ota_client.h"
+#include "mikrojs/platform.h"
 #include "ota_fake_env.h"
 
 using namespace mikrojs;
@@ -281,6 +282,12 @@ TEST_CASE("check: returns failed and does not confirm when the check-in never co
     CHECK(result.status == MIKOtaCheckStatus::kFailed);
     CHECK(result.error.message == "deadline");
     CHECK(h.env.mark_valid_calls == 0);
+    // A warning, not an error: the next round retries it.
+    bool warned = false;
+    for (const LogEntry& entry : h.env.logs) {
+        if (entry.message == "ota: checkin failed: deadline") warned = entry.level == MIK_LOG_WARN;
+    }
+    CHECK(warned);
 }
 
 TEST_CASE("check: returns unauthorized on a 401") {

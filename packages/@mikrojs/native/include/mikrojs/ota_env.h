@@ -183,7 +183,7 @@ struct MIKOtaEnv {
     void (*restart)(void* opaque);
     int64_t (*monotonic_ms)(void* opaque);
     double (*random_fraction)(void* opaque); /* uniform [0, 1) */
-    void (*log)(void* opaque, int level, const char* fmt, ...);
+    void (*log)(void* opaque, int level, const char* msg); /* one formatted line */
     bool (*read_app_version)(void* opaque, char* out_version, size_t ver_len);
     /* The running build's mikro.app.json, as text. Returns a malloc'd
      * NUL-terminated string the caller frees, or NULL when there is no manifest

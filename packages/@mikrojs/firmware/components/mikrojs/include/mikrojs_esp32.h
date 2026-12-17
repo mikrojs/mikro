@@ -103,6 +103,12 @@ MIK_NODISCARD JSValue mik__gpio_check(JSContext* ctx, const MIKGpioCheck* checks
 /* Serial binary I/O (mik_serial_io.cpp) */
 void mik__serial_binary_begin_no_echo(void);
 
+/* Most detailed MIK_LOG_* level platform->log prints (platform_esp32.cpp). */
+void mik__esp32_set_log_level(int level);
+
+/* Makes the calling task the one platform->log may send frames from. */
+void mik__esp32_bind_log_task(void);
+
 /* Detach the USB Serial/JTAG peripheral from the host (uninstalls the
  * driver and disables the PHY pad) so the CLI sees a clean disconnect
  * before light sleep. No-op when the active console isn't USJ. */

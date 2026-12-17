@@ -53,17 +53,10 @@ static_assert(MIK_WATCHDOG_BLOCKING_DEFAULT_MS / 1000 + MIK_TWDT_MARGIN_S <
               "`mikro idf set-target` so sdkconfig.defaults applies");
 #endif
 
-/* Apply the MIK_LOG_LEVEL env var (if set in NVS) to our log tags.
- *
- * The firmware compiles in all levels up to DEBUG
- * (CONFIG_LOG_MAXIMUM_LEVEL=4) but keeps the runtime default at NONE so
- * the serial console stays clean in production. Setting
- * `MIK_LOG_LEVEL=debug` (or info/warn/error/verbose) via `mikro env set`
- * flips the listed tags to that level on the next boot.
- *
- * We target specific tags rather than "*" to avoid flooding the output
- * with unrelated ESP-IDF subsystems (WiFi, lwIP, driver framework etc.).
- * Add more tags here if new mikrojs-component modules are introduced. */
+/* Apply the MIK_LOG_LEVEL env var (if set in NVS, via `mikro env set`) on
+ * the next boot: to platform->log, which defaults to warn, and to the listed
+ * ESP-IDF tags, which default to none and print only until protocol mode.
+ * Not "*", which would let in WiFi, lwIP and driver logs. */
 static void mik__apply_nvs_log_level(void) {
     nvs_handle_t handle;
     if (nvs_open("mik.env", NVS_READONLY, &handle) != ESP_OK) return;
@@ -89,6 +82,8 @@ static void mik__apply_nvs_log_level(void) {
         return; /* unknown value — leave defaults alone */
     }
 
+    static_assert(ESP_LOG_ERROR == MIK_LOG_ERROR && ESP_LOG_VERBOSE == MIK_LOG_VERBOSE);
+    mik__esp32_set_log_level(static_cast<int>(level));
     esp_log_level_set("mikrojs", level);
     esp_log_level_set("mik_repl", level);
     esp_log_level_set("mik_app_config", level);
@@ -657,6 +652,7 @@ void MIK_Main(void) {
     /* Enter binary serial mode (suppresses ESP logging, disables line-ending
      * translation) and switch to unified protocol mode. From here on,
      * everything goes through TLV framing — including app console output. */
+    mik__esp32_bind_log_task();
     mik__serial_binary_begin_no_echo();
 
     MIKReplTransport transport = {};
