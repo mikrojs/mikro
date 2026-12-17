@@ -225,6 +225,41 @@ TEST_CASE_FIXTURE(OtaModuleFixture, "watch() is refused inside onConfig") {
     CHECK(out == "refused 1");
 }
 
+/* onResult hands over what check() would have returned, before onConfig. */
+TEST_CASE_FIXTURE(OtaModuleFixture, "watch() reports each round to onResult") {
+    g_ota_stub_http = answer_with_config;
+    std::string out = boot(
+        "import {watch} from 'mikro/ota/client'\n"
+        "globalThis.out = ''\n"
+        "const w = watch({initialDelayMs: 0, jitter: false,\n"
+        "  onResult: (r) => { w.stop(); globalThis.out += r.status + ' ' + r.configUpdated },\n"
+        "  onConfig: (c) => { globalThis.out += ' config ' + c.a },\n"
+        "}).value\n");
+    CHECK(out == "up-to-date true config 1");
+}
+
+/* The case onResult exists for: a failing round is otherwise invisible to the app. */
+TEST_CASE_FIXTURE(OtaModuleFixture, "watch() reports a failed round to onResult") {
+    std::string out = boot(
+        "import {watch} from 'mikro/ota/client'\n"
+        "const w = watch({initialDelayMs: 0, jitter: false, onResult: (r) => {\n"
+        "  w.stop()\n"
+        "  globalThis.out = r.status + ' ' + r.error.name\n"
+        "}}).value\n");
+    CHECK(out == "failed Network");
+}
+
+TEST_CASE_FIXTURE(OtaModuleFixture, "watch() is refused inside onResult") {
+    std::string out = boot(
+        "import {watch} from 'mikro/ota/client'\n"
+        "const w = watch({initialDelayMs: 0, jitter: false, onResult: () => {\n"
+        "  w.stop()\n"
+        "  try { watch({onResult() {}}); globalThis.out = 'accepted' }\n"
+        "  catch (e) { globalThis.out = e instanceof TypeError ? 'refused' : String(e) }\n"
+        "}}).value\n");
+    CHECK(out == "refused");
+}
+
 /* What the refusal's message suggests: restart once the round has ended. */
 TEST_CASE_FIXTURE(OtaModuleFixture, "watch() deferred from onConfig with setTimeout is accepted") {
     g_ota_stub_http = answer_with_config;

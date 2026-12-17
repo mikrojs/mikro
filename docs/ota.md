@@ -29,7 +29,7 @@ import * as otaClient from 'mikro/ota/client'
 import {restart} from 'mikro/sys'
 
 // Always-on app: check in the background, restart when a build is staged.
-otaClient.watch({checkinIntervalMs: 30 * 60_000}).orPanic('device not enrolled')
+otaClient.watch({checkinIntervalMs: 30 * 60_000}).orPanic('Unable to start OTA watch')
 
 // Wake-cycle app: one check per wake; the app restarts on 'staged'.
 const checked = await otaClient.check({trialBoots: 3})

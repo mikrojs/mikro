@@ -429,13 +429,17 @@ export interface WatchOptions extends CheckOptions {
   beforeCheck?(): BeforeCheckResult | Promise<BeforeCheckResult>
   /** Called after a completed round changes the effective config the running
    *  build reads: delivered or cleared by that round, or applied by this boot's
-   *  install or rollback. Receives the new effective config. A watch loop is
-   *  otherwise silent, so without this an app has to poll `ota.config()` to
-   *  notice.
+   *  install or rollback. Receives the new effective config, so an app does
+   *  not have to poll `ota.config()` to notice.
    *
    *  Not called for a config staged alongside an offered build: that one
    *  applies at its trial boot, so the running app cannot read it yet. */
   onConfig?(config: RegisteredConfig): void
+  /** Called after each round that checked in, with what `check()` would have
+   *  returned, and before `onConfig` and any auto-restart. Lets an app show
+   *  the last outcome, on a screen for example, without polling. Not called
+   *  for a round that `beforeCheck` skipped. */
+  onResult?(result: CheckResult): void
 }
 
 /** `watch()` on a device with no enrollment pair (registry url + update key) in

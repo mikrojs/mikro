@@ -770,6 +770,8 @@ TEST_CASE("watch: skips the round and retries sooner when beforeCheck fails") {
     hooks.before_check_fails = true;
     MIKOtaWatchOptions options = FastWatch();
     options.hooks = &hooks;
+    int reports = 0;
+    options.on_round = [&reports](const MIKOtaCheckResult&) { reports++; };
     CHECK(h.client.Watch(options));
     RunScheduledRound(h);
     CHECK(h.env.requests.empty());
@@ -777,6 +779,8 @@ TEST_CASE("watch: skips the round and retries sooner when beforeCheck fails") {
     CHECK(h.env.LoggedContaining("beforeCheck failed"));
     // No teardown: unwinding a partial setup is the hook's own job.
     CHECK(hooks.order == std::vector<std::string>{"before"});
+    // Nor a report: the round never checked in, so it has no result.
+    CHECK(reports == 0);
 }
 
 TEST_CASE("watch: runs the teardown after the round, even when the check failed") {

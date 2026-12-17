@@ -66,12 +66,14 @@ struct MIKOtaClientState {
     std::unique_ptr<MIKOtaConfigReader> config;
     std::unique_ptr<MIKOtaClient> client;
     std::unique_ptr<MIKOtaJsHooks> hooks;
-    /* The watcher's onConfig, held for the life of the watch. */
+    /* The watcher's onConfig and onResult, held for the life of the watch. */
     JSValue on_config = JS_UNDEFINED;
+    JSValue on_result = JS_UNDEFINED;
     std::vector<std::unique_ptr<PendingCheck>> pending;
     bool watching = false;
-    /* True while onConfig runs; watch() refuses then, as it would free it mid-call. */
-    bool in_on_config = false;
+    /* True while onConfig or onResult runs; watch() refuses then, as it would
+     * free them mid-call. */
+    bool in_round_callback = false;
     /* The reconcile diagnostic, held for report() the way the built-in client
      * holds it for its own rounds: env->reconcile is read-once, so this is the
      * only copy left after ota.reconcile() ran. settle() marks it delivered. */
@@ -241,6 +243,25 @@ JSValue mik__ota_client_set_interval(JSContext* ctx, JSValue this_val, int argc,
     return JS_UNDEFINED;
 }
 
+/* Replace *slot with options[key] when it is a function, else with undefined. */
+void hold_callback(JSContext* ctx, JSValue options, const char* key, JSValue* slot) {
+    JS_FreeValue(ctx, *slot);
+    *slot = JS_GetPropertyStr(ctx, options, key);
+    if (!JS_IsFunction(ctx, *slot)) {
+        JS_FreeValue(ctx, *slot);
+        *slot = JS_UNDEFINED;
+    }
+}
+
+void call_round_callback(MIKOtaClientState* state, JSValue fn, JSValue arg) {
+    JSValueConst args[] = {arg};
+    MIKValue held(state->ctx, JS_DupValue(state->ctx, fn));
+    state->in_round_callback = true;
+    MIKValue ignored(state->ctx, JS_Call(state->ctx, held.get(), JS_UNDEFINED, 1, args));
+    state->in_round_callback = false;
+    if (JS_IsException(ignored.get())) mik_dump_error(state->ctx);
+}
+
 JSValue mik__ota_client_watch(JSContext* ctx, JSValue this_val, int argc, JSValue* argv) {
     (void)this_val;
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
@@ -256,10 +277,11 @@ JSValue mik__ota_client_watch(JSContext* ctx, JSValue this_val, int argc, JSValu
             ctx, "ota.watch() is already running; call stop() on its watcher first");
     }
     /* The round state reads idle in both callbacks, so ask them directly. */
-    if (state->in_on_config || (state->hooks && state->hooks->in_call())) {
+    if (state->in_round_callback || (state->hooks && state->hooks->in_call())) {
         return JS_ThrowTypeError(ctx,
                                  "ota.watch() cannot be called from beforeCheck, its teardown, "
-                                 "or onConfig; call it after the round, e.g. with setTimeout");
+                                 "onConfig or onResult; call it after the round, e.g. with "
+                                 "setTimeout");
     }
     if (state->client && state->client->state() != mikrojs::MIKOtaClientState::kIdle) {
         return JS_ThrowTypeError(
@@ -285,14 +307,19 @@ JSValue mik__ota_client_watch(JSContext* ctx, JSValue this_val, int argc, JSValu
             }
         }
 
-        JS_FreeValue(ctx, state->on_config);
-        state->on_config = JS_GetPropertyStr(ctx, argv[0], "onConfig");
-        if (JS_IsFunction(ctx, state->on_config)) {
-            /* Only when a round actually changed the stored document. A staged
-             * release's config applies at its trial boot, not now, so it is not
-             * a change the running app can read yet. */
+        hold_callback(ctx, argv[0], "onConfig", &state->on_config);
+        hold_callback(ctx, argv[0], "onResult", &state->on_result);
+        if (!JS_IsUndefined(state->on_config) || !JS_IsUndefined(state->on_result)) {
             options.on_round = [state](const MIKOtaCheckResult& result) {
-                if (!result.config_updated) return;
+                /* First, so an onConfig that restarts the device cannot hide it. */
+                if (!JS_IsUndefined(state->on_result)) {
+                    MIKValue value(state->ctx, result_to_js(state->ctx, result));
+                    call_round_callback(state, state->on_result, value.get());
+                }
+                /* Only when a round actually changed the stored document. A
+                 * staged release's config applies at its trial boot, not now,
+                 * so it is not a change the running app can read yet. */
+                if (!result.config_updated || JS_IsUndefined(state->on_config)) return;
                 MIKValue config(state->ctx, state->config->Read(state->ctx));
                 if (JS_IsException(config.get())) {
                     /* Nothing to hand over: a build with no readable manifest
@@ -300,17 +327,8 @@ JSValue mik__ota_client_watch(JSContext* ctx, JSValue this_val, int argc, JSValu
                     JS_FreeValue(state->ctx, JS_GetException(state->ctx));
                     return;
                 }
-                JSValueConst args[] = {config.get()};
-                MIKValue on_config(state->ctx, JS_DupValue(state->ctx, state->on_config));
-                state->in_on_config = true;
-                MIKValue ignored(state->ctx,
-                                 JS_Call(state->ctx, on_config.get(), JS_UNDEFINED, 1, args));
-                state->in_on_config = false;
-                if (JS_IsException(ignored.get())) mik_dump_error(state->ctx);
+                call_round_callback(state, state->on_config, config.get());
             };
-        } else {
-            JS_FreeValue(ctx, state->on_config);
-            state->on_config = JS_UNDEFINED;
         }
     }
 
@@ -321,6 +339,8 @@ JSValue mik__ota_client_watch(JSContext* ctx, JSValue this_val, int argc, JSValu
         state->hooks.reset();
         JS_FreeValue(ctx, state->on_config);
         state->on_config = JS_UNDEFINED;
+        JS_FreeValue(ctx, state->on_result);
+        state->on_result = JS_UNDEFINED;
         return mik__result_err_named(
             ctx, "NotEnrolled",
             "device not enrolled; run `mikro ota enroll` to enable OTA updates");
@@ -1132,6 +1152,8 @@ void mik__ota_client_destroy(JSContext* ctx) {
     state->hooks.reset();
     JS_FreeValue(ctx, state->on_config);
     state->on_config = JS_UNDEFINED;
+    JS_FreeValue(ctx, state->on_result);
+    state->on_result = JS_UNDEFINED;
     /* Before the runtime: the reader holds the last document it served. */
     state->config.reset();
     delete state;
