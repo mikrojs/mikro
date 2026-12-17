@@ -217,21 +217,22 @@ describe('delete()', () => {
 })
 
 describe('onReadError', () => {
-  it('without schema, error is KVError or a raw thrown Error', () => {
+  // One parameter type for every option set, or the handler's parameter is not inferred.
+  it('without schema, error is SchemaError | Error', () => {
     rtcStorage.createValue('key', {
       onReadError: (error) => {
-        assertType<KVError | Error>(error)
+        expectTypeOf(error).toEqualTypeOf<SchemaError | Error>()
         return undefined
       },
     })
   })
 
-  it('with schema, error is KVError | SchemaError | Error', () => {
+  it('with schema, error is SchemaError | Error', () => {
     rtcStorage.createValue('key', {
       schema: object({temp: number()}),
       initialValue: {temp: 0},
       onReadError: (error) => {
-        assertType<KVError | SchemaError | Error>(error)
+        expectTypeOf(error).toEqualTypeOf<SchemaError | Error>()
         return {temp: 0}
       },
     })

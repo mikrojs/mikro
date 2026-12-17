@@ -5,7 +5,7 @@ import {spiBuiltin} from './builtins/spi.ts'
 import type {BuiltinName} from './builtins/types.ts'
 import {wifiBuiltin} from './builtins/wifi.ts'
 
-/** Builtin names that get auto-scaffolded when first used without a user stub */
+/** Builtin names that `mikro sim scaffold` writes stubs for */
 export const SCAFFOLDABLE_BUILTINS = new Set<BuiltinName>(['wifi', 'http', 'gpio', 'i2c', 'spi'])
 
 /** Get the scaffold template for a builtin. Returns the source string from the default stub. */
