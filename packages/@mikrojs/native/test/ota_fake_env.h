@@ -17,7 +17,6 @@
 
 #include <nanocbor/nanocbor.h>
 
-#include <cstdarg>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
@@ -346,13 +345,8 @@ public:
 
     const MIKOtaEnv* env() const { return &c_env_; }
 
-    static void FakeLog(void* op, int lvl, const char* fmt, ...) {
-        va_list args;
-        va_start(args, fmt);
-        char buf[512];
-        vsnprintf(buf, sizeof(buf), fmt, args);
-        va_end(args);
-        static_cast<FakeOtaEnv*>(op)->logs.push_back({lvl, buf});
+    static void FakeLog(void* op, int lvl, const char* msg) {
+        static_cast<FakeOtaEnv*>(op)->logs.push_back({lvl, msg});
     }
 
     bool LoggedContaining(const std::string& needle) const {

@@ -351,12 +351,13 @@ int64_t MIKOtaClient::Now() const {
 
 void MIKOtaClient::Log(int level, const char* fmt, ...) const {
     if (!env_ || !env_->log) return;
-    char buf[320];
+    /* 480: room for "ota: checkin failed: " plus a full fetch error message. */
+    char buf[480];
     va_list args;
     va_start(args, fmt);
     vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
-    env_->log(env_->opaque, level, "%s", buf);
+    env_->log(env_->opaque, level, buf);
 }
 
 bool MIKOtaClient::Enrollment(std::string* out_url, std::string* out_bearer) const {
@@ -700,7 +701,7 @@ void MIKOtaClient::OnCheckInSettled() {
     if (http_status_ == 0 || !http_error_.empty()) {
         // A transport error outranks the status: a body cut short mid-transfer
         // is a round that did not complete, not one that answered badly.
-        Log(MIK_LOG_ERROR, "ota: checkin failed: %s",
+        Log(MIK_LOG_WARN, "ota: checkin failed: %s",
             http_error_.empty() ? "no response" : http_error_.c_str());
         result_.status = MIKOtaCheckStatus::kFailed;
         result_.error.name = "Network";
