@@ -157,6 +157,26 @@ if (env.get('MIKRO_ENV') === 'development') {
 
 If you explicitly set `MIKRO_ENV` in your `.env` file, your value takes precedence over the default.
 
+### `MIK_LOG_LEVEL`
+
+Sets which log lines Mikro.js's native code prints on the device console, such as OTA check-in failures. The default is `warn`: errors and warnings print, and nothing below them.
+
+```sh
+mikro env set MIK_LOG_LEVEL info --no-secret
+```
+
+The value is one of `error`, `warn`, `info`, `debug` or `verbose`. The device reads it at boot, so restart the device after changing it. An unknown value leaves the default in place. Errors always print, whatever the level.
+
+Each line names its level and the module it comes from:
+
+```
+[WARN] native:mikro/ota_client: ota: checkin failed: …
+```
+
+`info` also logs how much system and app heap is free at boot, which helps when an app runs out of memory.
+
+This is separate from [`build.logLevel`](/config#buildloglevel) and `--loglevel`, which remove your app's `console` calls at build time.
+
 ## Secrets vs. regular variables
 
 The `secret` flag describes the _intent_ of a value. It controls whether the value is shown in `mikro env list`. It does not change how or where the value is stored. All environment variables, secret or not, live in the same plaintext NVS storage and are equally available at runtime via [`mikro/env`](/api/env) and `import.meta.env`. See [Setting environment variables](#setting-environment-variables) above for how to mark values as secret or non-secret.
