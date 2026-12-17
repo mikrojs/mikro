@@ -328,7 +328,7 @@ describe('chooseImage', () => {
       name: 'no-ble+no-wifi',
       source: 'features',
     })
-    expect(chooseImage(unbuilt, undefined, ['wifi']).chosenImage).toEqual({
+    expect(chooseImage(unbuilt, undefined, ['wifi', 'i2s']).chosenImage).toEqual({
       name: 'no-ble',
       source: 'device',
     })
@@ -338,6 +338,8 @@ describe('chooseImage', () => {
     const pick = `${build}, or pick one of its built images with --features.${images}`
     expect(() => chooseImage(unbuilt, undefined, undefined)).toThrow(pick)
     expect(() => chooseImage(unbuilt, undefined, ['ble'])).toThrow(pick)
+    // A reflash keeps the device's image: one with more features is another image
+    expect(() => chooseImage(unbuilt, undefined, ['wifi'])).toThrow(pick)
     expect(() => chooseImage(unbuilt, ['full'], undefined)).toThrow(
       `${build}: --features full picks from the full image.${images}`,
     )

@@ -488,8 +488,9 @@ export function chooseImage(
 }
 
 /** For a board whose full image isn't built: the leanest of its other images
- *  with every feature asked for, else every feature the device reports.
- *  Asking for the full image, or for one without a feature, needs it built. */
+ *  with every feature asked for, else the one with exactly the features the
+ *  device reports. Asking for the full image, or for one without a feature,
+ *  needs it built. */
 function builtImage(
   board: BoardInfo,
   wanted: string[] | undefined,
@@ -499,7 +500,15 @@ function builtImage(
   const asked = wanted ?? deviceFeatures
   const needsFull = asked?.filter((f) => f === FULL_IMAGE || f.startsWith('no-')) ?? []
   const image =
-    asked === undefined || needsFull.length > 0 ? undefined : leanestImage(images, asked)
+    asked === undefined || needsFull.length > 0
+      ? undefined
+      : wanted !== undefined
+        ? leanestImage(images, asked)
+        : // Not a superset: a reflash must not switch the device to another image.
+          images.find(
+            (i) =>
+              i.features?.length === asked.length && asked.every((f) => i.features!.includes(f)),
+          )
   if (image === undefined) {
     const build = `The full image of ${board.name} isn't built. Run \`mikro fw build\` in its package`
     throw new UserError(

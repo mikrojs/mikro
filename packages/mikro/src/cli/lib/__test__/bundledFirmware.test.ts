@@ -1,6 +1,20 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it, vi} from 'vitest'
 
 import {customFirmwareOf, genericBoardOf} from '../bundledFirmware.ts'
+
+// A checkout that has built only the matter image of the bundled S3 board.
+vi.mock('../boards.ts', () => ({
+  bundledBoards: () => [
+    {
+      name: 'esp32s3-generic',
+      chip: 'esp32s3',
+      bundled: true,
+      dir: '/mikro/dist-fw/esp32s3-generic/full',
+      fullBuilt: false,
+      images: [{name: 'matter', features: [], dir: '/mikro/dist-fw/esp32s3-generic/matter'}],
+    },
+  ],
+}))
 
 describe('customFirmwareOf', () => {
   it('treats a device reporting no identity as the bundled firmware (legacy)', () => {
@@ -29,6 +43,10 @@ describe('customFirmwareOf', () => {
     // Default bundledName path: no chip means no prebuilt lookup, so no match.
     expect(customFirmwareOf({fw: 'acme-sensor-fw', chip: null})).toBe('acme-sensor-fw')
   })
+
+  it('matches the bundled board when only its other images are built', () => {
+    expect(customFirmwareOf({fw: 'esp32s3-generic', chip: 'esp32s3'})).toBeUndefined()
+  })
 })
 
 describe('genericBoardOf', () => {
@@ -51,5 +69,11 @@ describe('genericBoardOf', () => {
     expect(
       genericBoardOf({board: 'esp32c6-generic', chip: 'esp32c6'}, 'esp32c6-generic'),
     ).toBeUndefined()
+  })
+
+  it("finds the board when only the generic firmware's other images are built", () => {
+    expect(
+      genericBoardOf({fw: 'esp32s3-generic', board: '@acme/boards/xiao', chip: 'esp32s3'}),
+    ).toEqual({name: '@acme/boards/xiao', firmware: 'esp32s3-generic'})
   })
 })
