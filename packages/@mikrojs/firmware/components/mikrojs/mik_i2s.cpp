@@ -449,16 +449,16 @@ static JSValue js_i2s_end(JSContext* ctx, JSValue this_val, int argc, JSValue* a
 /* ── TX write (async, bounded queue) ──────────────────────────────── */
 
 /* Push as much of `data[off..len]` to DMA as fits right now (timeout 0).
- * Returns true on progress/no-fault, false on a genuine write fault. */
-static bool mik__i2s_push(MIKI2sState* s, MIKI2sTxChunk* c) {
+ * Returns ESP_OK on progress/no-fault, or the error of a genuine write fault. */
+static esp_err_t mik__i2s_push(MIKI2sState* s, MIKI2sTxChunk* c) {
     size_t written = 0;
     esp_err_t err =
         i2s_channel_write(s->tx_chan, c->data + c->off, c->len - c->off, &written, 0);
     if (err == ESP_OK || err == ESP_ERR_TIMEOUT) {
         c->off += written;
-        return true;
+        return ESP_OK;
     }
-    return false;  // real fault
+    return err;
 }
 
 static JSValue js_i2s_write(JSContext* ctx, JSValue this_val, int argc, JSValue* argv) {
@@ -525,10 +525,13 @@ static JSValue js_i2s_write(JSContext* ctx, JSValue this_val, int argc, JSValue*
     c->promise.rfuncs[1] = JS_UNDEFINED;
 
     /* Try to drain immediately; if it all fits, resolve synchronously. */
-    if (!mik__i2s_push(s, c)) {
+    esp_err_t push_err = mik__i2s_push(s, c);
+    if (push_err != ESP_OK) {
         js_free(ctx, copy);
         c->data = nullptr;
-        return mik__i2s_resolved(ctx, mik__result_err_tag(ctx, "WriteFailed"));
+        return mik__i2s_resolved(ctx, mik__result_err_named(ctx, "WriteFailed",
+                                                            "I2S write failed: %s",
+                                                            esp_err_to_name(push_err)));
     }
     if (c->off >= c->len) {
         js_free(ctx, copy);
@@ -683,13 +686,16 @@ void mik__i2s_consume(JSContext* ctx) {
         /* Drain TX queue head(s) into DMA as space frees up. */
         while (s->tx_count > 0) {
             MIKI2sTxChunk* c = &s->tx_queue[s->tx_head];
-            if (!mik__i2s_push(s, c)) {
+            esp_err_t push_err = mik__i2s_push(s, c);
+            if (push_err != ESP_OK) {
                 /* Fault: settle this chunk and every later queued chunk with
                  * WriteFailed rather than silently continuing. */
                 while (s->tx_count > 0) {
                     MIKI2sTxChunk* f = &s->tx_queue[s->tx_head];
                     if (MIK_IsPromisePending(ctx, &f->promise)) {
-                        JSValue e = mik__result_err_tag(ctx, "WriteFailed");
+                        JSValue e = mik__result_err_named(ctx, "WriteFailed",
+                                                          "I2S write failed: %s",
+                                                          esp_err_to_name(push_err));
                         MIK_ResolvePromise(ctx, &f->promise, 1, &e);
                         MIK_ClearPromise(ctx, &f->promise);
                     }

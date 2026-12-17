@@ -64,7 +64,7 @@ export type KVOptions<S> =
       /** Called when reading stored data fails (decode error, schema mismatch).
        *  On decode failure, corrupt data is deleted. On schema mismatch, stored data is kept.
        *  Return a fallback value, or undefined. Default: `() => undefined`. */
-      onReadError: (error: KVError | SchemaError | Error) => Infer<S>
+      onReadError: (error: SchemaError | Error) => Infer<S>
     }
   | {
       schema: OptionalSchema
@@ -72,7 +72,7 @@ export type KVOptions<S> =
       /** Called when reading stored data fails (decode error, schema mismatch).
        *  On decode failure, corrupt data is deleted. On schema mismatch, stored data is kept.
        *  Return a fallback value, or undefined. Default: `() => undefined`. */
-      onReadError?: (error: KVError | SchemaError | Error) => Infer<S>
+      onReadError?: (error: SchemaError | Error) => Infer<S>
     }
   | {
       schema?: never
@@ -80,7 +80,7 @@ export type KVOptions<S> =
       /** Called when reading stored data fails (decode error, schema mismatch).
        *  On decode failure, corrupt data is deleted. On schema mismatch, stored data is kept.
        *  Return a fallback value, or undefined. Default: `() => undefined`. */
-      onReadError: (error: KVError | Error) => unknown
+      onReadError: (error: SchemaError | Error) => unknown
     }
   | {
       schema?: never
@@ -88,7 +88,7 @@ export type KVOptions<S> =
       /** Called when reading stored data fails (decode error, schema mismatch).
        *  On decode failure, corrupt data is deleted. On schema mismatch, stored data is kept.
        *  Return a fallback value, or undefined. Default: `() => undefined`. */
-      onReadError?: (error: KVError | Error) => unknown
+      onReadError?: (error: SchemaError | Error) => unknown
     }
 
 export interface KVValue<T> {
@@ -108,7 +108,7 @@ export type InferOpts<
 > = Options extends {
   schema?: never
   initialValue: infer I
-  onReadError: (error: KVError) => infer V
+  onReadError: (error: SchemaError | Error) => infer V
 }
   ? I | V
   : Options extends {schema: infer S}

@@ -21,7 +21,7 @@ export const args = command(
     ),
     name: optional(
       option('--name', string({metavar: 'NAME'}), {
-        description: message`Name for the device (default: derived from its device id)`,
+        description: message`Name for the device (default: the name it already has, else one derived from its device id)`,
       }),
     ),
     channel: optional(

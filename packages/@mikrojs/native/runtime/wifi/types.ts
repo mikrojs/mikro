@@ -140,7 +140,7 @@ export interface Wifi {
   rssi(): Result<number, WifiError>
   ip(): string | undefined
   status(): WifiStatus
-  isConnected: boolean
+  readonly isConnected: boolean
   scan(opts?: ScanOptions): Promise<Result<ScanResult[], WifiError>>
 
   readonly onConnect: Observable<WifiConnectionInfo>
