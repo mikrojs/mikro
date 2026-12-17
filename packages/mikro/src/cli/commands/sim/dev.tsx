@@ -238,14 +238,10 @@ function SimDevMode(props: DevModeProps) {
   const {config} = props
   const opts = devSessionOptions(config)
 
-  // We mount the REPL UI as soon as the sim session+repl handle exist, BEFORE
-  // the first deploy completes. This matches the device-side InkReplMode flow
-  // and is required for correctness: the REPL state machine's awaitReady$
-  // / connectionTimeout$ only fire when `repl.state$` has a subscriber. If
-  // the REPL UI doesn't mount until after the first deploy, the state
-  // machine never gets to poll CMD_HELLO during the deploy window and
-  // ends up timing out the moment it does finally mount (because by then
-  // multiple restarts have happened).
+  // Mount the REPL UI as soon as the sim session+repl handle exist, before the
+  // first deploy, as the device-side InkReplMode flow does: the REPL sees
+  // session output only once `repl.state$` has a subscriber, so the app's
+  // first output would otherwise be lost.
   const [conn, setConn] = useState<{
     session: ReplSession
     transport: Transport

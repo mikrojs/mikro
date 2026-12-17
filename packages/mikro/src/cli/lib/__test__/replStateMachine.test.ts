@@ -1,5 +1,8 @@
-import {describe, expect, test} from 'vitest'
+import {encode as encodeCbor} from 'cbor2'
+import pkg from 'mikro/package.json' with {type: 'json'}
+import {describe, expect, onTestFinished, test} from 'vitest'
 
+import {buildFrame, CMD_HELLO, MSG_READY} from '../protocol.ts'
 import {
   createInitialState,
   type KeyInfo,
@@ -7,6 +10,8 @@ import {
   type ReplAction,
   type ReplMachineState,
 } from '../serial/replStateMachine.ts'
+import {connectRepl} from '../session.ts'
+import type {Transport} from '../transport.ts'
 
 const NO_KEY: KeyInfo = {
   ctrl: false,
@@ -1378,6 +1383,49 @@ describe('replStateMachine', () => {
       expect(states.at(-1)!.connection.type).toBe('ready')
 
       sub.unsubscribe()
+    })
+
+    test('asks again on a session that already handshook (deploy --console)', async () => {
+      const {firstValueFrom, Subject} = await import('rxjs')
+      const ready = buildFrame(
+        MSG_READY,
+        Buffer.from(encodeCbor({chip: 'esp32s3', v: pkg.version})),
+      )
+      const data = new Subject<Uint8Array>()
+      const written: number[] = []
+      const transport: Transport = {
+        write: (frame) => {
+          written.push(frame[0]!)
+          return Promise.resolve()
+        },
+        data,
+        close: () => data.complete(),
+      }
+      const session = connectRepl(transport)
+      onTestFinished(() => session.close())
+
+      // The deploy's handshake, whose ready the session now caches.
+      const deployReady = firstValueFrom(session.awaitReady$())
+      data.next(ready)
+      await deployReady
+      written.length = 0
+
+      const {createRepl: create} = await import('../serial/replStateMachine.ts')
+      const repl = create({
+        session,
+        onEnd: () => {},
+        loadHistory: () => [],
+        saveHistory: () => {},
+      })
+      const states: ReplMachineState[] = []
+      const sub = repl.state$.subscribe((s) => states.push(s))
+      onTestFinished(() => sub.unsubscribe())
+
+      // Nothing sends a ready unprompted after a deploy, so the REPL must ask.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(written).toContain(CMD_HELLO)
+      data.next(ready)
+      expect(states.at(-1)!.connection.type).toBe('ready')
     })
   })
 })
