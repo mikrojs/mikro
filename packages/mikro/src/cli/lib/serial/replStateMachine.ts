@@ -924,9 +924,10 @@ export function createRepl(options: {
   // Surface firmware-incompat errors as a setError action so the user sees
   // the actionable "run flash to update device" message. Other errors
   // (notably rxjs TimeoutError) are swallowed because connectionTimeout$
-  // above handles the timeout case independently.
+  // above handles the timeout case independently. `fresh`: a cached ready
+  // (deploy --console) would end this without sending HELLO.
   const driveHandshake$ = (): Observable<ReplAction> =>
-    session.awaitReady$(timeoutMs).pipe(
+    session.awaitReady$(timeoutMs, {fresh: true}).pipe(
       ignoreElements(),
       catchError((err): Observable<ReplAction> => {
         if (err instanceof FirmwareIncompatibleError) {
