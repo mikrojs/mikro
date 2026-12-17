@@ -76,7 +76,8 @@ void MIK_Timer_ClearAll(MIKTimers* timers, JSContext* ctx) {
 }
 
 MIKTimerRegistry* MIK_NewTimerRegistry() {
-    auto* timers = new MIKTimerRegistry();
+    auto* timers = new (std::nothrow) MIKTimerRegistry();
+    if (!timers) mik__panic_oom_boot("timer registry");
     timers->entries.reserve(MIK_MAX_DUE_TIMERS);
     return timers;
 }

@@ -1,8 +1,13 @@
+#include <cerrno>
+#include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include <mikrojs/mikrojs.h>
 #include <mikrojs/platform.h>
+#include <mikrojs/private.h>
+#include <mikrojs/utils.h>
 #include <quickjs.h>
 
 #include <doctest.h>
@@ -20,6 +25,109 @@ static void record_oom(const MIKOOMEvent* event, void* opaque) {
     /* Copy the event struct — the caller's storage may be on a C stack
      * frame that pops before the test inspects the recorded events. */
     recorder->events.push_back(*event);
+}
+
+static std::string g_panic_out;
+static int capture_stderr(const void* buf, size_t len) {
+    g_panic_out.append(static_cast<const char*>(buf), len);
+    return (int)len;
+}
+static int panic_read(uint8_t*, size_t, void*) {
+    errno = 0;
+    return -1;
+}
+static void panic_write(const void* buf, size_t len, void*) {
+    g_panic_out.append(static_cast<const char*>(buf), len);
+}
+
+TEST_CASE("mik__panic_oom prints the site and throws the uncatchable OOM error" *
+          doctest::test_suite("oom")) {
+    MIKPlatform mock = *MIK_GetPlatform();
+    mock.stderr_write = capture_stderr;
+    const MIKPlatform* orig = MIK_GetPlatform();
+    MIK_SetPlatform(&mock);
+    g_panic_out.clear();
+
+    MIKRuntime* rt = MIK_NewRuntime();
+    REQUIRE(rt != nullptr);
+    JSContext* ctx = MIK_GetJSContext(rt);
+
+    CHECK(JS_IsException(mik__panic_oom(ctx, "test allocation")));
+    CHECK(g_panic_out.find("[panic] out of memory (test allocation)") != std::string::npos);
+    REQUIRE(JS_HasException(ctx));
+    JSValue exc = JS_GetException(ctx);
+    CHECK(JS_IsUncatchableError(exc));
+    const char* str = JS_ToCString(ctx, exc);
+    CHECK(str != nullptr);
+    if (str) {
+        CHECK(std::string(str) == "InternalError: out of memory");
+        JS_FreeCString(ctx, str);
+    }
+    JS_FreeValue(ctx, exc);
+    /* No REPL attached: the embedder owns the lifecycle, so nothing restarts. */
+    CHECK(MIK_IsStopRequested(rt));
+    CHECK(rt->restart_at_us == 0);
+
+    MIK_FreeRuntime(rt);
+    MIK_SetPlatform(orig);
+}
+
+TEST_CASE("mik__panic_oom schedules the onPanic restart when the REPL is attached" *
+          doctest::test_suite("oom")) {
+    g_panic_out.clear();
+    MIKRuntime* rt = MIK_NewRuntime();
+    REQUIRE(rt != nullptr);
+    JSContext* ctx = MIK_GetJSContext(rt);
+    MIKReplTransport transport = {};
+    transport.read = panic_read;
+    transport.write = panic_write;
+    MIK_ProtocolOpen(&transport);
+    MIK_ProtocolAttach(rt);
+
+    (void)mik__panic_oom(ctx, "test allocation");
+    CHECK(rt->restart_at_us > 0);
+    CHECK(g_panic_out.find("out of memory (test allocation)") != std::string::npos);
+    CHECK(g_panic_out.find("[panic] restarting in") != std::string::npos);
+    JS_FreeValue(ctx, JS_GetException(ctx));
+
+    MIK_ProtocolDetach();
+    MIK_ProtocolClose();
+    MIK_FreeRuntime(rt);
+}
+
+static std::string exception_text(JSContext* ctx, JSValue exc) {
+    const char* str = JS_ToCString(ctx, exc);
+    std::string text = str ? str : "";
+    if (str) JS_FreeCString(ctx, str);
+    return text;
+}
+
+TEST_CASE("a builtin that fails to load tells absence, other errors and OOM apart" *
+          doctest::test_suite("oom")) {
+    MIKRuntime* rt = MIK_NewRuntime();
+    REQUIRE(rt != nullptr);
+    JSContext* ctx = MIK_GetJSContext(rt);
+
+    mik__throw_builtin_load_error(ctx, "mikro/x");
+    JSValue exc = JS_GetException(ctx);
+    CHECK(exception_text(ctx, exc) == "TypeError: Failed to resolve module specifier 'mikro/x'");
+    JS_FreeValue(ctx, exc);
+
+    JS_ThrowRangeError(ctx, "Maximum call stack size exceeded");
+    mik__throw_builtin_load_error(ctx, "mikro/x");
+    exc = JS_GetException(ctx);
+    CHECK(exception_text(ctx, exc) == "RangeError: Maximum call stack size exceeded");
+    JS_FreeValue(ctx, exc);
+
+    /* QuickJS throws null when it has no memory left for an Error. */
+    JS_Throw(ctx, JS_NULL);
+    mik__throw_builtin_load_error(ctx, "mikro/x");
+    exc = JS_GetException(ctx);
+    CHECK(JS_IsObject(exc));
+    CHECK(JS_VALUE_GET_PTR(exc) == JS_VALUE_GET_PTR(rt->oom_error));
+    JS_FreeValue(ctx, exc);
+
+    MIK_FreeRuntime(rt);
 }
 
 TEST_CASE("MIK_SetOOMHandler fires on pre-eval headroom warning" *

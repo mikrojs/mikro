@@ -51,6 +51,14 @@ struct AssertionInfo {
 
 void mik_assert(const struct AssertionInfo info);
 
+/* A native allocation (malloc, new, FreeRTOS object) failed. Prints the site,
+ * schedules the onPanic restart via MIK_Stop and throws the pre-built
+ * uncatchable OOM error. Returns JS_EXCEPTION; the caller must unwind at once. */
+JSValue mik__panic_oom(JSContext* ctx, const char* where);
+
+/* Same, before a runtime exists: restarts at once. */
+[[noreturn]] void mik__panic_oom_boot(const char* where);
+
 #define MIK_CONST(x) JS_PROP_INT32_DEF(#x, x, JS_PROP_ENUMERABLE)
 #define MIK_CONST2(name, val) JS_PROP_INT32_DEF(name, val, JS_PROP_ENUMERABLE)
 #define MIK_CFUNC_DEF(name, length, func1)                             \
@@ -165,3 +173,16 @@ void mik_dbuf_init(JSContext* ctx, DynBuf* s);
  * itself is in a bad state and which JS code cannot catch. */
 JSValue mik__throw_panic(JSContext* ctx, const char* fmt, ...)
     __attribute__((format(printf, 2, 3)));
+
+#ifdef __cplusplus
+#include <new>      // std::nothrow
+#include <utility>  // std::forward
+
+/* new T(args...), or nullptr after mik__panic_oom(ctx, where). */
+template <typename T, typename... Args>
+[[nodiscard]] T* mik_new(JSContext* ctx, const char* where, Args&&... args) {
+    T* p = new (std::nothrow) T(std::forward<Args>(args)...);
+    if (!p) mik__panic_oom(ctx, where);
+    return p;
+}
+#endif

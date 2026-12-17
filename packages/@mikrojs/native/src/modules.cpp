@@ -250,6 +250,22 @@ static JSModuleDef* ota_load(JSContext* ctx) {
     return m;
 }
 
+void mik__throw_builtin_load_error(JSContext* ctx, const char* name) {
+    /* No exception: not in this build. Probe with JS_HasException; quickjs-ng
+     * returns JS_UNINITIALIZED from an empty exception slot. A null exception
+     * is QuickJS failing to allocate the Error, so out of memory. */
+    if (!JS_HasException(ctx)) {
+        JS_ThrowTypeError(ctx, "Failed to resolve module specifier '%s'", name);
+        return;
+    }
+    JSValue exc = JS_GetException(ctx);
+    if (JS_IsNull(exc)) {
+        mik__panic_oom(ctx, "loading builtin module");
+    } else {
+        JS_Throw(ctx, exc);
+    }
+}
+
 static JSModuleDef* mik_module_loader_inner(JSContext* ctx, const char* module_name,
                                             void* opaque) {
     static const char mikro_prefix[] = "mikro/";
@@ -325,16 +341,7 @@ static JSModuleDef* mik_module_loader_inner(JSContext* ctx, const char* module_n
         }
         JSModuleDef* builtin_m = mik__load_builtin(ctx, module_name);
         if (builtin_m) return builtin_m;
-        /* mik__load_builtin returns NULL either because the module isn't in
-         * the table, or because deserialization failed (e.g. stack overflow
-         * from deeply nested .bjs loading). If deserialization failed, the
-         * real exception is already on ctx — don't replace it. Probe with
-         * JS_HasException, NOT JS_GetException + JS_IsNull: quickjs-ng
-         * returns JS_UNINITIALIZED from an empty exception slot, and
-         * re-throwing that surfaced as a bare "[uninitialized]" error. */
-        if (!JS_HasException(ctx)) {
-            JS_ThrowTypeError(ctx, "Failed to resolve module specifier '%s'", module_name);
-        }
+        mik__throw_builtin_load_error(ctx, module_name);
         return NULL;
     }
 

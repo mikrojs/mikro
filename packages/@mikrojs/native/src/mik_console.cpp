@@ -384,17 +384,15 @@ bool mik__report_uncaught(JSContext* ctx, JSValue exc, bool in_promise) {
             mik__append_primitive(ctx, exc, out);
         }
 
-        /* Primitive rejections lose the throw-site stack (the async
-         * chain has already unwound). Attach current system-heap free
-         * bytes so logs hint at whether this was an allocation failure
-         * — QuickJS surfaces OOM as a null rejection when it can't
-         * allocate an Error object for the real throw. */
+        /* Primitive rejections have no stack. QuickJS rejects with null when
+         * it can't allocate an Error, so add the lowest free system heap since
+         * boot: by report time the failed operation's memory is back. */
         const MIKPlatform* plat = MIK_GetPlatform();
-        if (plat && plat->get_free_system_mem) {
+        if (plat && plat->get_min_free_system_mem) {
             char note[96];
-            int n = snprintf(note, sizeof(note),
-                             "\n  (primitive rejection, systemFree=%zuB at report time)",
-                             plat->get_free_system_mem());
+            int n = snprintf(note, sizeof(note), "\n  (primitive rejection%s, systemMinFree=%zuB)",
+                             JS_IsNull(exc) ? ", likely OOM" : "",
+                             plat->get_min_free_system_mem());
             if (n > 0) out.append(note, (size_t)n);
         }
     }

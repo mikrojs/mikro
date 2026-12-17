@@ -1247,7 +1247,11 @@ int test_module_init(JSContext* ctx, JSModuleDef* m) {
     JS_NewClass(rt, registry_class_id, &registry_class_def);
     JSValue reg_obj = JS_NewObjectClass(ctx, registry_class_id);
     if (JS_IsException(reg_obj)) return -1;
-    auto* reg = new Registry();
+    auto* reg = mik_new<Registry>(ctx, "test registry");
+    if (!reg) {
+        JS_FreeValue(ctx, reg_obj);
+        return -1;
+    }
     JS_SetOpaque(reg_obj, reg);
     MIKValue g(ctx, JS_GetGlobalObject(ctx));
     reg->promise_ctor = JS_GetPropertyStr(ctx, g.get(), "Promise");

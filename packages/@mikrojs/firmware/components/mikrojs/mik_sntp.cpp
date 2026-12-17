@@ -200,9 +200,13 @@ static JSModuleDef* mik__sntp_init(JSContext* ctx) {
     CHECK_NOT_NULL(mik_rt);
     if (mik__sntp_slot < 0) mik__sntp_slot = MIK_ReserveModuleSlot();
 
-    auto* state = new MIKSntpState();
+    auto* state = mik_new<MIKSntpState>(ctx, "sntp state");
+    if (!state) return nullptr;
     state->event_queue = xQueueCreate(4, sizeof(struct timeval));
-    CHECK_NOT_NULL(state->event_queue);
+    if (!state->event_queue) {
+        mik__panic_oom(ctx, "sntp event queue");
+        return nullptr;
+    }
     state->sync_pending = false;
     state->running = false;
     state->background = false;

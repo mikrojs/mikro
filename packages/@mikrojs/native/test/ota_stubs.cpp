@@ -26,7 +26,9 @@ bool mik__install_build(const char*, const char*, const char** err, MIKBuildErr*
     return false;
 }
 
-void mik__http_ensure_native(JSContext*) {}
+bool mik__http_ensure_native(JSContext*) {
+    return true;
+}
 
 MIKHttpStubFn g_ota_stub_http = nullptr;
 

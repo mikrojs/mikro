@@ -152,7 +152,7 @@ static JSValue js_i2c(JSContext* ctx, JSValue this_val, int argc, JSValue* argv)
     if (!s) {
         i2c_del_master_bus(bus);
         MIK_ReleaseGpios(gpios, countof(gpios), "I2c");
-        return JS_ThrowOutOfMemory(ctx);
+        return mik__panic_oom(ctx, "i2c state");
     }
     s->bus = bus;
     s->port = port;

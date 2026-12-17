@@ -224,7 +224,7 @@ static JSValue js_neopixel(JSContext* ctx, JSValue this_val, int argc, JSValue* 
         free(pixel_buf);
         free(s);
         MIK_ReleaseGpio(gpio, "NeoPixel");
-        return JS_ThrowOutOfMemory(ctx);
+        return mik__panic_oom(ctx, "neopixel buffers");
     }
 
     rmt_channel_handle_t channel = nullptr;

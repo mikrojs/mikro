@@ -93,7 +93,7 @@ The default is 64 KB, or 16 KB on firmware built without WiFi and BLE (such as t
 
 - If your app doesn't touch the network stack, **lower it** (16-32 KB). This leaves more of the heap for JS and module loading.
 - **Keep the default** (64 KB) for anything with WiFi + HTTPS. TLS handshakes need contiguous multi-KB buffers.
-- **Don't go below ~8 KB** unless you know exactly what your native side does. If system heap hits 0 while QuickJS still thinks it has budget left, that's a hard crash rather than a JS out-of-memory error with a stack trace.
+- **Don't go below ~8 KB** unless you know exactly what your native side does. If system heap runs out while QuickJS still has budget left, native code fails instead of JavaScript. Mikro.js modules then panic with `out of memory (<what>)`, but ESP-IDF's network stack can reset the chip with no message.
 
 Use `/mem` in the REPL to verify: the **System** line should have a comfortable cushion over the **QuickJS** line. See [Configuring memReserved](/developing-for-microcontrollers#configuring-memreserved) for more guidance.
 

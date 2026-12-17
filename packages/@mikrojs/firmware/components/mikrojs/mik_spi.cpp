@@ -139,7 +139,7 @@ static JSValue js_spi(JSContext* ctx, JSValue this_val, int argc, JSValue* argv)
         spi_bus_remove_device(device);
         spi_bus_free(host_id);
         MIK_ReleaseGpios(gpios, countof(gpios), "Spi");
-        return JS_ThrowOutOfMemory(ctx);
+        return mik__panic_oom(ctx, "spi state");
     }
     s->device = device;
     s->host = host_id;

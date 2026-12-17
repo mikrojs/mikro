@@ -165,7 +165,7 @@ static JSValue js_sensor_constructor(JSContext* ctx, JSValue new_target,
 
     MySensorState* s = (MySensorState*)calloc(1, sizeof(MySensorState));
     if (!s)
-        return JS_ThrowOutOfMemory(ctx);
+        return mik__panic_oom(ctx, "sensor state");  // prints the site, restarts per onPanic
 
     s->pin = pin;
 
@@ -278,7 +278,8 @@ static JSModuleDef* mik__adc_init(JSContext* ctx) {
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
     if (mik__adc_slot < 0) mik__adc_slot = MIK_ReserveModuleSlot();
 
-    auto* state = new MIKAdcState();
+    auto* state = mik_new<MIKAdcState>(ctx, "adc state");  // nullptr after mik__panic_oom
+    if (!state) return nullptr;
     // ... initialize state ...
     mik__adc_st(mik_rt) = state;
 
