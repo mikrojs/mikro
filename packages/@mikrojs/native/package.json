@@ -156,7 +156,7 @@
   "devDependencies": {
     "@mikrojs/registry": "workspace:*",
     "@mikrojs/schema": "workspace:*",
-    "@swc/core": "^1.16.22",
+    "@swc/core": "^1.16.31",
     "@types/node": "catalog:node24",
     "esbuild": "^0.28.2",
     "terser": "^5.51.4"
