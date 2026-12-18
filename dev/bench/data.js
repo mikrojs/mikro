@@ -1,518 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797632374573,
+  "lastUpdate": 1797632485437,
   "repoUrl": "https://github.com/mikrojs/mikro",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "name": "Bjørge Næss",
-            "email": "bjoerge@gmail.com",
-            "username": ""
-          },
-          "committer": {
-            "name": "Bjørge Næss",
-            "email": "bjoerge@gmail.com",
-            "username": ""
-          },
-          "distinct": true,
-          "id": "4539f4a9392a002e5d174ef2003c33de403ee17d",
-          "message": "feat(config): reject mikrojs/* imports in mikro.config.ts (#74)\n\nDevice subpaths type-check fine in build-time config files but blow up\nat config-load with an opaque module-not-found. Add an eslint rule for\nin-editor feedback plus a regex backstop in the config loader.\n\nCo-authored-by: Claude Opus 4.7 (1M context) <noreply@anthropic.com>",
-          "timestamp": "2026-05-10T21:13:23.699Z",
-          "tree_id": "",
-          "url": "https://github.com/mikrojs/mikrojs/commit/4539f4a9392a002e5d174ef2003c33de403ee17d"
-        },
-        "date": 1778447603699,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "runtime_init — Total Memory",
-            "unit": "KB",
-            "value": 98.13,
-            "extra": "bytes=100483 mallocs=1169 obj=206/14832 shape=112/18960 prop=993/17216 str=5/267 atom=609/38313 jsfunc=1/137 pc2line=0/0 save_weakref=3280 save_shape=896"
-          },
-          {
-            "name": "runtime_init — Bytecode",
-            "unit": "KB",
-            "value": 0.01,
-            "extra": "js_func_code_size=14 bytes, 1 functions"
-          },
-          {
-            "name": "runtime_init — Live Allocations",
-            "unit": "count",
-            "value": 1169,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ result — Total Memory",
-            "unit": "KB",
-            "value": 102.95,
-            "extra": "bytes=105425 mallocs=1247 obj=219/15768 shape=115/19264 prop=1020/17792 str=11/589 atom=624/38988 jsfunc=6/1202 pc2line=3/6 save_weakref=3416 save_shape=920"
-          },
-          {
-            "name": "+ result — Bytecode",
-            "unit": "KB",
-            "value": 0.2,
-            "extra": "js_func_code_size=208 bytes, 6 functions"
-          },
-          {
-            "name": "+ result — Live Allocations",
-            "unit": "count",
-            "value": 1247,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ sys — Total Memory",
-            "unit": "KB",
-            "value": 115.11,
-            "extra": "bytes=117874 mallocs=1460 obj=256/18432 shape=121/20152 prop=1121/19616 str=25/1296 atom=656/40471 jsfunc=23/4371 pc2line=18/59 save_weakref=3748 save_shape=968"
-          },
-          {
-            "name": "+ sys — Bytecode",
-            "unit": "KB",
-            "value": 0.66,
-            "extra": "js_func_code_size=673 bytes, 23 functions"
-          },
-          {
-            "name": "+ sys — Live Allocations",
-            "unit": "count",
-            "value": 1460,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ stdio — Total Memory",
-            "unit": "KB",
-            "value": 122.02,
-            "extra": "bytes=124945 mallocs=1567 obj=280/20160 shape=126/20672 prop=1176/20624 str=31/1617 atom=664/40882 jsfunc=31/5887 pc2line=23/90 save_weakref=3900 save_shape=1008"
-          },
-          {
-            "name": "+ stdio — Bytecode",
-            "unit": "KB",
-            "value": 0.9,
-            "extra": "js_func_code_size=921 bytes, 31 functions"
-          },
-          {
-            "name": "+ stdio — Live Allocations",
-            "unit": "count",
-            "value": 1567,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ cbor — Total Memory",
-            "unit": "KB",
-            "value": 124.61,
-            "extra": "bytes=127604 mallocs=1612 obj=290/20880 shape=126/20672 prop=1196/21072 str=37/1937 atom=665/40935 jsfunc=33/6193 pc2line=23/90 save_weakref=3968 save_shape=1008"
-          },
-          {
-            "name": "+ cbor — Bytecode",
-            "unit": "KB",
-            "value": 0.91,
-            "extra": "js_func_code_size=933 bytes, 33 functions"
-          },
-          {
-            "name": "+ cbor — Live Allocations",
-            "unit": "count",
-            "value": 1612,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ schema — Total Memory",
-            "unit": "KB",
-            "value": 136.47,
-            "extra": "bytes=139743 mallocs=1768 obj=315/22680 shape=127/20768 prop=1259/22224 str=43/2259 atom=709/43176 jsfunc=50/9618 pc2line=27/273 save_weakref=4268 save_shape=1016"
-          },
-          {
-            "name": "+ schema — Bytecode",
-            "unit": "KB",
-            "value": 2.61,
-            "extra": "js_func_code_size=2677 bytes, 50 functions"
-          },
-          {
-            "name": "+ schema — Live Allocations",
-            "unit": "count",
-            "value": 1768,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ env — Total Memory",
-            "unit": "KB",
-            "value": 142.84,
-            "extra": "bytes=146268 mallocs=1823 obj=327/23544 shape=128/20872 prop=1284/22752 str=49/2578 atom=713/46241 jsfunc=55/10447 pc2line=29/279 save_weakref=4356 save_shape=1024"
-          },
-          {
-            "name": "+ env — Bytecode",
-            "unit": "KB",
-            "value": 2.72,
-            "extra": "js_func_code_size=2787 bytes, 55 functions"
-          },
-          {
-            "name": "+ env — Live Allocations",
-            "unit": "count",
-            "value": 1823,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ fs — Total Memory",
-            "unit": "KB",
-            "value": 150.91,
-            "extra": "bytes=154527 mallocs=1959 obj=355/25560 shape=129/21104 prop=1358/24096 str=55/2896 atom=720/46583 jsfunc=67/12879 pc2line=39/324 save_weakref=4520 save_shape=1032"
-          },
-          {
-            "name": "+ fs — Bytecode",
-            "unit": "KB",
-            "value": 3.17,
-            "extra": "js_func_code_size=3241 bytes, 67 functions"
-          },
-          {
-            "name": "+ fs — Live Allocations",
-            "unit": "count",
-            "value": 1959,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ reader — Total Memory",
-            "unit": "KB",
-            "value": 159.45,
-            "extra": "bytes=163279 mallocs=2072 obj=372/26784 shape=132/21448 prop=1398/24880 str=61/3218 atom=742/47832 jsfunc=80/15848 pc2line=48/456 save_weakref=4700 save_shape=1056"
-          },
-          {
-            "name": "+ reader — Bytecode",
-            "unit": "KB",
-            "value": 4.17,
-            "extra": "js_func_code_size=4269 bytes, 80 functions"
-          },
-          {
-            "name": "+ reader — Live Allocations",
-            "unit": "count",
-            "value": 2072,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ stream — Total Memory",
-            "unit": "KB",
-            "value": 165.81,
-            "extra": "bytes=169792 mallocs=2153 obj=387/27864 shape=134/21648 prop=1425/25536 str=67/3540 atom=755/48555 jsfunc=88/17648 pc2line=54/553 save_weakref=4836 save_shape=1072"
-          },
-          {
-            "name": "+ stream — Bytecode",
-            "unit": "KB",
-            "value": 4.98,
-            "extra": "js_func_code_size=5096 bytes, 88 functions"
-          },
-          {
-            "name": "+ stream — Live Allocations",
-            "unit": "count",
-            "value": 2153,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ pin — Total Memory",
-            "unit": "KB",
-            "value": 172.65,
-            "extra": "bytes=176795 mallocs=2270 obj=408/29376 shape=137/22008 prop=1479/26528 str=73/3859 atom=772/49397 jsfunc=95/19035 pc2line=59/563 save_weakref=5012 save_shape=1096"
-          },
-          {
-            "name": "+ pin — Bytecode",
-            "unit": "KB",
-            "value": 5.18,
-            "extra": "js_func_code_size=5305 bytes, 95 functions"
-          },
-          {
-            "name": "+ pin — Live Allocations",
-            "unit": "count",
-            "value": 2270,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ sleep — Total Memory",
-            "unit": "KB",
-            "value": 177.77,
-            "extra": "bytes=182033 mallocs=2352 obj=425/30600 shape=137/22008 prop=1514/27216 str=79/4180 atom=783/49995 jsfunc=99/19751 pc2line=61/567 save_weakref=5148 save_shape=1096"
-          },
-          {
-            "name": "+ sleep — Bytecode",
-            "unit": "KB",
-            "value": 5.22,
-            "extra": "js_func_code_size=5344 bytes, 99 functions"
-          },
-          {
-            "name": "+ sleep — Live Allocations",
-            "unit": "count",
-            "value": 2352,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ sntp — Total Memory",
-            "unit": "KB",
-            "value": 183.46,
-            "extra": "bytes=187860 mallocs=2439 obj=439/31608 shape=138/22104 prop=1542/27792 str=85/4500 atom=797/50668 jsfunc=106/21262 pc2line=66/603 save_weakref=5284 save_shape=1104"
-          },
-          {
-            "name": "+ sntp — Bytecode",
-            "unit": "KB",
-            "value": 5.58,
-            "extra": "js_func_code_size=5719 bytes, 106 functions"
-          },
-          {
-            "name": "+ sntp — Live Allocations",
-            "unit": "count",
-            "value": 2439,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ neopixel — Total Memory",
-            "unit": "KB",
-            "value": 189.37,
-            "extra": "bytes=193918 mallocs=2531 obj=456/32832 shape=139/22248 prop=1581/28544 str=91/4824 atom=806/51102 jsfunc=115/23123 pc2line=72/617 save_weakref=5412 save_shape=1112"
-          },
-          {
-            "name": "+ neopixel — Bytecode",
-            "unit": "KB",
-            "value": 5.81,
-            "extra": "js_func_code_size=5952 bytes, 115 functions"
-          },
-          {
-            "name": "+ neopixel — Live Allocations",
-            "unit": "count",
-            "value": 2531,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ pwm — Total Memory",
-            "unit": "KB",
-            "value": 194.88,
-            "extra": "bytes=199552 mallocs=2616 obj=472/33984 shape=140/22392 prop=1617/29264 str=97/5143 atom=813/51427 jsfunc=123/24739 pc2line=77/631 save_weakref=5528 save_shape=1120"
-          },
-          {
-            "name": "+ pwm — Bytecode",
-            "unit": "KB",
-            "value": 6.04,
-            "extra": "js_func_code_size=6180 bytes, 123 functions"
-          },
-          {
-            "name": "+ pwm — Live Allocations",
-            "unit": "count",
-            "value": 2616,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ spi — Total Memory",
-            "unit": "KB",
-            "value": 200.32,
-            "extra": "bytes=205126 mallocs=2703 obj=489/35208 shape=142/22632 prop=1655/30016 str=103/5462 atom=818/51663 jsfunc=131/26279 pc2line=82/643 save_weakref=5640 save_shape=1136"
-          },
-          {
-            "name": "+ spi — Bytecode",
-            "unit": "KB",
-            "value": 6.21,
-            "extra": "js_func_code_size=6359 bytes, 131 functions"
-          },
-          {
-            "name": "+ spi — Live Allocations",
-            "unit": "count",
-            "value": 2703,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ i2c — Total Memory",
-            "unit": "KB",
-            "value": 206.12,
-            "extra": "bytes=211070 mallocs=2795 obj=507/36504 shape=144/22872 prop=1696/30800 str=109/5781 atom=823/51898 jsfunc=140/28060 pc2line=88/657 save_weakref=5756 save_shape=1152"
-          },
-          {
-            "name": "+ i2c — Bytecode",
-            "unit": "KB",
-            "value": 6.41,
-            "extra": "js_func_code_size=6562 bytes, 140 functions"
-          },
-          {
-            "name": "+ i2c — Live Allocations",
-            "unit": "count",
-            "value": 2795,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ uart — Total Memory",
-            "unit": "KB",
-            "value": 211.82,
-            "extra": "bytes=216900 mallocs=2882 obj=524/37728 shape=146/23112 prop=1734/31552 str=115/6101 atom=827/52091 jsfunc=149/29797 pc2line=93/671 save_weakref=5864 save_shape=1168"
-          },
-          {
-            "name": "+ uart — Bytecode",
-            "unit": "KB",
-            "value": 6.64,
-            "extra": "js_func_code_size=6796 bytes, 149 functions"
-          },
-          {
-            "name": "+ uart — Live Allocations",
-            "unit": "count",
-            "value": 2882,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ wifi — Total Memory",
-            "unit": "KB",
-            "value": 236.5,
-            "extra": "bytes=242175 mallocs=3299 obj=598/43056 shape=155/24504 prop=1902/34688 str=137/7295 atom=900/55846 jsfunc=184/36264 pc2line=125/817 save_weakref=6540 save_shape=1240"
-          },
-          {
-            "name": "+ wifi — Bytecode",
-            "unit": "KB",
-            "value": 7.9,
-            "extra": "js_func_code_size=8085 bytes, 184 functions"
-          },
-          {
-            "name": "+ wifi — Live Allocations",
-            "unit": "count",
-            "value": 3299,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ http/request — Total Memory",
-            "unit": "KB",
-            "value": 254.54,
-            "extra": "bytes=260649 mallocs=3522 obj=633/45576 shape=158/24944 prop=1982/36224 str=144/7684 atom=942/57968 jsfunc=219/43507 pc2line=148/998 save_weakref=6876 save_shape=1264"
-          },
-          {
-            "name": "+ http/request — Bytecode",
-            "unit": "KB",
-            "value": 10.14,
-            "extra": "js_func_code_size=10380 bytes, 219 functions"
-          },
-          {
-            "name": "+ http/request — Live Allocations",
-            "unit": "count",
-            "value": 3522,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ kv/nvs — Total Memory",
-            "unit": "KB",
-            "value": 265.34,
-            "extra": "bytes=271709 mallocs=3686 obj=662/47664 shape=161/25304 prop=2048/37456 str=151/8064 atom=963/59055 jsfunc=234/46702 pc2line=156/1071 save_weakref=7104 save_shape=1288"
-          },
-          {
-            "name": "+ kv/nvs — Bytecode",
-            "unit": "KB",
-            "value": 10.95,
-            "extra": "js_func_code_size=11217 bytes, 234 functions"
-          },
-          {
-            "name": "+ kv/nvs — Live Allocations",
-            "unit": "count",
-            "value": 3686,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ kv/rtc — Total Memory",
-            "unit": "KB",
-            "value": 269.38,
-            "extra": "bytes=275843 mallocs=3754 obj=678/48816 shape=161/25304 prop=2085/38192 str=157/8386 atom=966/59212 jsfunc=236/47048 pc2line=157/1074 save_weakref=7204 save_shape=1288"
-          },
-          {
-            "name": "+ kv/rtc — Bytecode",
-            "unit": "KB",
-            "value": 11.03,
-            "extra": "js_func_code_size=11299 bytes, 236 functions"
-          },
-          {
-            "name": "+ kv/rtc — Live Allocations",
-            "unit": "count",
-            "value": 3754,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "+ test — Total Memory",
-            "unit": "KB",
-            "value": 303.39,
-            "extra": "bytes=310669 mallocs=4193 obj=743/53496 shape=165/26112 prop=2283/41648 str=163/8706 atom=1048/65347 jsfunc=300/60660 pc2line=208/1580 save_weakref=7816 save_shape=1320"
-          },
-          {
-            "name": "+ test — Bytecode",
-            "unit": "KB",
-            "value": 15.18,
-            "extra": "js_func_code_size=15548 bytes, 300 functions"
-          },
-          {
-            "name": "+ test — Live Allocations",
-            "unit": "count",
-            "value": 4193,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "steady_state (post-GC) — Total Memory",
-            "unit": "KB",
-            "value": 303.39,
-            "extra": "bytes=310669 mallocs=4193 obj=743/53496 shape=165/26112 prop=2283/41648 str=163/8706 atom=1048/65347 jsfunc=300/60660 pc2line=208/1580 save_weakref=7816 save_shape=1320"
-          },
-          {
-            "name": "steady_state (post-GC) — Bytecode",
-            "unit": "KB",
-            "value": 15.18,
-            "extra": "js_func_code_size=15548 bytes, 300 functions"
-          },
-          {
-            "name": "steady_state (post-GC) — Live Allocations",
-            "unit": "count",
-            "value": 4193,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "workload_peak — Total Memory",
-            "unit": "KB",
-            "value": 306.45,
-            "extra": "bytes=313803 mallocs=4238 obj=753/54216 shape=166/26248 prop=2308/42128 str=168/8989 atom=1053/65597 jsfunc=303/61430 pc2line=211/1598 save_weakref=7896 save_shape=1328"
-          },
-          {
-            "name": "workload_peak — Bytecode",
-            "unit": "KB",
-            "value": 15.33,
-            "extra": "js_func_code_size=15697 bytes, 303 functions"
-          },
-          {
-            "name": "workload_peak — Live Allocations",
-            "unit": "count",
-            "value": 4238,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "workload_settled (post-GC) — Total Memory",
-            "unit": "KB",
-            "value": 306.45,
-            "extra": "bytes=313803 mallocs=4238 obj=753/54216 shape=166/26248 prop=2308/42128 str=168/8989 atom=1053/65597 jsfunc=303/61430 pc2line=211/1598 save_weakref=7896 save_shape=1328"
-          },
-          {
-            "name": "workload_settled (post-GC) — Bytecode",
-            "unit": "KB",
-            "value": 15.33,
-            "extra": "js_func_code_size=15697 bytes, 303 functions"
-          },
-          {
-            "name": "workload_settled (post-GC) — Live Allocations",
-            "unit": "count",
-            "value": 4238,
-            "extra": "live malloc slots; churn proxy"
-          },
-          {
-            "name": "binary_size — libmikrojs.a",
-            "unit": "KB",
-            "value": 2132.17,
-            "extra": "2183338 bytes (libmikrojs.a)"
-          },
-          {
-            "name": "binary_size — libquickjs.a",
-            "unit": "KB",
-            "value": 1479.36,
-            "extra": "1514862 bytes (libquickjs.a)"
-          },
-          {
-            "name": "binary_size — memory_bench (stripped)",
-            "unit": "KB",
-            "value": 1495.88,
-            "extra": "1531776 bytes (memory_bench)"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -242129,6 +241619,444 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/mikrojs/mikro/commit/3eb953ab86889c9f911ff249fbe6db19278b6f97"
         },
         "date": 1797632374573,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "runtime_init — Total Memory",
+            "unit": "KB",
+            "value": 104.84,
+            "extra": "bytes=107358 mallocs=1230 obj=216/15552 shape=114/18624 prop=1050/18000 str=5/266 atom=649/42452 jsfunc=0/0 pc2line=0/0 save_weakref=3480 save_shape=912"
+          },
+          {
+            "name": "runtime_init — Bytecode",
+            "unit": "KB",
+            "value": 0,
+            "extra": "js_func_code_size=0 bytes, 0 functions"
+          },
+          {
+            "name": "runtime_init — Live Allocations",
+            "unit": "count",
+            "value": 1230,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ result — Total Memory",
+            "unit": "KB",
+            "value": 108.64,
+            "extra": "bytes=111249 mallocs=1293 obj=228/16416 shape=117/18904 prop=1078/18496 str=10/531 atom=659/42940 jsfunc=2/426 pc2line=0/0 save_weakref=3588 save_shape=936"
+          },
+          {
+            "name": "+ result — Bytecode",
+            "unit": "KB",
+            "value": 0.12,
+            "extra": "js_func_code_size=120 bytes, 2 functions"
+          },
+          {
+            "name": "+ result — Live Allocations",
+            "unit": "count",
+            "value": 1293,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ sys — Total Memory",
+            "unit": "KB",
+            "value": 119.6,
+            "extra": "bytes=122471 mallocs=1478 obj=264/19008 shape=122/19560 prop=1165/20048 str=27/1375 atom=694/44571 jsfunc=13/2301 pc2line=0/0 save_weakref=3940 save_shape=976"
+          },
+          {
+            "name": "+ sys — Bytecode",
+            "unit": "KB",
+            "value": 0.58,
+            "extra": "js_func_code_size=592 bytes, 13 functions"
+          },
+          {
+            "name": "+ sys — Live Allocations",
+            "unit": "count",
+            "value": 1478,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ stdio — Total Memory",
+            "unit": "KB",
+            "value": 124.95,
+            "extra": "bytes=127948 mallocs=1560 obj=283/20376 shape=127/20040 prop=1211/20816 str=32/1639 atom=703/45022 jsfunc=17/3029 pc2line=0/0 save_weakref=4072 save_shape=1016"
+          },
+          {
+            "name": "+ stdio — Bytecode",
+            "unit": "KB",
+            "value": 0.71,
+            "extra": "js_func_code_size=722 bytes, 17 functions"
+          },
+          {
+            "name": "+ stdio — Live Allocations",
+            "unit": "count",
+            "value": 1560,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ cbor — Total Memory",
+            "unit": "KB",
+            "value": 126.6,
+            "extra": "bytes=129643 mallocs=1588 obj=289/20808 shape=127/20040 prop=1225/21072 str=36/1851 atom=704/45073 jsfunc=17/3029 pc2line=0/0 save_weakref=4116 save_shape=1016"
+          },
+          {
+            "name": "+ cbor — Bytecode",
+            "unit": "KB",
+            "value": 0.71,
+            "extra": "js_func_code_size=722 bytes, 17 functions"
+          },
+          {
+            "name": "+ cbor — Live Allocations",
+            "unit": "count",
+            "value": 1588,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ schema — Total Memory",
+            "unit": "KB",
+            "value": 135.11,
+            "extra": "bytes=138356 mallocs=1682 obj=311/22392 shape=128/20128 prop=1272/21872 str=41/2116 atom=717/48568 jsfunc=18/3242 pc2line=0/0 save_weakref=4276 save_shape=1024"
+          },
+          {
+            "name": "+ schema — Bytecode",
+            "unit": "KB",
+            "value": 0.74,
+            "extra": "js_func_code_size=758 bytes, 18 functions"
+          },
+          {
+            "name": "+ schema — Live Allocations",
+            "unit": "count",
+            "value": 1682,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ env — Total Memory",
+            "unit": "KB",
+            "value": 137.08,
+            "extra": "bytes=140374 mallocs=1715 obj=319/22968 shape=129/20224 prop=1291/22208 str=45/2328 atom=719/48666 jsfunc=18/3242 pc2line=0/0 save_weakref=4332 save_shape=1032"
+          },
+          {
+            "name": "+ env — Bytecode",
+            "unit": "KB",
+            "value": 0.74,
+            "extra": "js_func_code_size=758 bytes, 18 functions"
+          },
+          {
+            "name": "+ env — Live Allocations",
+            "unit": "count",
+            "value": 1715,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ fs — Total Memory",
+            "unit": "KB",
+            "value": 141.31,
+            "extra": "bytes=144700 mallocs=1784 obj=335/24120 shape=129/20224 prop=1327/22816 str=50/2589 atom=726/49006 jsfunc=20/3740 pc2line=0/0 save_weakref=4444 save_shape=1032"
+          },
+          {
+            "name": "+ fs — Bytecode",
+            "unit": "KB",
+            "value": 1,
+            "extra": "js_func_code_size=1029 bytes, 20 functions"
+          },
+          {
+            "name": "+ fs — Live Allocations",
+            "unit": "count",
+            "value": 1784,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ reader — Total Memory",
+            "unit": "KB",
+            "value": 148.54,
+            "extra": "bytes=152103 mallocs=1878 obj=349/25128 shape=131/20448 prop=1364/23456 str=55/2854 atom=749/50167 jsfunc=31/6139 pc2line=0/0 save_weakref=4612 save_shape=1048"
+          },
+          {
+            "name": "+ reader — Bytecode",
+            "unit": "KB",
+            "value": 1.93,
+            "extra": "js_func_code_size=1979 bytes, 31 functions"
+          },
+          {
+            "name": "+ reader — Live Allocations",
+            "unit": "count",
+            "value": 1878,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ stream — Total Memory",
+            "unit": "KB",
+            "value": 154.2,
+            "extra": "bytes=157902 mallocs=1945 obj=361/25992 shape=133/20632 prop=1388/23968 str=60/3119 atom=760/50736 jsfunc=37/7505 pc2line=0/0 save_weakref=4724 save_shape=1064"
+          },
+          {
+            "name": "+ stream — Bytecode",
+            "unit": "KB",
+            "value": 3.08,
+            "extra": "js_func_code_size=3154 bytes, 37 functions"
+          },
+          {
+            "name": "+ stream — Live Allocations",
+            "unit": "count",
+            "value": 1945,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ sleep — Total Memory",
+            "unit": "KB",
+            "value": 158.36,
+            "extra": "bytes=162163 mallocs=2011 obj=374/26928 shape=133/20632 prop=1420/24512 str=65/3383 atom=768/51152 jsfunc=41/8141 pc2line=0/0 save_weakref=4828 save_shape=1064"
+          },
+          {
+            "name": "+ sleep — Bytecode",
+            "unit": "KB",
+            "value": 3.15,
+            "extra": "js_func_code_size=3227 bytes, 41 functions"
+          },
+          {
+            "name": "+ sleep — Live Allocations",
+            "unit": "count",
+            "value": 2011,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ sntp — Total Memory",
+            "unit": "KB",
+            "value": 163.14,
+            "extra": "bytes=167060 mallocs=2080 obj=385/27720 shape=134/20720 prop=1445/24944 str=70/3646 atom=782/51823 jsfunc=46/9234 pc2line=0/0 save_weakref=4948 save_shape=1072"
+          },
+          {
+            "name": "+ sntp — Bytecode",
+            "unit": "KB",
+            "value": 3.45,
+            "extra": "js_func_code_size=3537 bytes, 46 functions"
+          },
+          {
+            "name": "+ sntp — Live Allocations",
+            "unit": "count",
+            "value": 2080,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ wifi — Total Memory",
+            "unit": "KB",
+            "value": 179.8,
+            "extra": "bytes=184113 mallocs=2428 obj=470/33840 shape=144/21992 prop=1620/28224 str=90/4656 atom=822/53813 jsfunc=50/10066 pc2line=0/0 save_weakref=5528 save_shape=1152"
+          },
+          {
+            "name": "+ wifi — Bytecode",
+            "unit": "KB",
+            "value": 3.64,
+            "extra": "js_func_code_size=3726 bytes, 50 functions"
+          },
+          {
+            "name": "+ wifi — Live Allocations",
+            "unit": "count",
+            "value": 2428,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ http/request — Total Memory",
+            "unit": "KB",
+            "value": 183.97,
+            "extra": "bytes=188390 mallocs=2514 obj=491/35352 shape=145/22128 prop=1661/29024 str=94/4868 atom=828/54130 jsfunc=50/10066 pc2line=0/0 save_weakref=5652 save_shape=1160"
+          },
+          {
+            "name": "+ http/request — Bytecode",
+            "unit": "KB",
+            "value": 3.64,
+            "extra": "js_func_code_size=3726 bytes, 50 functions"
+          },
+          {
+            "name": "+ http/request — Live Allocations",
+            "unit": "count",
+            "value": 2514,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ kv/nvs — Total Memory",
+            "unit": "KB",
+            "value": 194.71,
+            "extra": "bytes=199385 mallocs=2662 obj=518/37296 shape=148/22496 prop=1730/30192 str=100/5189 atom=859/55639 jsfunc=64/12908 pc2line=0/0 save_weakref=5908 save_shape=1184"
+          },
+          {
+            "name": "+ kv/nvs — Bytecode",
+            "unit": "KB",
+            "value": 4.4,
+            "extra": "js_func_code_size=4501 bytes, 64 functions"
+          },
+          {
+            "name": "+ kv/nvs — Live Allocations",
+            "unit": "count",
+            "value": 2662,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ kv/rtc — Total Memory",
+            "unit": "KB",
+            "value": 197.94,
+            "extra": "bytes=202691 mallocs=2717 obj=531/38232 shape=148/22496 prop=1764/30784 str=105/5454 atom=862/55800 jsfunc=64/12908 pc2line=0/0 save_weakref=5992 save_shape=1184"
+          },
+          {
+            "name": "+ kv/rtc — Bytecode",
+            "unit": "KB",
+            "value": 4.4,
+            "extra": "js_func_code_size=4501 bytes, 64 functions"
+          },
+          {
+            "name": "+ kv/rtc — Live Allocations",
+            "unit": "count",
+            "value": 2717,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ test — Total Memory",
+            "unit": "KB",
+            "value": 206.59,
+            "extra": "bytes=211547 mallocs=2879 obj=575/41400 shape=151/23008 prop=1881/32768 str=109/5666 atom=885/56900 jsfunc=64/12908 pc2line=0/0 save_weakref=6276 save_shape=1208"
+          },
+          {
+            "name": "+ test — Bytecode",
+            "unit": "KB",
+            "value": 4.4,
+            "extra": "js_func_code_size=4501 bytes, 64 functions"
+          },
+          {
+            "name": "+ test — Live Allocations",
+            "unit": "count",
+            "value": 2879,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ ota — Total Memory",
+            "unit": "KB",
+            "value": 212.62,
+            "extra": "bytes=217726 mallocs=2994 obj=603/43416 shape=153/23456 prop=1952/34080 str=113/5878 atom=900/57631 jsfunc=64/12908 pc2line=0/0 save_weakref=6464 save_shape=1224"
+          },
+          {
+            "name": "+ ota — Bytecode",
+            "unit": "KB",
+            "value": 4.4,
+            "extra": "js_func_code_size=4501 bytes, 64 functions"
+          },
+          {
+            "name": "+ ota — Live Allocations",
+            "unit": "count",
+            "value": 2994,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "+ ota/client — Total Memory",
+            "unit": "KB",
+            "value": 215.08,
+            "extra": "bytes=220243 mallocs=3018 obj=607/43704 shape=153/23456 prop=1962/34272 str=117/6090 atom=901/57688 jsfunc=64/12908 pc2line=0/0 save_weakref=6500 save_shape=1224"
+          },
+          {
+            "name": "+ ota/client — Bytecode",
+            "unit": "KB",
+            "value": 4.4,
+            "extra": "js_func_code_size=4501 bytes, 64 functions"
+          },
+          {
+            "name": "+ ota/client — Live Allocations",
+            "unit": "count",
+            "value": 3018,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "steady_state (post-GC) — Total Memory",
+            "unit": "KB",
+            "value": 215.08,
+            "extra": "bytes=220243 mallocs=3018 obj=607/43704 shape=153/23456 prop=1962/34272 str=117/6090 atom=901/57688 jsfunc=64/12908 pc2line=0/0 save_weakref=6500 save_shape=1224"
+          },
+          {
+            "name": "steady_state (post-GC) — Bytecode",
+            "unit": "KB",
+            "value": 4.4,
+            "extra": "js_func_code_size=4501 bytes, 64 functions"
+          },
+          {
+            "name": "steady_state (post-GC) — Live Allocations",
+            "unit": "count",
+            "value": 3018,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "workload_peak — Total Memory",
+            "unit": "KB",
+            "value": 216.91,
+            "extra": "bytes=222117 mallocs=3049 obj=616/44352 shape=154/23584 prop=1986/34672 str=121/6314 atom=904/57850 jsfunc=64/12908 pc2line=0/0 save_weakref=6564 save_shape=1232"
+          },
+          {
+            "name": "workload_peak — Bytecode",
+            "unit": "KB",
+            "value": 4.4,
+            "extra": "js_func_code_size=4501 bytes, 64 functions"
+          },
+          {
+            "name": "workload_peak — Live Allocations",
+            "unit": "count",
+            "value": 3049,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "workload_settled (post-GC) — Total Memory",
+            "unit": "KB",
+            "value": 216.91,
+            "extra": "bytes=222117 mallocs=3049 obj=616/44352 shape=154/23584 prop=1986/34672 str=121/6314 atom=904/57850 jsfunc=64/12908 pc2line=0/0 save_weakref=6564 save_shape=1232"
+          },
+          {
+            "name": "workload_settled (post-GC) — Bytecode",
+            "unit": "KB",
+            "value": 4.4,
+            "extra": "js_func_code_size=4501 bytes, 64 functions"
+          },
+          {
+            "name": "workload_settled (post-GC) — Live Allocations",
+            "unit": "count",
+            "value": 3049,
+            "extra": "live malloc slots; churn proxy"
+          },
+          {
+            "name": "binary_size — libmikrojs.a",
+            "unit": "KB",
+            "value": 3711.5,
+            "extra": "3800576 bytes (libmikrojs.a)"
+          },
+          {
+            "name": "binary_size — libquickjs.a",
+            "unit": "KB",
+            "value": 1537.42,
+            "extra": "1574316 bytes (libquickjs.a)"
+          },
+          {
+            "name": "binary_size — memory_bench (stripped)",
+            "unit": "KB",
+            "value": 1835.8,
+            "extra": "1879864 bytes (memory_bench)"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Bjørge Næss",
+            "email": "bjoerge@gmail.com",
+            "username": ""
+          },
+          "committer": {
+            "name": "Bjørge Næss",
+            "email": "bjoerge@gmail.com",
+            "username": ""
+          },
+          "distinct": true,
+          "id": "a3c59fc99df1bf8fdc96080a53a4969af25fd2ae",
+          "message": "chore(renovate): batch dev dependency updates into one PR (#601)",
+          "timestamp": "2026-12-18T22:21:25.437Z",
+          "tree_id": "",
+          "url": "https://github.com/mikrojs/mikro/commit/a3c59fc99df1bf8fdc96080a53a4969af25fd2ae"
+        },
+        "date": 1797632485437,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
