@@ -1,4 +1,4 @@
-#!/usr/bin/env -S pnpm tsx
+#!/usr/bin/env node
 /* eslint-disable no-console */
 import {message, or} from '@optique/core'
 import {object} from '@optique/core/constructs'

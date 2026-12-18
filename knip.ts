@@ -63,9 +63,6 @@ const config = {
       ignoreDependencies: ['@mikrojs/eslint-plugin', 'eslint', 'prettier', 'typescript-eslint'],
     },
     'packages/@repo/releaser': {
-      // bin/releaser.js is auto-detected from package.json bin. The .ts is
-      // invoked via tsx from the shim and dispatches to all command modules.
-      entry: ['bin/releaser.ts'],
       project: ['src/**/*.ts', 'bin/**/*.ts'],
     },
     esp32: {

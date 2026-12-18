@@ -145,7 +145,7 @@
     "compare-minifiers": "node scripts/compare-minifiers.js --open",
     "publint": "publint",
     "typecheck": "tsc --noEmit -p tsconfig.addon.json && tsc --noEmit -p tsconfig.runtime.json",
-    "watch": "node --experimental-strip-types watch.ts"
+    "watch": "node watch.ts"
   },
   "dependencies": {
     "@mikrojs/quickjs": "workspace:*",

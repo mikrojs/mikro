@@ -1,4 +1,4 @@
-#!/usr/bin/env -S node --experimental-strip-types
+#!/usr/bin/env node
 // Measure binary sizes of build artifacts and append entries to an existing
 // bench-results.json (customSmallerIsBetter format). Run after memory_bench
 // in CI so size regressions show up alongside heap regressions.

@@ -1,4 +1,4 @@
-#!/usr/bin/env -S node --experimental-strip-types
+#!/usr/bin/env node
 // Append a new bench run to a data.js file in the github-action-benchmark
 // format. Creates the file if missing.
 

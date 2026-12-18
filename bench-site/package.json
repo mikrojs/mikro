@@ -9,13 +9,13 @@
   },
   "type": "module",
   "scripts": {
-    "backfill": "tsx src/backfill.ts",
-    "build": "tsx src/build.ts",
-    "check-regression": "tsx src/check-regression.ts",
-    "dev": "tsx src/dev.ts",
-    "size-report": "tsx src/size-report.ts",
+    "backfill": "node src/backfill.ts",
+    "build": "node src/build.ts",
+    "check-regression": "node src/check-regression.ts",
+    "dev": "node src/dev.ts",
+    "size-report": "node src/size-report.ts",
     "typecheck": "tsc --noEmit",
-    "update": "tsx src/update.ts"
+    "update": "node src/update.ts"
   },
   "dependencies": {
     "@observablehq/plot": "^0.6.19"
@@ -23,7 +23,6 @@
   "devDependencies": {
     "@types/node": "catalog:node24",
     "esbuild": "^0.28.2",
-    "tsx": "catalog:",
     "typescript": "catalog:",
     "wrangler": "^4.171.0"
   }

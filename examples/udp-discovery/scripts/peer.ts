@@ -1,4 +1,4 @@
-#!/usr/bin/env node --experimental-strip-types
+#!/usr/bin/env node
 /// <reference types="node" />
 /* eslint-disable no-console */
 // Tiny Node peer for the udp-discovery example. Joins the same multicast

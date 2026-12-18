@@ -1,4 +1,4 @@
-#!/usr/bin/env -S node --experimental-strip-types
+#!/usr/bin/env node
 // Local dev server: watches src/ with esbuild, serves dist/, and fetches the
 // live data.js from the bench-data branch on demand so you can iterate on the
 // UI against real history. Override the data source with --data-url <url> or

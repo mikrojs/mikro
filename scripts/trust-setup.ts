@@ -1,4 +1,4 @@
-#!/usr/bin/env node --experimental-strip-types
+#!/usr/bin/env node
 /* eslint-disable no-console */
 // Configure npm trusted publishing for every public workspace package so the
 // only trusted publisher is REPO + WORKFLOW in ENVIRONMENT, allowed to publish

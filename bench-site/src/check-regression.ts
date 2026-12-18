@@ -1,4 +1,4 @@
-#!/usr/bin/env -S node --experimental-strip-types
+#!/usr/bin/env node
 // Fail the build if any metric in --results is worse than the last main-branch
 // run (fetched from the bench-data branch) by more than --threshold (e.g. 1.10 = +10%).
 

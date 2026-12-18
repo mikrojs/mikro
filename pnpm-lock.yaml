@@ -291,9 +291,6 @@ importers:
       taze:
         specifier: ^21.3.0
         version: 21.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.16
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -322,9 +319,6 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.16
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -604,9 +598,6 @@ importers:
       '@types/node':
         specifier: catalog:node24
         version: 24.19.4
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.16
 
   examples/ota-wake-cycle:
     dependencies:
@@ -843,9 +834,6 @@ importers:
       '@types/semver':
         specifier: ^7.8.0
         version: 7.8.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.16
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -880,9 +868,6 @@ importers:
       prettier:
         specifier: ^3.10.2
         version: 3.10.3
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.16
       typescript:
         specifier: ^6.0.3
         version: 6.0.3

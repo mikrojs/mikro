@@ -7,7 +7,6 @@ import {fileURLToPath} from 'node:url'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const tsx = import.meta.resolve('tsx/esm')
 
 // Runs create-mikro the way a script does: stdin is not a terminal, so
 // nothing can be asked.
@@ -23,11 +22,11 @@ describe('without a terminal', () => {
   })
 
   function create(...argv: string[]) {
-    const result = spawnSync(
-      process.execPath,
-      [`--import=${tsx}`, path.join(__dirname, 'index.ts'), ...argv],
-      {cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe']},
-    )
+    const result = spawnSync(process.execPath, [path.join(__dirname, 'index.ts'), ...argv], {
+      cwd,
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
     return {status: result.status, output: result.stdout + result.stderr}
   }
   const pkg = (dir: string) =>

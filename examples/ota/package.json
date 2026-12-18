@@ -21,15 +21,14 @@
   "main": "./app/main.ts",
   "scripts": {
     "dev": "mikro dev app/main.ts",
-    "registry": "tsx watch registry/server.ts"
+    "registry": "node --watch registry/server.ts"
   },
   "dependencies": {
     "@mikrojs/registry": "workspace:*",
     "mikro": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "catalog:node24",
-    "tsx": "catalog:"
+    "@types/node": "catalog:node24"
   },
   "mikro": {
     "predeploy": [
