@@ -29,7 +29,7 @@ catalog:
   '@vitest/coverage-v8': ^5.1.2
   'env-paths': ^4.0.0
   eslint: ^10.17.0
-  eslint-plugin-import: ^2.32.0
+  eslint-plugin-import-x: ^4.20.3
   eslint-plugin-package-json: ^1.15.1
   eslint-plugin-react-hooks: ^7.1.1
   eslint-plugin-simple-import-sort: ^14.0.0
