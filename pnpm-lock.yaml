@@ -206,7 +206,7 @@ catalogs:
       version: 2.32.0
     eslint-plugin-package-json:
       specifier: ^1.15.0
-      version: 1.15.0
+      version: 1.15.1
     eslint-plugin-react-hooks:
       specifier: ^7.1.1
       version: 7.1.1
@@ -260,7 +260,7 @@ importers:
         version: 2.32.0(@typescript-eslint/parser@8.74.0(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
       eslint-plugin-package-json:
         specifier: 'catalog:'
-        version: 1.15.0(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))
+        version: 1.15.1(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))
       eslint-plugin-react-hooks:
         specifier: 'catalog:'
         version: 7.1.1(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
@@ -2516,9 +2516,6 @@ packages:
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
 
-  '@types/estree@1.0.9':
-    resolution: {integrity: sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg==}
-
   '@types/hast@3.0.5':
     resolution: {integrity: sha512-rp/ezSWaD1m44dPKICGhiskI13nVr7qTloFwDa/IYkhhf5nzwP+zIQcIJh3WIFSBOy/H1PzB40jPjMDksN4F+g==}
 
@@ -3464,15 +3461,12 @@ packages:
     resolution: {integrity: sha512-/veY75JbMK4j1yjvuUxuVsiS/hr/4iHs9FTT6cgTexxdE0Ly/glccBAkloH/DofkjRbZU3bnoj38mOmhkZ0lHw==}
     engines: {node: '>=12'}
 
-  eslint-fix-utils@0.4.3:
-    resolution: {integrity: sha512-EKzNhsNavV5DdkHVltHBM9TqfsonCmiUhOm1Ra97zo03M9IAx3wtM1eC27eWGMj/D3LrALmHHNe1QlQH1P7Nxw==}
+  eslint-fix-utils@0.5.0:
+    resolution: {integrity: sha512-q6IPE6GM1A7cUUvRPHcvES1XIrDdfE2p5IpdyeRBw6ekENx0Xx+/iZiPId6MFZZlEHKYKfGM4UOxZAMNSwzU7g==}
     engines: {node: ^20.19.0 || ^22.12.0 || >=24.0.0}
     peerDependencies:
       '@types/estree': '>=1'
       eslint: '>=8'
-    peerDependenciesMeta:
-      '@types/estree':
-        optional: true
 
   eslint-import-resolver-node@0.3.10:
     resolution: {integrity: sha512-tRrKqFyCaKict5hOd244sL6EQFNycnMQnBe+j8uqGNXYzsImGbGUU4ibtoaBmv5FLwJwcFJNeg1GeVjQfbMrDQ==}
@@ -3519,8 +3513,8 @@ packages:
       '@typescript-eslint/parser':
         optional: true
 
-  eslint-plugin-package-json@1.15.0:
-    resolution: {integrity: sha512-9ZSBk5oso2ikyris4HUZT+dyBUD9r3HlkaW83pOubB4rLPgos+NTTkoh1YC3rs7WP5x/vjGLEC4mficLO34QeQ==}
+  eslint-plugin-package-json@1.15.1:
+    resolution: {integrity: sha512-JICM5UlJpiLpCHggEvu98Pf+Y3HIrjYG+cE0emrDZ0e5K3VuIsvJjT2FUumVYX38Uml4d4mp2Whxj9aNY4kfBw==}
     engines: {node: ^22.22.2 || >=24.15.0}
     peerDependencies:
       '@eslint/json': '>=1.0.0'
@@ -6964,8 +6958,6 @@ snapshots:
 
   '@types/estree@1.0.11': {}
 
-  '@types/estree@1.0.9': {}
-
   '@types/hast@3.0.5':
     dependencies:
       '@types/unist': 3.0.3
@@ -8032,11 +8024,10 @@ snapshots:
 
   escape-string-regexp@5.0.0: {}
 
-  eslint-fix-utils@0.4.3(@types/estree@1.0.9)(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2)):
+  eslint-fix-utils@0.5.0(@types/estree@1.0.11)(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2)):
     dependencies:
+      '@types/estree': 1.0.11
       eslint: 10.17.0(jiti@2.7.0)(supports-color@10.2.2)
-    optionalDependencies:
-      '@types/estree': 1.0.9
 
   eslint-import-resolver-node@0.3.10(supports-color@10.2.2):
     dependencies:
@@ -8091,15 +8082,15 @@ snapshots:
       - eslint-import-resolver-webpack
       - supports-color
 
-  eslint-plugin-package-json@1.15.0(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2)):
+  eslint-plugin-package-json@1.15.1(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2)):
     dependencies:
       '@altano/repository-tools': 2.0.3
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.11
       change-case: 5.4.4
       detect-indent: 7.0.2
       detect-newline: 4.0.1
       eslint: 10.17.0(jiti@2.7.0)(supports-color@10.2.2)
-      eslint-fix-utils: 0.4.3(@types/estree@1.0.9)(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))
+      eslint-fix-utils: 0.5.0(@types/estree@1.0.11)(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))
       eslint-json-compat-utils: 0.2.3(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))(jsonc-eslint-parser@3.1.0)
       jsonc-eslint-parser: 3.1.0
       package-json-scripts-portability: 0.0.4
