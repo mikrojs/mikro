@@ -76,15 +76,17 @@ export async function waitUntilInstallable(
 ): Promise<void> {
   const lastReason = new Map<string, string>()
   let pending = specs
+  let done = 0
   for (;;) {
     const reasons = await Promise.all(
       pending.map((s) => reg.notInstallableReason(s.name, s.version)),
     )
+    const doneBefore = done
     pending = pending.filter((s, i) => {
       const label = `${s.name}@${s.version}`
       const reason = reasons[i]
       if (reason === undefined) {
-        console.error(`[releaser] ${label} is installable`)
+        console.error(`[releaser] (${++done}/${specs.length}) ${label} is installable`)
         return false
       }
       if (lastReason.get(label) !== reason) console.error(`[releaser] ${label}: ${reason}`)
@@ -92,6 +94,9 @@ export async function waitUntilInstallable(
       return true
     })
     if (pending.length === 0) return
+    if (done > doneBefore) {
+      console.error(`[releaser] waiting for ${pending.map((s) => s.name).join(', ')}`)
+    }
     if (Date.now() >= deadline) {
       const names = pending.map((s) => `${s.name}@${s.version}`).join(', ')
       throw new Error(`Not installable after ${TIMEOUT_MS / 60_000} min: ${names}`)
