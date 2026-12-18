@@ -66,7 +66,7 @@ jobs:
           skip_flag=""
           if [ "$SKIP_EXISTING" = "true" ]; then skip_flag="--skip-existing"; fi
           mkdir -p "$GITHUB_WORKSPACE/bench-data/dev/bench"
-          pnpm --filter @repo/bench-site exec tsx src/backfill.ts \
+          pnpm --filter @repo/bench-site exec node src/backfill.ts \
             --repo-root "$GITHUB_WORKSPACE" \
             --range "$RANGE" \
             --step "$STEP" \

@@ -1,4 +1,4 @@
-#!/usr/bin/env -S node --experimental-strip-types
+#!/usr/bin/env node
 // Backfill historical bench data by walking git history, rebuilding and
 // running memory_bench at each selected commit, and appending to data.js.
 //
@@ -6,7 +6,7 @@
 // all samples share the ubuntu-latest hardware baseline with regular CI.
 //
 // Example:
-//   tsx src/backfill.ts \
+//   node src/backfill.ts \
 //     --repo-root /path/to/mikrojs \
 //     --range main~200..main \
 //     --step 5 \

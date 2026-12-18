@@ -82,7 +82,6 @@
     "oxfmt": "^0.83.0",
     "publint": "^0.3.25",
     "taze": "^21.3.0",
-    "tsx": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
     "unbarrelify": "^1.2.0",

@@ -35,7 +35,6 @@ describe('board package', () => {
       [mikroPkgDir, 'mikro'],
       [path.join(workspaceRoot, 'packages/@mikrojs/firmware'), '@mikrojs/firmware'],
       [path.join(cmNodeModules, 'typescript'), 'typescript'],
-      [path.join(cmNodeModules, 'tsx'), 'tsx'],
     ]
     for (const [src, rel] of links) {
       const dst = path.join(targetDir, 'node_modules', rel)

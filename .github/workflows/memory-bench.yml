@@ -37,12 +37,12 @@ jobs:
         run: strip packages/@mikrojs/native/build/memory_bench
 
       - name: Append binary-size metrics
-        run: pnpm --filter @repo/bench-site exec tsx src/size-report.ts --results
+        run: pnpm --filter @repo/bench-site exec node src/size-report.ts --results
           ../bench-results.json
 
       - name: Check for regression vs. baseline
         if: github.event_name == 'pull_request'
-        run: pnpm --filter @repo/bench-site exec tsx src/check-regression.ts --results
+        run: pnpm --filter @repo/bench-site exec node src/check-regression.ts --results
           ../bench-results.json --threshold 1.10
 
       - name: Build bench site
@@ -69,7 +69,7 @@ jobs:
           AUTHOR_EMAIL: ${{ github.event.head_commit.author.email }}
         run: |
           mkdir -p bench-data/dev/bench
-          pnpm --filter @repo/bench-site exec tsx src/update.ts \
+          pnpm --filter @repo/bench-site exec node src/update.ts \
             --results ../bench-results.json \
             --out ../bench-data/dev/bench/data.js \
             --repo-url "https://github.com/$REPO" \

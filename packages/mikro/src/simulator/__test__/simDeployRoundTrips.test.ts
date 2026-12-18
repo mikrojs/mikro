@@ -41,7 +41,7 @@ describe('sim deploy round trips', () => {
     // The sim entry is TypeScript in the workspace; the CLI launcher sets the
     // same two for every sim it spawns.
     process.env['MIKROJS_WORKSPACE'] = '1'
-    process.env['NODE_OPTIONS'] = '--import=tsx'
+    process.env['NODE_OPTIONS'] = `--import=${import.meta.resolve('tsx')}`
     const inner = createSimTransport({fsRoot})
     const transport: Transport = {
       write(data) {

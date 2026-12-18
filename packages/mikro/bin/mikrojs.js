@@ -14,7 +14,11 @@ if (process.env.MIKROJS_WORKSPACE === '1' && existsSync(source)) {
   // The stripTypeScriptTypes ExperimentalWarning is handled precisely by
   // suppressStripTypesWarning.ts (imported in cli.ts and simProcess.ts), so we
   // don't blanket-disable ExperimentalWarning here and keep other ones visible.
-  const nodeOptions = [process.env.NODE_OPTIONS ?? '', '--conditions=development', '--import=tsx']
+  const nodeOptions = [
+    process.env.NODE_OPTIONS ?? '',
+    '--conditions=development',
+    `--import=${import.meta.resolve('tsx')}`,
+  ]
     .filter(Boolean)
     .join(' ')
   spawn(process.execPath, [source, ...process.argv.slice(2)], {

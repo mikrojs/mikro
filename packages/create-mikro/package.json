@@ -43,7 +43,7 @@
   },
   "scripts": {
     "build:ts": "tsc -p tsconfig.build.json",
-    "inspect": "tsx src/inspect.ts",
+    "inspect": "node src/inspect.ts",
     "prepublishOnly": "tsc -p tsconfig.build.json",
     "publint": "publint",
     "test": "vitest run",
@@ -60,7 +60,6 @@
     "@types/node": "catalog:node24",
     "eslint": "catalog:",
     "prettier": "^3.10.2",
-    "tsx": "catalog:",
     "typescript": "^6.0.3",
     "typescript-eslint": "catalog:"
   },
