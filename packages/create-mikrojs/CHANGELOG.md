@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.24.1 (2026-12-18)
+
+### Features
+
+- **ota:** report each watch() round to an onResult callback ([#580](https://github.com/mikrojs/mikro/pull/580))
+- **native:** recover cleanly from native out-of-memory ([#573](https://github.com/mikrojs/mikro/pull/573))
+
+### Bug fixes
+
+- **matter:** stay up when BLE fails to start for lack of RAM ([#590](https://github.com/mikrojs/mikro/pull/590))
+- **native:** improve accuracy of types and error messages ([#587](https://github.com/mikrojs/mikro/pull/587))
+- **cli:** handle partly built local firmware images ([#586](https://github.com/mikrojs/mikro/pull/586))
+- **cli:** send HELLO when the console attaches after a deploy ([#585](https://github.com/mikrojs/mikro/pull/585))
+- **ota:** explain operator warnings and let new projects lint OtaConfig ([#583](https://github.com/mikrojs/mikro/pull/583))
+- **firmware:** let TLS use PSRAM and report both when a connect fails ([#579](https://github.com/mikrojs/mikro/pull/579))
+- **firmware:** print native warnings and errors on the device console ([#575](https://github.com/mikrojs/mikro/pull/575))
+- **quickjs:** build qjsc on demand instead of via postinstall ([#567](https://github.com/mikrojs/mikro/pull/567))
+
+### Other
+
+- **deps:** update dependency @types/node to v24.19.5 ([#576](https://github.com/mikrojs/mikro/pull/576))
+- update dependencies and move to eslint-plugin-import-x ([#602](https://github.com/mikrojs/mikro/pull/602))
+- run TypeScript with plain node, keep tsx only for the CLI ([#600](https://github.com/mikrojs/mikro/pull/600))
+- **deps:** update dependency wrangler to v4.176.0 ([#598](https://github.com/mikrojs/mikro/pull/598))
+- **renovate:** batch dev dependency updates into one PR ([#601](https://github.com/mikrojs/mikro/pull/601))
+- **deps:** update dependency oxfmt to ^0.83.0 ([#597](https://github.com/mikrojs/mikro/pull/597))
+- **deps:** update dependency tsx to v4.23.16 ([#592](https://github.com/mikrojs/mikro/pull/592))
+- **deps:** update dependency knip to v6.56.2 ([#596](https://github.com/mikrojs/mikro/pull/596))
+- **deps:** update dependency eslint-plugin-package-json to v1.15.1 ([#588](https://github.com/mikrojs/mikro/pull/588))
+- **releaser:** show progress and pending packages while promoting ([#595](https://github.com/mikrojs/mikro/pull/595))
+- **deps:** update dependency vite to v8.4.4 ([#593](https://github.com/mikrojs/mikro/pull/593))
+- **deps:** update dependency eslint to v10.17.0 ([#594](https://github.com/mikrojs/mikro/pull/594))
+- **deps:** update dependency prettier to v3.10.3 ([#591](https://github.com/mikrojs/mikro/pull/591))
+- **deps:** update dependency lefthook to v2.3.3 ([#589](https://github.com/mikrojs/mikro/pull/589))
+- **deps:** update dependency acorn to v8.19.2 ([#581](https://github.com/mikrojs/mikro/pull/581))
+- **deps:** update dependency conventional-commits-parser to v7.1.5 ([#582](https://github.com/mikrojs/mikro/pull/582))
+- **env:** document MIK_LOG_LEVEL ([#584](https://github.com/mikrojs/mikro/pull/584))
+- **deps:** clear audit advisories with cmake-js 9 and lockfile refresh ([#578](https://github.com/mikrojs/mikro/pull/578))
+- **deps:** update dependency @types/react to v19.3.4 ([#577](https://github.com/mikrojs/mikro/pull/577))
+- **deps:** update cloudflare/wrangler-action digest to 953926a ([#459](https://github.com/mikrojs/mikro/pull/459))
+- **deps:** update actions/upload-artifact digest to cf430e0 ([#532](https://github.com/mikrojs/mikro/pull/532))
+- **deps:** update amannn/action-semantic-pull-request action to v6.1.4 ([#537](https://github.com/mikrojs/mikro/pull/537))
+- say a TLS handshake out of memory fails its request, not the chip ([#574](https://github.com/mikrojs/mikro/pull/574))
+- **deps:** update dependency @swc/core to v1.16.31 ([#572](https://github.com/mikrojs/mikro/pull/572))
+- **deps:** update dependency @shikijs/vitepress-twoslash to v4.6.1 ([#571](https://github.com/mikrojs/mikro/pull/571))
+- **deps:** update dependency ubuntu to v26 ([#541](https://github.com/mikrojs/mikro/pull/541))
+- **e2e:** clear RTC storage before the kv tests ([#570](https://github.com/mikrojs/mikro/pull/570))
+- **deps:** update peter-evans/create-pull-request digest to 197560e ([#533](https://github.com/mikrojs/mikro/pull/533))
+- **deps:** update pnpm/setup digest to 731dfb6 ([#536](https://github.com/mikrojs/mikro/pull/536))
+- **deps:** update actions/create-github-app-token digest to f418cff ([#529](https://github.com/mikrojs/mikro/pull/529))
+- **deps:** update dependency tar to v8.1.9 ([#538](https://github.com/mikrojs/mikro/pull/538))
+- **releaser:** move dist-tags first when every package is available ([#569](https://github.com/mikrojs/mikro/pull/569))
+
 ## 0.24.0 (2026-12-13)
 
 ### Breaking changes
