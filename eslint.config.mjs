@@ -1,6 +1,6 @@
 import js from '@eslint/js'
 import mikrojs from '@mikrojs/eslint-plugin'
-import importPlugin from 'eslint-plugin-import'
+import importX from 'eslint-plugin-import-x'
 import packageJson from 'eslint-plugin-package-json'
 import reactHooks from 'eslint-plugin-react-hooks'
 import simpleImportSort from 'eslint-plugin-simple-import-sort'
@@ -92,12 +92,12 @@ export default [
     files: ['**/*.ts', '**/*.tsx'],
     plugins: {
       'simple-import-sort': simpleImportSort,
-      import: importPlugin,
+      'import-x': importX,
     },
     rules: {
       'simple-import-sort/imports': 'error',
       'simple-import-sort/exports': 'error',
-      'import/no-duplicates': ['error', {'prefer-inline': true}],
+      'import-x/no-duplicates': ['error', {'prefer-inline': true}],
       // Relative imports name the .ts source; tsc rewrites them on emit.
       '@mikrojs/prefer-ts-extension': 'error',
     },
