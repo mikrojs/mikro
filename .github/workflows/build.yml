@@ -147,3 +147,46 @@ jobs:
       # gcovr.cfg holds the filters and the fail-under-line ratchet
       - run: gcovr build-coverage
         working-directory: packages/@mikrojs/native
+
+  # Compile and link only: catches portable-source changes that break the
+  # second target. No picotool, so no UF2.
+  rp2:
+    runs-on: ubuntu-26.04
+    strategy:
+      matrix:
+        board: [pico2_w, pico2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # FreeRTOS keeps its RP2350 port in a nested submodule.
+      - name: Init submodules
+        run: |
+          git submodule update --init packages/@mikrojs/quickjs/deps/quickjs packages/@mikrojs/native/deps/nanocbor
+          git submodule update --init --depth 1 ports/rp2/deps
+          git -C ports/rp2/deps/FreeRTOS-Kernel submodule update --init --depth 1 portable/ThirdParty/Community-Supported-Ports
+
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
+        with:
+          runtime: node@24
+          cache: true
+          require-lockfile: true
+
+      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
+          libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+
+      - id: pico-sdk
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/pico-sdk
+          key: pico-sdk-2.2.0
+
+      # TinyUSB backs the USB CDC console; the other SDK submodules are unused.
+      - if: steps.pico-sdk.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch 2.2.0 https://github.com/raspberrypi/pico-sdk ~/pico-sdk
+          git -C ~/pico-sdk submodule update --init --depth 1 lib/tinyusb
+
+      - run: cmake -S ports/rp2 -B build-rp2 -DCMAKE_BUILD_TYPE=MinSizeRel
+          -DPICO_BOARD=${{ matrix.board }} -DPICO_SDK_PATH="$HOME/pico-sdk" -DPICO_NO_PICOTOOL=1
+      - run: cmake --build build-rp2 -j"$(nproc)"
+      - run: arm-none-eabi-size build-rp2/*.elf

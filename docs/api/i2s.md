@@ -61,7 +61,7 @@ Direction is inferred from the pins you provide. The available methods depend on
 
 **Parameters:**
 
-- `port`: I2S controller number (0 on most chips; 0 or 1 on the S3 and classic ESP32).
+- `port`: I2S controller number (0 on most chips; 0 or 1 on the S3, the classic ESP32 and the RP2350).
 - `options`: see below.
 
 ### Standard mode (`mode: 'std'`, default)
@@ -97,6 +97,15 @@ PDM is receive-only, for digital PDM MEMS microphones (such as SPM1423 or MP34DT
 ::: warning PDM support is chip-dependent
 PDM RX is available on the classic ESP32 and ESP32-S3, but not on every C/H-series target. On a chip without PDM RX, `I2s()` returns a `ChannelInitFailed` error.
 :::
+
+### RP2350
+
+The RP2350 (Raspberry Pi Pico 2 and Pico 2 W) has no I2S controller, so a PIO state machine drives the bus. That sets a few limits:
+
+- `ws` must be the GPIO right after `bclk` (for example `bclk: 10, ws: 11`).
+- A port sends or receives, not both: pass `dout` or `din`.
+- Standard mode only; `mode: 'pdm'` returns `ChannelInitFailed`.
+- A mono writer sends each sample in both slots, and a receiver always reads 32-bit slots.
 
 ## Samples
 
