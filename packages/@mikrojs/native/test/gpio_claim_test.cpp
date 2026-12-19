@@ -52,10 +52,17 @@ TEST_CASE("GPIO numbers outside the table are not tracked") {
     CHECK(MIK_ClaimGpio(-1, "Spi"));
     CHECK(MIK_ClaimGpio(-1, "Spi"));
     CHECK(MIK_GpioOwner(-1) == nullptr);
-    CHECK(MIK_ClaimGpio(64, "Spi"));
-    CHECK(MIK_GpioOwner(64) == nullptr);
+    CHECK(MIK_ClaimGpio(72, "Spi"));
+    CHECK(MIK_GpioOwner(72) == nullptr);
     MIK_ReleaseGpio(-1, "Spi");
-    MIK_ReleaseGpio(64, "Spi");
+    MIK_ReleaseGpio(72, "Spi");
+}
+
+TEST_CASE("GPIO 64 (the RP2 radio's LED) is tracked") {
+    CHECK(MIK_ClaimGpio(64, "DigitalOut"));
+    CHECK_FALSE(MIK_ClaimGpio(64, "DigitalOut"));
+    MIK_ReleaseGpio(64, "DigitalOut");
+    CHECK(MIK_GpioOwner(64) == nullptr);
 }
 
 TEST_CASE("MIK_ClaimGpios rolls back and reports GpioInUse") {

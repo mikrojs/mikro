@@ -19,6 +19,14 @@
 #include "mikrojs/utils.h"
 #include "rp2_gpio.h"
 
+#ifdef CYW43_WL_GPIO_LED_PIN
+#include "cyw43/rp2_cyw43.h"
+#include "pico/cyw43_arch.h"
+/* The Pico 2 W's LED is on the radio's WL_GPIO0, not on a chip pin. DigitalOut
+ * takes it as GPIO 64 (WL_GPIOn is 64 + n); the first use powers the radio up. */
+static constexpr int kLedGpio = 64 + CYW43_WL_GPIO_LED_PIN;
+#endif
+
 enum MIKGpioKind : uint8_t { MIK_GPIO_OUT, MIK_GPIO_IN, MIK_GPIO_ADC };
 
 struct MIKGpioState {
@@ -62,6 +70,13 @@ static MIKGpioState* mik__gpio_get(JSContext* ctx, JSValueConst this_val, JSClas
 /* Returns the InvalidGpio Result unless `gpio` exists, else JS_UNDEFINED. */
 static JSValue mik__gpio_check(JSContext* ctx, int gpio) {
     if (gpio >= 0 && gpio < static_cast<int>(NUM_BANK0_GPIOS)) return JS_UNDEFINED;
+#ifdef CYW43_WL_GPIO_LED_PIN
+    if (gpio == kLedGpio) {
+        return mik__result_err_named(ctx, "InvalidGpio",
+                                     "GPIO %d is the onboard LED, which only DigitalOut drives",
+                                     gpio);
+    }
+#endif
     return mik__result_err_named(ctx, "InvalidGpio", "GPIO %d does not exist on %s", gpio,
                                  MIK_GetPlatform()->get_chip_name());
 }
@@ -140,6 +155,14 @@ static int mik__gpio_args(JSContext* ctx, int argc, JSValueConst* argv, int* gpi
  * app runs; this port restarts the app in place, so a driven pin would outlive
  * its app. */
 static void mik__gpio_release(int gpio, MIKGpioKind kind) {
+#ifdef CYW43_WL_GPIO_LED_PIN
+    if (gpio == kLedGpio) {
+        (void)cyw43_gpio_set(&cyw43_state, CYW43_WL_GPIO_LED_PIN, false);
+        mik__rp2_cyw43_release(MIK_RP2_CYW43_LED);
+        MIK_ReleaseGpio(gpio, s_owner_names[kind]);
+        return;
+    }
+#endif
     gpio_deinit(gpio);
     gpio_set_pulls(gpio, false, true);
     MIK_ReleaseGpio(gpio, s_owner_names[kind]);
@@ -258,6 +281,21 @@ static JSValue js_digital_out(JSContext* ctx, JSValueConst this_val, int argc,
     int initial = 0;
     if (mik__gpio_level_option(ctx, options, "initial", &initial)) return JS_EXCEPTION;
 
+#ifdef CYW43_WL_GPIO_LED_PIN
+    if (gpio == kLedGpio) {
+        JSValue claim_failed = mik__gpio_claim(ctx, gpio, MIK_GPIO_OUT);
+        if (!JS_IsUndefined(claim_failed)) return claim_failed;
+        int err = mik__rp2_cyw43_ensure(MIK_RP2_CYW43_LED);
+        if (err == PICO_OK) err = cyw43_gpio_set(&cyw43_state, CYW43_WL_GPIO_LED_PIN, initial);
+        if (err != PICO_OK) {
+            mik__rp2_cyw43_release(MIK_RP2_CYW43_LED);
+            MIK_ReleaseGpio(gpio, s_owner_names[MIK_GPIO_OUT]);
+            return mik__result_err_named(ctx, "ConfigFailed", "LED setup failed: %s",
+                                         mik__rp2_cyw43_strerror(err));
+        }
+        return mik__gpio_new_handle(ctx, mik_digital_out_class_id, gpio, MIK_GPIO_OUT);
+    }
+#endif
     JSValue invalid = mik__gpio_check(ctx, gpio);
     if (!JS_IsUndefined(invalid)) return invalid;
     JSValue claim_failed = mik__gpio_claim(ctx, gpio, MIK_GPIO_OUT);
@@ -373,7 +411,14 @@ static JSValue js_digital_out_write(JSContext* ctx, JSValueConst this_val, int a
         return JS_ThrowTypeError(ctx, "level must be 0 or 1");
     /* After end() the pin may belong to another owner, so a write does nothing. */
     mik__gpio_warn_after_end(s, "write() ignored");
-    if (!s->released) gpio_put(s->gpio, level);
+    if (s->released) return JS_UNDEFINED;
+#ifdef CYW43_WL_GPIO_LED_PIN
+    if (s->gpio == kLedGpio) {
+        (void)cyw43_gpio_set(&cyw43_state, CYW43_WL_GPIO_LED_PIN, level);
+        return JS_UNDEFINED;
+    }
+#endif
+    gpio_put(s->gpio, level);
     return JS_UNDEFINED;
 }
 

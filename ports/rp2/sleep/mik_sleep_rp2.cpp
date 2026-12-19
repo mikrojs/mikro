@@ -38,6 +38,9 @@
 #include "rp2_cdc.h"
 #include "rp2_identity.h"
 #include "rp2_sleep.h"
+#if CYW43_LWIP
+#include "rp2_cyw43.h"
+#endif
 
 /* The power manager's GPIO wake inputs (pwrup0..3). */
 #define MIK_RP2_WAKE_SLOTS 4
@@ -313,6 +316,9 @@ static int mik__rp2_enter_deep_sleep(const MIKRp2Wake& w) {
     for (int i = 0; i < 4; i++) powman_hw->boot[i] = 0;
 
     mik_logfile_close();
+#if CYW43_LWIP
+    mik__rp2_cyw43_power_off();
+#endif
     mik__rp2_usb_detach();
     vTaskDelay(pdMS_TO_TICKS(20)); /* for the host to see the unplug */
     hw_clear_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_ENABLE_BITS);

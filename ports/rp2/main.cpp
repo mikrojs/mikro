@@ -3,13 +3,13 @@
 
 #include "mikrojs/app_store.h"
 #include "mikrojs/mikrojs.h"
+#include "mikrojs/ota.h"
 #include "mikrojs/platform.h"
 #include "mikrojs/private.h"
 #include "mikrojs/utils.h"
 
 #include <cerrno>
 #include <cstdio>
-#include <cstring>
 #include <unistd.h>
 
 #include "FreeRTOS.h"
@@ -59,8 +59,10 @@ static void session_end(void* ctx) {
 static bool command_handler(MIKReplTransport* transport, uint8_t cmd_type, uint32_t payload_len,
                             void* ctx) {
     (void)ctx;
-    /* Erase all: LittleFS will not unlink the open log file. */
+    /* Erase all: LittleFS will not unlink the open log file, and the OTA
+     * archives go with the files, so the state naming them goes too. */
     if (cmd_type == MIK_CMD_DEPLOY_ERASE_ALL) {
+        mik__ota_forget();
         mik_logfile_suspend();
         const bool handled = MIK_HandleDeployCommand(transport, cmd_type, payload_len);
         mik_logfile_resume();
@@ -74,6 +76,11 @@ static bool command_handler(MIKReplTransport* transport, uint8_t cmd_type, uint3
     }
     if (cmd_type >= MIK_CMD_CONFIG_LIST && cmd_type <= MIK_CMD_KV_DELETE) {
         return MIK_HandleConfigCommand(transport, cmd_type, payload_len);
+    }
+
+    /* Outcome of the last staged-build install, read once after the restart. */
+    if (cmd_type == MIK_CMD_DEPLOY_RESULT) {
+        return MIK_OtaHandleDeployResult(transport, payload_len);
     }
 
     /* File pull reads its own payload. */
@@ -93,24 +100,6 @@ static bool command_handler(MIKReplTransport* transport, uint8_t cmd_type, uint3
     if (cmd_type == MIK_CMD_RUNTIME_PAUSE || cmd_type == MIK_CMD_RUNTIME_RESUME) {
         mik__repl_set_paused(cmd_type == MIK_CMD_RUNTIME_PAUSE);
         mik__proto_send_ok(transport);
-        return true;
-    }
-    /* Outcome of the last staged-build install, read once after the restart. */
-    if (cmd_type == MIK_CMD_DEPLOY_RESULT) {
-        MIKDeployResult res;
-        mik__rp2_take_deploy_result(&res);
-        uint8_t buf[1 + 3 * 2 + sizeof(res.checksum) + sizeof(res.reason) + sizeof(res.detail)];
-        size_t n = 0;
-        buf[n++] = res.status;
-        const char* fields[] = {res.checksum, res.reason, res.detail};
-        for (const char* s : fields) {
-            size_t len = strlen(s);
-            buf[n++] = static_cast<uint8_t>(len & 0xFF);
-            buf[n++] = static_cast<uint8_t>((len >> 8) & 0xFF);
-            memcpy(buf + n, s, len);
-            n += len;
-        }
-        mik__proto_send(transport, MIK_MSG_OK, buf, n);
         return true;
     }
     /* Log reset: clear the on-device log files. */
@@ -158,11 +147,12 @@ static void run_session(size_t boot_free_heap) {
     /* Before the config: an interrupted deploy swap decides which app is live. */
     MIK_DeployRecover();
 
-    /* Install a staged build while no runtime holds the heap. Skipped in safe
-     * mode, so a crashing install cannot keep the device out of the window. */
-    if (!safe_mode) {
-        mik__rp2_build_reconcile();
-    }
+    /* Staged installs (cable deploy or OTA), the trial verdict and the reflash
+     * guard, while no runtime holds the heap. Skipped in safe mode, so a
+     * crashing install cannot keep the device out of the window. After an
+     * install the session ends where the ESP32 restarts: the next session
+     * starts the new build, and its reconcile counts that start. */
+    if (!safe_mode && MIK_OtaBootReconcile()) return;
 
     MIKConfig config;
     MIK_LoadConfig(MIK_RP2_FS_MOUNT MIK_APP_DIR, &config);
@@ -251,6 +241,9 @@ static void run_session(size_t boot_free_heap) {
             platform->log(MIK_LOG_WARN, "mikrojs", "Safe mode: skipping entry point %s",
                           config.entry_point);
         } else {
+            /* A fatal JS error in an OTA trial build flags the trial, so the
+             * next reconcile reverts it. */
+            MIK_SetErrorHandler(rt, MIK_OtaTrialErrorHandler, nullptr);
             /* The device still serves the console; it says why nothing runs. */
             int rc = MIK_RunEntry(rt, config.entry_point);
             if (rc == -EINVAL && access(MIK_RP2_FS_MOUNT MIK_APP_DIR "/package.json", F_OK) != 0) {

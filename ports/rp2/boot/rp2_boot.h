@@ -1,6 +1,7 @@
-/* Bootstrap pieces the ESP32 keeps beside MIK_Main: the staged-build install
- * (mik_ota.cpp's adopt path), the recovery window (mik_recovery.cpp), the file
- * log (mik_logfile.cpp), file pull (mik_fs_get.cpp) and the watchdog. */
+/* Bootstrap pieces the ESP32 keeps beside MIK_Main: the recovery window
+ * (mik_recovery.cpp), the file log (mik_logfile.cpp), file pull
+ * (mik_fs_get.cpp) and the watchdog. Staged installs are the portable OTA
+ * core's (mikrojs/ota.h). */
 #pragma once
 
 #include <stdarg.h>
@@ -22,22 +23,8 @@ void mik__rp2_watchdog_start(void);
 void mik__rp2_set_log_level(int level);
 void mik__rp2_bind_log_task(void);
 
-/* Outcome of the last staged-build install, for MIK_CMD_DEPLOY_RESULT. */
-typedef struct MIKDeployResult {
-    uint8_t status; /* 0 none, 1 ok, 2 fail */
-    char checksum[96];
-    char reason[32];
-    char detail[160];
-} MIKDeployResult;
-
 /* Recovery window (rp2_recovery.cpp). True: skip the app (safe mode). */
 bool mik__rp2_check_recovery(int timeout_ms);
-
-/* Staged builds (rp2_build.cpp). stage_build is the device store hook; the
- * reconcile installs a staged build and runs before the runtime exists. */
-bool mik__rp2_stage_build(const char* tgz_path, const char* checksum, const char** err);
-void mik__rp2_build_reconcile(void);
-void mik__rp2_take_deploy_result(MIKDeployResult* out);
 
 /* File log (rp2_logfile.cpp). Open per session after the config loads, close
  * at session end. No-op when MIKConfig.log_dir is empty. */

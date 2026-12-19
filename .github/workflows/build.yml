@@ -178,13 +178,14 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/pico-sdk
-          key: pico-sdk-2.2.0
+          key: pico-sdk-2.2.0-usb-wifi
 
-      # TinyUSB backs the USB CDC console; the other SDK submodules are unused.
+      # TinyUSB backs the device protocol; the Pico 2 W also needs the WiFi
+      # driver, lwIP and Mbed TLS. BTstack is unused.
       - if: steps.pico-sdk.outputs.cache-hit != 'true'
         run: |
           git clone --depth 1 --branch 2.2.0 https://github.com/raspberrypi/pico-sdk ~/pico-sdk
-          git -C ~/pico-sdk submodule update --init --depth 1 lib/tinyusb
+          git -C ~/pico-sdk submodule update --init --depth 1 lib/tinyusb lib/cyw43-driver lib/lwip lib/mbedtls
 
       - run: cmake -S ports/rp2 -B build-rp2 -DCMAKE_BUILD_TYPE=MinSizeRel
           -DPICO_BOARD=${{ matrix.board }} -DPICO_SDK_PATH="$HOME/pico-sdk" -DPICO_NO_PICOTOOL=1
