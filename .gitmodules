@@ -9,3 +9,9 @@
 [submodule "packages/@mikrojs/native/deps/nanocbor"]
 	path = packages/@mikrojs/native/deps/nanocbor
 	url = https://github.com/bergzand/nanocbor.git
+[submodule "ports/rp2/deps/FreeRTOS-Kernel"]
+	path = ports/rp2/deps/FreeRTOS-Kernel
+	url = https://github.com/FreeRTOS/FreeRTOS-Kernel
+[submodule "ports/rp2/deps/littlefs"]
+	path = ports/rp2/deps/littlefs
+	url = https://github.com/littlefs-project/littlefs

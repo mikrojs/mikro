@@ -4,6 +4,7 @@
     "esp32/*",
     "packages/@mikrojs/native/deps/",
     "packages/@mikrojs/quickjs/deps/",
+    "ports/*/deps/",
     "packages/@mikrojs/analyze-imports/test/*",
     "packages/create-mikro/src/templates/",
     "pack-test/",

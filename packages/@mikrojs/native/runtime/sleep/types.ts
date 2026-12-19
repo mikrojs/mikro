@@ -6,6 +6,7 @@ export type WakeupLevel = 'high' | 'low'
  *  - ESP32-C3: 0–5
  *  - ESP32-S2 / S3: 0–21 (LP_IO0–LP_IO21)
  *  - ESP32: subset of 0–39 (see datasheet for RTC_GPIO mapping)
+ *  - RP2350: any GPIO, at most 4 across `ext0` and `ext1`
  *
  *  Not statically validated: passing a non-RTC GPIO throws at runtime.
  */
@@ -25,9 +26,10 @@ export type LightWakeupSources = {
 
 /** Sources that can wake the chip from deep sleep. */
 export type DeepWakeupSources = {
-  /** Wake after this many milliseconds. Fractional values are allowed. */
+  /** Wake after this many milliseconds. Fractional values are allowed;
+   *  the RP2350 rounds up to whole milliseconds. */
   timer?: number
-  /** Wake on a single RTC GPIO. ESP32 / S2 / S3 only — throws on
+  /** Wake on a single RTC GPIO. ESP32 / S2 / S3 / RP2350 only — throws on
    *  C3 / C6 / H2 (use `ext1` instead). */
   ext0?: {gpio: RtcGpio; level: WakeupLevel}
   /** Wake when any of `gpios` matches `mode`. They must be RTC-capable.
@@ -57,7 +59,7 @@ export declare function lightSleep(ms: number): void
 export declare function lightSleep(sources: LightWakeupSources): void
 
 /** Returns `true` if the current chip supports EXT0 wakeup
- *  (ESP32, ESP32-S2, ESP32-S3). Use to gate `deepSleep({ext0: …})`
+ *  (ESP32, ESP32-S2, ESP32-S3, RP2350). Use to gate `deepSleep({ext0: …})`
  *  calls when targeting boards across the ESP32 family. */
 export declare function canWakeFromExt0(): boolean
 
