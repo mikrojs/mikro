@@ -1,5 +1,7 @@
 import {isUnloadableNamespace, unloadNamespace} from 'native:mikro/sys'
 
+export {moduleAvailable as available} from 'native:mikro/sys'
+
 /**
  * Load a dynamically imported module, run `use` with it, then unload it and
  * reclaim its memory. Use for app phases that pull in code you won't need again:

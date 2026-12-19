@@ -22,7 +22,8 @@ Rules the census files follow:
   marginal cost after something else is loaded.
 - `mikro/test` has no file: it is the harness itself, native code that a test
   cannot measure.
-- Chip-gated modules (`mikro/ble`) use `describe.runIf` on `board.features`.
+- Chip-gated modules (`mikro/ble`) use `describe.runIf` on `available()` from
+  `mikro/module`, and skip on the simulator, which only stubs them.
   `mikro/http/server` is firmware-only and skips on the simulator via
   `MIKRO_ENV`. A file whose only test is skipped records nothing
   for that chip.

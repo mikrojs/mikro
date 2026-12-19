@@ -109,9 +109,9 @@ menu "mikrojs WiFi"
             link (a cellular modem on a UART, for instance) to get that
             RAM back. `import 'mikro/wifi'` then throws ReferenceError:
             Native module 'native:mikro/wifi' is not available, the boot
-            banner lists no WiFi radio and BoardInfo.features omits
-            "wifi". HTTP and SNTP still compile; they need a network
-            interface from elsewhere.
+            banner lists no WiFi radio and available('mikro/wifi') from
+            `mikro/module` returns false. HTTP and SNTP still compile; they
+            need a network interface from elsewhere.
 
             IDF's own CONFIG_ESP_WIFI_ENABLED cannot do this: it has no
             prompt on WiFi-capable chips, so setting it to n in

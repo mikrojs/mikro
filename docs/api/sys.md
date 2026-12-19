@@ -174,7 +174,6 @@ Board and hardware info, evaluated once at startup.
 import {board} from 'mikro/sys'
 // ---cut---
 console.log('%s - %d core(s)', board.chip, board.cores)
-console.log('Features: %s', board.features.join(', '))
 console.log('Flash: %dMB', board.flash / 1024 / 1024)
 ```
 
@@ -184,13 +183,11 @@ console.log('Flash: %dMB', board.flash / 1024 / 1024)
 | `chip`     | Chip target (for example `"esp32c6"`) or `"host"`                                                                                                                                                                                                          |
 | `cores`    | Number of CPU cores                                                                                                                                                                                                                                        |
 | `revision` | Silicon revision (major \* 100 + minor on ESP32, 0 on host)                                                                                                                                                                                                |
-| `features` | Supported features (for example `["wifi", "ble"]`)                                                                                                                                                                                                         |
 | `flash`    | Flash size in bytes (0 on host)                                                                                                                                                                                                                            |
 | `psram`    | PSRAM size in bytes (0 if unavailable)                                                                                                                                                                                                                     |
 
-`wifi`, `ble`, `bt` and `matter` appear only when the chip supports them and the
-matching stack was compiled into the firmware, so `features` answers whether the
-module behind a radio will work. `ieee802154` reports silicon alone.
+To check whether the firmware has an optional module such as `mikro/ble`, use
+[`available()`](/api/module#available-specifier).
 
 ### firmware
 
@@ -353,7 +350,6 @@ interface BoardInfo {
   chip: string
   cores: number
   revision: number
-  features: string[]
   flash: number
   psram: number
 }

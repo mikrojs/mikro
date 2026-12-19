@@ -152,6 +152,7 @@ export default defineConfig({
           {text: 'ota', link: '/api/ota'},
           {text: 'ota/client', link: '/api/ota-client'},
           {text: 'cbor', link: '/api/cbor'},
+          {text: 'module', link: '/api/module'},
           {text: 'sys', link: '/api/sys'},
           {text: 'test', link: '/api/test'},
         ],

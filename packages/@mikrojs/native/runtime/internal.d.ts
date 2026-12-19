@@ -81,6 +81,9 @@ declare module 'native:mikro/sys' {
   export function unloadNamespace(ns: object): number
   /** True if `ns` is the namespace of a loaded, non-anchored (non-builtin) module. */
   export function isUnloadableNamespace(ns: object): boolean
+  /** Whether app code can import `specifier` from this firmware, checked
+   *  without loading it. False for native:* and paths. */
+  export function moduleAvailable(specifier: string): boolean
   export function activeTimers(): number
   /** The raw stored `[rev, name]` pair as text, or undefined when never named.
    *  Backed by NVS on device and by process memory on hosts. */
@@ -96,7 +99,6 @@ declare module 'native:mikro/sys' {
     chip: string
     cores: number
     revision: number
-    features: string[]
     flash: number
     psram: number
   }

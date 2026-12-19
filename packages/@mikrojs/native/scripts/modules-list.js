@@ -12,6 +12,9 @@
  * - `bytecode`: bytecode module names (mikrojs_generate_bytecode MODULES)
  * - `native`: native module ids (mikrojs_force_include_modules)
  * - `features`: firmware features present in the build (for MIK_FW_FEATURES)
+ * - `needs`: `<name>=native:mikro/<native>` for each bytecode module with a
+ *   `native`, the module it imports (mikrojs_generate_bytecode NEEDS); the
+ *   host build lists them too, where the native module is absent or a sim stub
  *
  * Fields of a runtime/modules.json entry:
  * - `name`: the module name; the import specifier is `mikro/<name>`
@@ -50,6 +53,9 @@ const off = new Set(host ? [] : gates.filter((g) => flags[g] !== `--${g}=on`))
 const included = modules.filter((m) => !m.when || !off.has(m.when))
 const bytecode = included.filter((m) => m.bytecode !== false).map((m) => m.name)
 const native = included.filter((m) => m.native).map((m) => m.native)
+const needs = included
+  .filter((m) => m.bytecode !== false && m.native)
+  .map((m) => `${m.name}=native:mikro/${m.native}`)
 // A module can need a feature without being compiled under its gate
 // (http/server needs wifi and always compiles), so a feature whose gate is
 // off is dropped here. This relies on each gated feature having the same
@@ -63,5 +69,6 @@ process.stdout.write(
     bytecode: bytecode.join(';'),
     native: native.join(';'),
     features: features.join(';'),
+    needs: needs.join(';'),
   }),
 )

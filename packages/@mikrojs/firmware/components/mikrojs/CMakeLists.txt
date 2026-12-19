@@ -295,6 +295,7 @@ endif()
 string(JSON _MIK_FEATURES GET "${_MIK_LISTS}" features)
 string(JSON _MIK_MODULES GET "${_MIK_LISTS}" native)
 string(JSON _MIK_BYTECODE_MODULES GET "${_MIK_LISTS}" bytecode)
+string(JSON _MIK_BYTECODE_NEEDS GET "${_MIK_LISTS}" needs)
 
 # The features in firmware.json too, so the tools can tell a board's images
 # apart and match the one a device runs.
@@ -335,6 +336,7 @@ mikrojs_force_include_modules(${_MIK_MODULES})
 mikrojs_generate_bytecode(
     RUNTIME_DIR "${MIK_RUNTIME_DIR}"
     MODULES ${_MIK_BYTECODE_MODULES}
+    NEEDS ${_MIK_BYTECODE_NEEDS}
     TARGET gen_bytecode
     WORKING_DIRECTORY "${MIKROJS_PROJECT_DIR}"
 )
