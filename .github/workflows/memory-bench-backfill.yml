@@ -40,7 +40,7 @@ jobs:
 
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
         with:
-          runtime: node@24
+          runtime: node@26
           cache: true # zizmor: ignore[cache-poisoning] caches are branch-scoped, so only a run on the deploying ref can write this one
           require-lockfile: true
 
