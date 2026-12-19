@@ -1,0 +1,48 @@
+diff --git a/cutils.h b/cutils.h
+--- a/cutils.h
++++ b/cutils.h
+@@ -61,7 +61,8 @@
+ #include <windows.h>
+ #include <process.h> // _beginthread
+ #endif
+-#if !defined(_WIN32) && !defined(EMSCRIPTEN) && !defined(__wasi__) && !defined(__DJGPP)
++/* mikrojs patch: Pico SDK (newlib, under FreeRTOS): no pthreads, no CLOCK_MONOTONIC. */
++#if !defined(_WIN32) && !defined(EMSCRIPTEN) && !defined(__wasi__) && !defined(__DJGPP) && !defined(PICO_PLATFORM)
+ #include <errno.h>
+ #include <pthread.h>
+ #endif
+@@ -615,7 +616,7 @@
+ 
+ /* Cross-platform threading APIs. */
+ 
+-#if defined(EMSCRIPTEN) || defined(__wasi__) || defined(__DJGPP)
++#if defined(EMSCRIPTEN) || defined(__wasi__) || defined(__DJGPP) || defined(PICO_PLATFORM)
+ 
+ #define JS_HAVE_THREADS 0
+ 
+@@ -1581,6 +1582,13 @@
+   scaled_freq = (double) frequency.QuadPart / NANOSEC;
+   result = (double) counter.QuadPart / scaled_freq;
+   return (uint64_t) result;
++}
++#elif defined(PICO_PLATFORM)
++/* mikrojs patch: the Pico SDK's gettimeofday moves with settimeofday, so read
++ * the boot timer (hardware_timer) for a monotonic clock. */
++uint64_t time_us_64(void);
++static inline uint64_t js__hrtime_ns(void) {
++  return time_us_64() * 1000;
+ }
+ #else
+ static inline uint64_t js__hrtime_ns(void) {
+diff --git a/quickjs.c b/quickjs.c
+--- a/quickjs.c
++++ b/quickjs.c
+@@ -72,7 +72,7 @@
+ // atomic_store etc. are completely busted in recent versions of tcc;
+ // somehow the compiler forgets to load |ptr| into %rdi when calling
+ // the __atomic_*() helpers in its lib/stdatomic.c and lib/atomic.S
+-#if !defined(__TINYC__) && !defined(EMSCRIPTEN) && !defined(__wasi__) && !__STDC_NO_ATOMICS__ && !defined(__DJGPP)
++#if !defined(__TINYC__) && !defined(EMSCRIPTEN) && !defined(__wasi__) && !__STDC_NO_ATOMICS__ && !defined(__DJGPP) && !defined(PICO_PLATFORM)
+ #include "quickjs-c-atomics.h"
+ #define CONFIG_ATOMICS
+ #endif
