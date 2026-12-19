@@ -220,11 +220,6 @@ static JSValue mik__sys_board(JSContext* ctx) {
     if (platform->get_chip_info) platform->get_chip_info(&info);
     JS_SetPropertyStr(ctx, obj, "cores", JS_NewInt32(ctx, info.cores));
     JS_SetPropertyStr(ctx, obj, "revision", JS_NewInt32(ctx, info.revision));
-    JSValue features = JS_NewArray(ctx);
-    for (uint32_t i = 0; info.features && info.features[i]; i++) {
-        JS_SetPropertyUint32(ctx, features, i, JS_NewString(ctx, info.features[i]));
-    }
-    JS_SetPropertyStr(ctx, obj, "features", features);
     JS_SetPropertyStr(ctx, obj, "flash", JS_NewInt64(ctx, static_cast<int64_t>(info.flash)));
     JS_SetPropertyStr(ctx, obj, "psram", JS_NewInt64(ctx, static_cast<int64_t>(info.psram)));
     return obj;
@@ -322,6 +317,18 @@ static JSValue mik__sys_set_device_name(JSContext* ctx, JSValue this_val, int ar
     return JS_UNDEFINED;
 }
 
+/* mikro/module's available(): whether this firmware can load a module. */
+static JSValue mik__sys_module_available(JSContext* ctx, JSValue this_val, int argc,
+                                         JSValue* argv) {
+    (void)this_val;
+    (void)argc;
+    const char* name = JS_ToCString(ctx, argv[0]);
+    if (!name) return JS_EXCEPTION;
+    bool available = mik__module_available(ctx, name);
+    JS_FreeCString(ctx, name);
+    return JS_NewBool(ctx, available);
+}
+
 /* Read through the platform so `mikro/sys` loads on ports without sleep. */
 static JSValue mik__sys_get_wakeup_cause(JSContext* ctx, JSValue this_val, int argc,
                                          JSValue* argv) {
@@ -348,6 +355,8 @@ void mik__sys_api_init(JSContext* ctx, JSValue ns) {
     JS_SetPropertyStr(
         ctx, ns, "isUnloadableNamespace",
         JS_NewCFunction(ctx, mik__sys_is_unloadable_namespace, "isUnloadableNamespace", 1));
+    JS_SetPropertyStr(ctx, ns, "moduleAvailable",
+                      JS_NewCFunction(ctx, mik__sys_module_available, "moduleAvailable", 1));
     JS_SetPropertyStr(ctx, ns, "activeTimers",
                       JS_NewCFunction(ctx, mik__sys_active_timers, "activeTimers", 0));
     JS_SetPropertyStr(ctx, ns, "setTime",

@@ -262,6 +262,12 @@ void mik__flush_unhandled_rejections(JSContext* ctx);
  * loop consumer calls MIK_Wake; a consumer's own deadlines wait for the caller's cap. */
 int64_t mik__next_wake_us(MIKRuntime* mik_rt);
 JSModuleDef* mik__load_builtin(JSContext* ctx, const char* name);
+/* Whether the bytecode builtin table holds `name`; `needs` gets the native
+ * module it imports, or NULL. */
+bool mik__find_builtin(const char* name, const char** needs);
+/* Whether app code can import `name` from the firmware (a mikro/ builtin, a package's
+ * native module), checked without loading it. False for native:* and paths. */
+bool mik__module_available(JSContext* ctx, const char* name);
 /* Leaves the error for a builtin that mik__load_builtin returned NULL for. */
 void mik__throw_builtin_load_error(JSContext* ctx, const char* name);
 [[nodiscard]] int mik__load_file(JSContext* ctx, DynBuf* dbuf, const char* filename);

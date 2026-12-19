@@ -110,6 +110,7 @@ if(NOT _MIK_HOST_MODULES_RESULT EQUAL 0)
     message(FATAL_ERROR "modules-list.js --host failed")
 endif()
 string(JSON _MIK_HOST_MODULES GET "${_MIK_HOST_LISTS}" bytecode)
+string(JSON _MIK_HOST_NEEDS GET "${_MIK_HOST_LISTS}" needs)
 # The list is read at configure time, so configure must re-run when the table
 # or the script changes.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
@@ -119,6 +120,7 @@ include(cmake/mikrojs_bytecode.cmake)
 mikrojs_generate_bytecode(
     RUNTIME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime"
     MODULES ${_MIK_HOST_MODULES}
+    NEEDS ${_MIK_HOST_NEEDS}
     TARGET gen_bytecode
 )
 add_dependencies(mikrojs gen_bytecode)
@@ -211,6 +213,7 @@ if(BUILD_TESTING)
         test/modules_test.cpp
         test/virtual_modules_test.cpp
         test/public_module_test.cpp
+        test/module_available_test.cpp
         test/package_name_test.cpp
         test/app_module_name_test.cpp
         test/text_encoding_test.cpp

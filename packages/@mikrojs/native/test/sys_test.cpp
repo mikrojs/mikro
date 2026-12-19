@@ -54,10 +54,8 @@ static const char* fake_get_chip_name(void) {
 }
 
 static void fake_get_chip_info(MIKChipInfo* info) {
-    static const char* const features[] = {"wifi", nullptr};
     info->cores = 2;
     info->flash = 4 * 1024 * 1024;
-    info->features = features;
 }
 
 struct SysFixture {
@@ -170,9 +168,9 @@ TEST_CASE("board facts come from the platform's get_chip_info" * doctest::test_s
     JSContext* ctx = MIK_GetJSContext(rt);
     run(ctx, (std::string(PRELUDE) +
               "const b = sys.board\n"
-              "globalThis.__facts = `${b.cores}/${b.flash}/${b.psram}/${b.features.join(',')}`\n")
+              "globalThis.__facts = `${b.cores}/${b.flash}/${b.psram}`\n")
                  .c_str());
-    CHECK(read_global_string(ctx, "__facts") == "2/4194304/0/wifi");
+    CHECK(read_global_string(ctx, "__facts") == "2/4194304/0");
     MIK_FreeRuntime(rt);
     MIK_SetPlatform(orig);
 }

@@ -48,5 +48,6 @@ import {request} from 'mikro/http/request'
 | [ota](/api/ota)                   | Low-level over-the-air update primitives         |
 | [ota/client](/api/ota-client)     | Built-in HTTPS over-the-air update client        |
 | [cbor](/api/cbor)                 | CBOR binary encoding and decoding                |
+| [module](/api/module)             | Check for optional modules, unload modules       |
 | [sys](/api/sys)                   | Memory, storage, uptime, GC, restart, board info |
 | [test](/api/test)                 | On-device test framework: describe, test, assert |

@@ -250,6 +250,26 @@ static JSModuleDef* ota_load(JSContext* ctx) {
     return m;
 }
 
+/* The mikro/ modules served from C. `needs` is the native module the C layer
+ * loads on import; a build without it (no WiFi, the host library) can't load
+ * the module. The bytecode table carries the same for its modules. */
+static const struct {
+    const char* name;
+    JSModuleDef* (*load)(JSContext* ctx);
+    const char* needs;
+} c_modules[] = {
+    {"mikro/cbor", mik__cbor_load, nullptr},
+    {"mikro/env", mik__env_load, nullptr},
+    {"mikro/http/helpers", mik__http_helpers_load, nullptr},
+    {"mikro/http/request", mik__http_request_load, "native:mikro/http"},
+    {"mikro/observable/operators", mik__observable_operators_load, nullptr},
+    {"mikro/ota", ota_load, "native:mikro/ota_client"},
+    {"mikro/ota/client", ota_client_load, "native:mikro/ota_client"},
+    {"mikro/test", mik__test_load, nullptr},
+    {"mikro/watchdog", mik__watchdog_load, nullptr},
+    {"mikro/wifi", mik__wifi_client_load, "native:mikro/wifi"},
+};
+
 void mik__throw_builtin_load_error(JSContext* ctx, const char* name) {
     /* No exception: not in this build. Probe with JS_HasException; quickjs-ng
      * returns JS_UNINITIALIZED from an empty exception slot. A null exception
@@ -307,25 +327,10 @@ static JSModuleDef* mik_module_loader_inner(JSContext* ctx, const char* module_n
     }
 
     if (strncmp(mikro_prefix, module_name, strlen(mikro_prefix)) == 0) {
-        /* C-backed mikro-prefixed modules (ported from bytecode builtins). Resolved
-         * here — after the virtual-module check, before bytecode builtins —
-         * so MIK_RegisterVirtualModule keeps documented precedence and
-         * runtimes that never import them pay nothing. */
-        static const struct {
-            const char* name;
-            JSModuleDef* (*load)(JSContext* ctx);
-        } c_modules[] = {
-            {"mikro/cbor", mik__cbor_load},
-            {"mikro/env", mik__env_load},
-            {"mikro/http/helpers", mik__http_helpers_load},
-            {"mikro/http/request", mik__http_request_load},
-            {"mikro/observable/operators", mik__observable_operators_load},
-            {"mikro/ota", ota_load},
-            {"mikro/ota/client", ota_client_load},
-            {"mikro/test", mik__test_load},
-            {"mikro/watchdog", mik__watchdog_load},
-            {"mikro/wifi", mik__wifi_client_load},
-        };
+        /* C-backed mikro-prefixed modules. Resolved here — after the
+         * virtual-module check, before bytecode builtins — so
+         * MIK_RegisterVirtualModule keeps documented precedence and runtimes
+         * that never import them pay nothing. */
         for (const auto& cm : c_modules) {
             if (strcmp(cm.name, module_name) == 0) return cm.load(ctx);
         }
@@ -764,6 +769,35 @@ static bool mik__is_public_module_name(const char* name) {
         if (strcmp(d->name, name) == 0) return true;
     }
     return false;
+}
+
+/* Whether the loader resolves `name` without the filesystem, in the order
+ * mik_module_loader_inner uses: virtual modules, the module registry, then the
+ * mikro/ C modules and bytecode builtins. */
+static bool mik__firmware_has_module(JSContext* ctx, const char* name) {
+    MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
+    if (mik_rt && mik_rt->virtual_modules.contains(name)) return true;
+    if (mik__is_public_module_name(name)) return true;
+    if (strncmp(name, "mikro/", 6) != 0) return false;
+    /* Created at runtime startup (mik__inspect_register), so in neither table. */
+    if (strcmp(name, "mikro/inspect") == 0) return true;
+    const char* needs = nullptr;
+    bool found = false;
+    for (const auto& cm : c_modules) {
+        if (strcmp(cm.name, name) == 0) {
+            found = true;
+            needs = cm.needs;
+            break;
+        }
+    }
+    if (!found) found = mik__find_builtin(name, &needs);
+    return found && (needs == nullptr || mik__firmware_has_module(ctx, needs));
+}
+
+bool mik__module_available(JSContext* ctx, const char* name) {
+    /* App code can't import native:*, and paths are app files, not firmware. */
+    if (strncmp(name, "native:", 7) == 0 || name[0] == '/' || name[0] == '.') return false;
+    return mik__firmware_has_module(ctx, name);
 }
 
 /* A package export whose target is C/C++ source is a native module. */

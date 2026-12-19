@@ -262,6 +262,46 @@ describe('MikroRuntime', () => {
     expect(runtime.evalScript('globalThis.__panicCause')).toBe('bad')
   })
 
+  describe('available() from mikro/module', () => {
+    const check = (rt: MikroRuntime, specs: string[]) => {
+      rt.evalModuleContent(
+        '/app/main.js',
+        `import {available} from 'mikro/module'
+        globalThis.r = ${JSON.stringify(specs)}.filter((s) => available(s)).join(',')`,
+      )
+      return rt.evalScript('globalThis.r')
+    }
+    const specs = [
+      'mikro/fs',
+      'mikro/cbor',
+      'mikro/sleep',
+      'mikro/wifi',
+      'mikro/gpio',
+      'mikro/nope',
+      '@acme/sensor',
+      'native:mikro/sys',
+      'native:mikro/sleep',
+      './util.js',
+    ]
+
+    it('reports builtins whose native modules this build has', () => {
+      runtime = new MikroRuntime()
+      // mikro/sleep and mikro/wifi import native modules the addon lacks.
+      expect(check(runtime, specs)).toBe('mikro/fs,mikro/cbor')
+    })
+
+    it('counts modules the simulator stands in for', () => {
+      runtime = new MikroRuntime({
+        modules: {
+          'native:mikro/sleep': 'export function deepSleep() {}',
+          'mikro/gpio': 'export function DigitalOut() {}',
+          '@acme/sensor': 'export const answer = 42',
+        },
+      })
+      expect(check(runtime, specs)).toBe('mikro/fs,mikro/cbor,mikro/sleep,mikro/gpio,@acme/sensor')
+    })
+  })
+
   // QuickJS finds a loaded module by name and import attributes, so the stub
   // registered for an external has to match an import that carries attributes.
   // TypeScript requires `with {type: 'json'}` on a JSON import.

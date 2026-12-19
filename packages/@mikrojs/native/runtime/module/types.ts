@@ -19,3 +19,18 @@ export declare function withUnload<T extends object, R>(
   mod: Promise<T>,
   use: (mod: T) => R | Promise<R>,
 ): Promise<R>
+
+/** Whether the running firmware can load the module `specifier`, checked
+ *  without loading it:
+ *
+ *  ```ts
+ *  if (available('mikro/ble')) {
+ *    const {ble} = await import('mikro/ble')
+ *  }
+ *  ```
+ *
+ *  Covers the modules the firmware carries: `mikro/*` builtins, and native
+ *  modules from packages (`@acme/sensor`) or the app (`#sensor`). Pure-JS
+ *  packages deploy with the app and return false, as do `native:*` names
+ *  (app code cannot import them) and paths. */
+export declare function available(specifier: string): boolean

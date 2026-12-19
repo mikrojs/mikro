@@ -79,6 +79,18 @@ test('bytecode list for the host build includes everything', () => {
   expect(run('bytecode', '--host')).toEqual([...deviceBytecode, 'ble'])
 })
 
+test('needs list names the native module each bytecode module imports', () => {
+  const needs = [
+    'http/server=native:mikro/http_server',
+    'kv/nvs=native:mikro/nvs_kv',
+    'kv/rtc=native:mikro/rtc',
+    'sleep=native:mikro/sleep',
+    'sntp=native:mikro/sntp',
+  ]
+  expect(run('needs', '--ble=off', '--wifi=on', '--matter=off')).toEqual(needs)
+  expect(run('needs', '--host')).toEqual([...needs, 'ble=native:mikro/ble'])
+})
+
 test('native force-include list for a device build with BLE and WiFi', () => {
   expect(run('native', '--ble=on', '--wifi=on', '--matter=off')).toEqual([
     ...deviceNative.slice(0, 7),

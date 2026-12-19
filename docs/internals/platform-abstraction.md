@@ -78,7 +78,7 @@ MIKRuntime* rt = MIK_NewRuntime();
 | `stdin_read`          | Non-blocking `read(fileno(stdin), ...)`          |
 | `get_device_id`       | FNV-1a hash of hostname (stable across restarts) |
 | `get_chip_name`       | NULL (`sys.board.chip` reports `"host"`)         |
-| `get_chip_info`       | NULL (1 core, no flash, no features)             |
+| `get_chip_info`       | NULL (1 core, no flash)                          |
 
 The standalone library tests use the POSIX platform. The Node.js addon has its own (`addon/platform_node.cpp`) without `wait`, since the simulator sleeps between ticks in JavaScript.
 
@@ -136,7 +136,7 @@ On ESP32, the 6-byte base MAC address is encoded as [Crockford's Base32](https:/
 
 `get_chip_name()` returns the chip the firmware runs on as a stable lowercase id (`"esp32c6"`, `"rp2350"`), exposed as `sys.board.chip`. The hook is optional: hosts leave it NULL and `sys.board.chip` reports `"host"`.
 
-`get_chip_info()` fills the rest of `sys.board` (`cores`, `revision`, `flash`, `psram`, `features`). `features` lists `wifi`, `ble` and `bt` only when their stack is compiled in, so an app can check `sys.board.features.includes('wifi')`; `ieee802154` reports silicon alone. Hosts leave it NULL.
+`get_chip_info()` fills the rest of `sys.board` (`cores`, `revision`, `flash`, `psram`). Hosts leave it NULL.
 
 ### Reset reason
 

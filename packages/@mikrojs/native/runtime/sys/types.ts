@@ -92,11 +92,6 @@ export declare function gc(): void
 /** Firmware version string (e.g. "0.1.0") */
 export declare const version: string
 
-/** Values {@link BoardInfo.features} can contain. `wifi`, `ble`, `bt` and
- *  `matter` need both the silicon and the matching stack compiled into the
- *  firmware; `ieee802154` reports the radio silicon alone. */
-export type BoardFeature = 'wifi' | 'ble' | 'bt' | 'ieee802154' | 'matter'
-
 export interface BoardInfo {
   /** The board (e.g. "@acme/devboard"). The generic firmware reports
    * "<chip>-generic" (e.g. "esp32c6-generic"), or the name of the board it was
@@ -108,8 +103,6 @@ export interface BoardInfo {
   cores: number
   /** Silicon revision (major * 100 + minor on ESP32, 0 on host) */
   revision: number
-  /** Supported features (e.g. ["wifi", "ble"]) */
-  features: BoardFeature[]
   /** Flash size in bytes (0 on host) */
   flash: number
   /** PSRAM size in bytes (0 if unavailable) */

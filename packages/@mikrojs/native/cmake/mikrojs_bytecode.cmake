@@ -7,6 +7,8 @@
 #   mikrojs_generate_bytecode(
 #       RUNTIME_DIR <path>         # Directory containing <mod>/<mod>.ts files
 #       MODULES <mod1> <mod2>      # Module names to compile ("fs" -> "mikro/fs")
+#       NEEDS <mod>=<specifier>    # The native module a module imports, which
+#                                  # some builds lack ("sleep=native:mikro/sleep")
 #       TARGET <name>              # Custom target name (default: gen_bytecode)
 #       WORKING_DIRECTORY <dir>    # Working dir for esbuild (default: CMAKE_CURRENT_SOURCE_DIR)
 #   )
@@ -23,7 +25,7 @@ get_filename_component(_MIK_BC_CMAKE_DIR "${CMAKE_CURRENT_LIST_FILE}" DIRECTORY)
 set(_MIK_BC_SCRIPTS_DIR "${_MIK_BC_CMAKE_DIR}/../scripts" CACHE INTERNAL "")
 
 function(mikrojs_generate_bytecode)
-    cmake_parse_arguments(ARG "" "RUNTIME_DIR;TARGET;WORKING_DIRECTORY" "MODULES" ${ARGN})
+    cmake_parse_arguments(ARG "" "RUNTIME_DIR;TARGET;WORKING_DIRECTORY" "MODULES;NEEDS" ${ARGN})
 
     # Defaults
     if(NOT ARG_TARGET)
@@ -110,9 +112,18 @@ function(mikrojs_generate_bytecode)
     string(APPEND _TABLE_CONTENT "\nstatic const mik_builtin_t mikro_builtins[] = {\n")
     foreach(mod ${ARG_MODULES})
         string(REGEX REPLACE "[^a-zA-Z0-9]" "_" _mod_safe "${mod}")
-        string(APPEND _TABLE_CONTENT "    {\"mikro/${mod}\", mikro_${_mod_safe}_bytecode, mikro_${_mod_safe}_bytecode_size},\n")
+        set(_needs "NULL")
+        foreach(_pair ${ARG_NEEDS})
+            string(FIND "${_pair}" "${mod}=" _at)
+            if(_at EQUAL 0)
+                string(LENGTH "${mod}=" _len)
+                string(SUBSTRING "${_pair}" ${_len} -1 _spec)
+                set(_needs "\"${_spec}\"")
+            endif()
+        endforeach()
+        string(APPEND _TABLE_CONTENT "    {\"mikro/${mod}\", mikro_${_mod_safe}_bytecode, mikro_${_mod_safe}_bytecode_size, ${_needs}},\n")
     endforeach()
-    string(APPEND _TABLE_CONTENT "    {NULL, NULL, 0},\n};\n")
+    string(APPEND _TABLE_CONTENT "    {NULL, NULL, 0, NULL},\n};\n")
     file(GENERATE OUTPUT ${_TABLE_HEADER} CONTENT "${_TABLE_CONTENT}")
     list(APPEND _HEADERS ${_TABLE_HEADER})
 
