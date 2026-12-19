@@ -797,14 +797,18 @@ static int mik__ble_ensure_initialized(MIKBleGattTable* new_table) {
         ble_svc_gatt_init();
 
         if (new_table && !new_table->svc_defs.empty()) {
+            /* On failure, stop the port: teardown skips it while
+             * s_nimble_initialized is false, and the radio would stay on. */
             int rc = ble_gatts_count_cfg(new_table->svc_defs.data());
             if (rc != 0) {
                 MIK_BLE_LOGE("ble_gatts_count_cfg failed: %d", rc);
+                (void)mik__ble_port_stop();
                 return MIK_ERR_BLE_GATT_REGISTRATION_FAILED;
             }
             rc = ble_gatts_add_svcs(new_table->svc_defs.data());
             if (rc != 0) {
                 MIK_BLE_LOGE("ble_gatts_add_svcs failed: %d", rc);
+                (void)mik__ble_port_stop();
                 return MIK_ERR_BLE_GATT_REGISTRATION_FAILED;
             }
             s_gatt_table = new_table; /* take ownership */

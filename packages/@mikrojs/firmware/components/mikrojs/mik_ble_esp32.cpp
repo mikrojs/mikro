@@ -33,8 +33,9 @@ void mik__ble_port_start_host(void) {
 }
 
 int mik__ble_port_stop(void) {
+    /* EALREADY: the host never started, but nimble_port_init still needs undoing. */
     int rc = nimble_port_stop();
-    if (rc == 0) {
+    if (rc == 0 || rc == BLE_HS_EALREADY) {
         nimble_port_deinit();
     } else {
         MIK_BLE_LOGW("nimble_port_stop failed: %d", rc);

@@ -25,8 +25,9 @@ MIK_NODISCARD int mik__ble_port_init(void);
 void mik__ble_port_start_host(void);
 
 /* Stops the host and the controller, with advertising and connections
- * already ended. The next mik__ble_port_init starts them again. 0, or a code
- * that stop() reports as StackShutdown. */
+ * already ended, or undoes mik__ble_port_init when the host never started.
+ * The next mik__ble_port_init starts them again. 0, or a code that stop()
+ * reports as StackShutdown. */
 MIK_NODISCARD int mik__ble_port_stop(void);
 
 /* Picks and sets the address the device advertises with, from the host's
