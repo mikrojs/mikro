@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.24.2 (2026-12-19)
+
+### Features
+
+- **firmware:** report ip and neopixel as features ([#611](https://github.com/mikrojs/mikro/pull/611))
+
+  Firmware features are now `ip`, `ble`, `i2s`, `matter`, `neopixel` and `wifi`, the names `features` in `mikro.config.ts` and `mikro flash --features` take. The CLI assumes `ip` and `neopixel` for firmware flashed before this release, which doesn't report them.
+
+  `mikro/http/server` needs the `ip` feature rather than `wifi`, and its types resolve under the `mikro:ip` condition. The presets grant it. If your `tsconfig.json` sets its own `customConditions`, add `mikro:ip`.
+
+  `mikro test` skips a test file that imports a module the firmware lacks and reports it as skipped. Features listed under `features` in `mikro.config.ts` still stop the run.
+- **module:** add available() and remove sys.board.features ([#610](https://github.com/mikrojs/mikro/pull/610))
+
+  `sys.board.features` and the `BoardFeature` type are gone. An app that reads `board.features` no longer type-checks, and on the device the property is `undefined`. To check whether the firmware has an optional module, use `available()` from `mikro/module`:
+
+  ```ts
+  import {available} from 'mikro/module'
+
+  if (available('mikro/ble')) {
+    const {ble} = await import('mikro/ble')
+  }
+  ```
+- **matter:** make pairing simpler with codes and QR from the CLI ([#607](https://github.com/mikrojs/mikro/pull/607))
+
+### Bug fixes
+
+- **ble:** stop the port when service registration fails ([#608](https://github.com/mikrojs/mikro/pull/608))
+
+### Other
+
+- **deps:** update dependency vue to v3.5.48 ([#605](https://github.com/mikrojs/mikro/pull/605))
+
 ## 0.24.1 (2026-12-18)
 
 ### Features
