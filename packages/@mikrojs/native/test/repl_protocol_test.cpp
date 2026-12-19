@@ -27,12 +27,15 @@ struct MockTransportCtx {
 
     /* Output: bytes the device sends back to the "CLI" */
     std::vector<uint8_t> output;
+
+    /* When the input runs out: EAGAIN (a host with nothing to say) instead of EOF. */
+    bool idle = false;
 };
 
 static int mock_transport_read(uint8_t* buf, size_t size, void* opaque) {
     auto* ctx = (MockTransportCtx*)opaque;
     if (ctx->input_pos >= ctx->input.size()) {
-        errno = 0; /* not EAGAIN — signal true EOF */
+        errno = ctx->idle ? EAGAIN : 0; /* 0: true EOF */
         return -1;
     }
     size_t avail = ctx->input.size() - ctx->input_pos;
@@ -164,6 +167,59 @@ TEST_CASE("Protocol announces itself once at open" * doctest::test_suite("repl_p
     CHECK_MESSAGE(frames[0].payload.find("chip") != std::string::npos,
                   "MSG_READY should contain chip info");
 
+    proto_teardown();
+}
+
+TEST_CASE("MIK_ProtocolServeUntilHello returns at the host's hello" *
+          doctest::test_suite("repl_protocol")) {
+    proto_setup();
+    MockTransportCtx mock;
+    append_frame(mock.input, MIK_CMD_HELLO, nullptr);
+    size_t after_hello = mock.input.size();
+    append_frame(mock.input, MIK_CMD_EVAL, "1+1");
+    MIKReplTransport transport = {};
+    transport.read = mock_transport_read;
+    transport.write = mock_transport_write;
+    transport.ctx = &mock;
+
+    MIK_ProtocolOpen(&transport);
+    MIK_ProtocolAttach(proto_rt);
+    CHECK(MIK_ProtocolServeUntilHello(5000));
+    /* The eval after the hello is still unread, for the next serve loop. */
+    CHECK(mock.input_pos == after_hello);
+    auto frames = parse_output(mock.output);
+    CHECK(find_frame(frames, MIK_MSG_READY) != nullptr);
+    CHECK(find_frame(frames, MIK_MSG_RESULT) == nullptr);
+
+    MIK_ProtocolServeLoop();
+    frames = parse_output(mock.output);
+    CHECK(find_frame(frames, MIK_MSG_RESULT) != nullptr);
+    MIK_ProtocolDetach();
+    MIK_ProtocolClose();
+    proto_teardown();
+}
+
+TEST_CASE("MIK_ProtocolServeUntilHello gives up after the timeout" *
+          doctest::test_suite("repl_protocol")) {
+    proto_setup();
+    MockTransportCtx mock;
+    mock.idle = true;
+    MIKReplTransport transport = {};
+    transport.read = mock_transport_read;
+    transport.write = mock_transport_write;
+    transport.ctx = &mock;
+
+    MIK_ProtocolOpen(&transport);
+    MIK_ProtocolAttach(proto_rt);
+    int64_t t0 = MIK_GetPlatform()->get_boot_us();
+    CHECK_FALSE(MIK_ProtocolServeUntilHello(50));
+    CHECK(MIK_GetPlatform()->get_boot_us() - t0 >= 50 * 1000);
+    /* Nothing beyond the announcement the open sends. */
+    auto frames = parse_output(mock.output);
+    REQUIRE(frames.size() == 1);
+    CHECK(frames[0].type == MIK_MSG_READY);
+    MIK_ProtocolDetach();
+    MIK_ProtocolClose();
     proto_teardown();
 }
 
@@ -1822,4 +1878,92 @@ TEST_CASE("REPL eval of an endless loop is interrupted and the session survives"
     CHECK_FALSE(proto_rt->blocking_tripped);
 
     proto_teardown();
+}
+
+/* ── Tests: test manifest and the end of a session ─────────────────── */
+
+/* The port's handler for the host's restart, as on a port that restarts the
+ * app in place. */
+static bool restart_in_place(MIKReplTransport* transport, uint8_t cmd_type, uint32_t payload_len,
+                             void* ctx) {
+    mik__proto_drain(transport, payload_len);
+    if (cmd_type == MIK_CMD_RESTART) MIK_ProtocolStop();
+    return true;
+}
+
+static MIKRuntime* new_manifest_runtime(void* opaque) {
+    MIKRuntime* rt = MIK_NewRuntime();
+    MIK_SetFSBasePath(rt, "");
+    return rt;
+}
+
+static std::string write_test_file(const std::string& dir, const char* name) {
+    std::string path = dir + "/" + name;
+    FILE* f = fopen(path.c_str(), "w");
+    REQUIRE(f != nullptr);
+    fputs("export const x = 1;\n", f);
+    fclose(f);
+    return path;
+}
+
+static bool any_debug_frame_has(const std::vector<ParsedFrame>& frames, const char* text) {
+    for (auto* f : find_frames(frames, MIK_MSG_DEBUG)) {
+        if (f->payload.find(text) != std::string::npos) return true;
+    }
+    return false;
+}
+
+TEST_CASE("A test manifest runs every file and ends with MANIFEST_DONE" *
+          doctest::test_suite("repl_protocol")) {
+    std::string dir = mik_test_temp_dir("manifest_all");
+    std::string a = write_test_file(dir, "a.js");
+    std::string b = write_test_file(dir, "b.js");
+    char* paths[] = {a.data(), b.data()};
+
+    MockTransportCtx mock;
+    MIKReplTransport transport = {};
+    transport.read = mock_transport_read;
+    transport.write = mock_transport_write;
+    transport.ctx = &mock;
+    transport.command_handler = restart_in_place;
+
+    MIK_ProtocolOpen(&transport);
+    MIK_RunTestManifest(&transport, paths, 2, new_manifest_runtime, nullptr);
+    MIK_ProtocolClose();
+
+    auto frames = parse_output(mock.output);
+    CHECK(any_debug_frame_has(frames, "running 1/2"));
+    CHECK(any_debug_frame_has(frames, "running 2/2"));
+    CHECK(find_frame(frames, MIK_MSG_MANIFEST_DONE) != nullptr);
+}
+
+/* Regression: on a port that restarts the app in place, the host's restart
+ * (mikro dev deploying over a device still in test mode) only ended the
+ * current file, and the manifest ran on against files the deploy had deleted. */
+TEST_CASE("A host that ends the session stops the test manifest" *
+          doctest::test_suite("repl_protocol")) {
+    std::string dir = mik_test_temp_dir("manifest_stop");
+    std::string a = write_test_file(dir, "a.js");
+    std::string b = write_test_file(dir, "b.js");
+    char* paths[] = {a.data(), b.data()};
+
+    MockTransportCtx mock;
+    append_frame(mock.input, MIK_CMD_RESTART, nullptr);
+    MIKReplTransport transport = {};
+    transport.read = mock_transport_read;
+    transport.write = mock_transport_write;
+    transport.ctx = &mock;
+    transport.command_handler = restart_in_place;
+
+    MIK_ProtocolOpen(&transport);
+    MIK_RunTestManifest(&transport, paths, 2, new_manifest_runtime, nullptr);
+    CHECK(mik__proto_stop_requested());
+    MIK_ProtocolClose();
+    CHECK_FALSE(mik__proto_stop_requested());
+
+    auto frames = parse_output(mock.output);
+    CHECK(any_debug_frame_has(frames, "running 1/2"));
+    CHECK_FALSE(any_debug_frame_has(frames, "running 2/2"));
+    /* The host is not waiting for results; a later run must not see this end. */
+    CHECK(find_frame(frames, MIK_MSG_MANIFEST_DONE) == nullptr);
 }

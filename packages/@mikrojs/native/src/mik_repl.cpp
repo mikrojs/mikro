@@ -58,6 +58,15 @@ static uint32_t boot_mem_reserved = 0;
  * without closing the session. Distinct from repl_active (which signals
  * "session open"). Cleared at the top of each ServeLoop call. */
 static bool s_exit_serve_loop = false;
+/* Set by MIK_ProtocolStop: the session is ending, so every serve loop left in
+ * it returns at once. Cleared when a session opens or closes. */
+static bool s_stop_session = false;
+/* MIK_ProtocolServeUntilHello: end the serve loop at the host's hello, which
+ * clears the flag, or at the deadline (boot µs, 0 = none). */
+static bool s_exit_on_hello = false;
+static int64_t s_hello_deadline_us = 0;
+/* Set while waiting for a frame header, the only place the deadline applies. */
+static bool s_reading_header = false;
 
 bool mik__repl_is_protocol_mode(void) {
     return repl_protocol_mode && repl_active;
@@ -79,6 +88,12 @@ static void repl_wait_for_work(void) {
             return;
         }
         if (wake_us < 0 || wake_us > LOOP_WAIT_CAP_US) wake_us = LOOP_WAIT_CAP_US;
+    }
+    /* MIK_ProtocolServeUntilHello's deadline ends the wait too. Once it has
+     * passed, a frame or eval still in progress keeps the normal wait. */
+    if (s_hello_deadline_us != 0) {
+        int64_t left = s_hello_deadline_us - platform->get_boot_us();
+        if (left > 0 && left < wake_us) wake_us = left;
     }
     if (platform->wait) {
         platform->wait(wake_us);
@@ -172,6 +187,12 @@ bool mik__proto_read_exact(MIKReplTransport* transport, void* buf, size_t n) {
             /* A pumped job (e.g. the test runtime's __testFileDone) may
              * have signalled exit. Bail before sleeping again. */
             if (s_exit_serve_loop) return false;
+            /* Only between frames, so a partial frame is never abandoned. */
+            if (s_reading_header && total == 0 && s_hello_deadline_us != 0 &&
+                MIK_GetPlatform()->get_boot_us() >= s_hello_deadline_us) {
+                s_exit_serve_loop = true;
+                return false;
+            }
             repl_wait_for_work();
         }
     }
@@ -193,7 +214,10 @@ bool mik__proto_drain(MIKReplTransport* transport, size_t n) {
 static bool proto_read_header(MIKReplTransport* transport, uint8_t* out_type,
                               uint32_t* out_payload_len) {
     uint8_t header[MIK_PROTO_HEADER_SIZE];
-    if (!mik__proto_read_exact(transport, header, MIK_PROTO_HEADER_SIZE)) {
+    s_reading_header = true;
+    bool ok = mik__proto_read_exact(transport, header, MIK_PROTO_HEADER_SIZE);
+    s_reading_header = false;
+    if (!ok) {
         return false;
     }
     *out_type = header[0];
@@ -1101,6 +1125,7 @@ void MIK_ProtocolOpen(MIKReplTransport* transport) {
     repl_protocol_mode = true;
     repl_paused = false;
     repl_active = true;
+    s_stop_session = false;
     show_depth = 2;
     show_hidden = false;
 
@@ -1146,6 +1171,23 @@ void MIK_ProtocolDetach(void) {
 
 void MIK_ProtocolExit(void) { s_exit_serve_loop = true; }
 
+void MIK_ProtocolStop(void) {
+    s_stop_session = true;
+    s_exit_serve_loop = true;
+}
+
+bool mik__proto_stop_requested(void) { return s_stop_session; }
+
+bool MIK_ProtocolServeUntilHello(int timeout_ms) {
+    s_exit_on_hello = true;
+    s_hello_deadline_us = MIK_GetPlatform()->get_boot_us() + (int64_t)timeout_ms * 1000;
+    MIK_ProtocolServeLoop();
+    bool hello_seen = !s_exit_on_hello;
+    s_exit_on_hello = false;
+    s_hello_deadline_us = 0;
+    return hello_seen;
+}
+
 void MIK_ProtocolClose(void) {
     if (repl_transport && repl_transport->session_end) {
         repl_transport->session_end(repl_transport->session_end_ctx);
@@ -1160,6 +1202,7 @@ void MIK_ProtocolClose(void) {
     repl_ctx = nullptr;
     repl_mik_rt = nullptr;
     s_exit_serve_loop = false;
+    s_stop_session = false;
     /* A port that restarts the app in place opens a session per app run, and
      * the next one may boot with another memReserved. */
     boot_mem_captured = false;
@@ -1171,7 +1214,7 @@ void MIK_ProtocolServeLoop(void) {
 
     MIKReplTransport* transport = repl_transport;
     const MIKPlatform* platform = MIK_GetPlatform();
-    s_exit_serve_loop = false;
+    s_exit_serve_loop = s_stop_session;
 
     while (repl_active && !s_exit_serve_loop) {
         uint8_t cmd_type;
@@ -1335,6 +1378,10 @@ void MIK_ProtocolServeLoop(void) {
                  * current, then reply. */
                 refresh_ready(transport);
                 mik__proto_send(transport, MIK_MSG_READY, ready_buf, ready_len);
+                if (s_exit_on_hello) {
+                    s_exit_on_hello = false;
+                    s_exit_serve_loop = true;
+                }
                 break;
             }
         } else {
