@@ -90,7 +90,8 @@ void MIK_FreeTests(char** paths, size_t count);
 
 /* Run a test manifest through the protocol session open on `transport`: each
  * file in a fresh runtime from `create`, with test helpers enabled, followed by
- * MANIFEST_DONE. Serving the session afterwards is the caller's. */
+ * MANIFEST_DONE. MIK_ProtocolStop cuts the current file short and ends the run
+ * without MANIFEST_DONE. Serving the session afterwards is the caller's. */
 struct MIKReplTransport;
 void MIK_RunTestManifest(struct MIKReplTransport* transport, char** paths, size_t count,
                          MIKRuntime* (*create)(void* opaque), void* opaque);
@@ -419,6 +420,8 @@ struct MIKReplTransport {
  * Used by command handlers to read payload bytes from the transport. */
 MIK_NODISCARD bool mik__proto_read_exact(MIKReplTransport* transport, void* buf, size_t n);
 bool mik__proto_drain(MIKReplTransport* transport, size_t n);
+/* True once MIK_ProtocolStop has been called in the current session. */
+bool mik__proto_stop_requested(void);
 
 /* Send a TLV-framed message */
 void mik__proto_send(MIKReplTransport* transport, uint8_t type, const void* data, size_t len);
@@ -488,6 +491,20 @@ void MIK_ProtocolServeLoop(void);
  * Does not close the session — the caller can re-attach a new runtime
  * and call MIK_ProtocolServeLoop() again. */
 void MIK_ProtocolExit(void);
+
+/* Like MIK_ProtocolExit, for a session that is ending: this and every later
+ * serve loop in the session return at once, and a running test manifest cuts
+ * the current file short and runs no more. A port that restarts the app in
+ * place calls it for the host's restart request. */
+void MIK_ProtocolStop(void);
+
+/* Serve the protocol until the host sends CMD_HELLO, or until timeout_ms have
+ * passed and no command is in progress: a host that keeps sending other
+ * commands is served past the deadline. A port that restarts the app in place
+ * (faster than the host reopens its session) calls this before output the
+ * host must not miss, such as test results. Returns true when the host said
+ * hello. */
+bool MIK_ProtocolServeUntilHello(int timeout_ms);
 
 /* Exclusive GPIO claims, shared by every module and driver that configures a
  * GPIO pin. MIK_ClaimGpio returns false when the GPIO is already held. `owner`
