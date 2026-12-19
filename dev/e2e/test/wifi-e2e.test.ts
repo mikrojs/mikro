@@ -1,5 +1,6 @@
 /* eslint-disable no-console */
 import {env} from 'mikro/env'
+import {available} from 'mikro/module'
 import {memoryUsage} from 'mikro/sys'
 import {assert, describe, test} from 'mikro/test'
 
@@ -9,7 +10,7 @@ import {assert, describe, test} from 'mikro/test'
 const WIFI_SSID = env.get('WIFI_SSID')
 const WIFI_PASSPHRASE = env.get('WIFI_PASSPHRASE')
 
-const hasWifi = WIFI_SSID && WIFI_PASSPHRASE
+const hasWifi = WIFI_SSID && WIFI_PASSPHRASE && available('mikro/wifi')
 
 const m = memoryUsage()
 

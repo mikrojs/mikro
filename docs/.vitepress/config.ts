@@ -38,6 +38,7 @@ export default defineConfig({
               'mikro:ble',
               'mikro:i2s',
               'mikro:matter',
+              'mikro:ip',
             ],
             // Samples import .ts files, as the mikro/tsconfig preset allows.
             allowImportingTsExtensions: true,

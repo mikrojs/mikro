@@ -5,12 +5,21 @@ import type {FirmwareFeature} from '../_exports/index.ts'
 
 // Compile-time exhaustiveness both ways: `satisfies` rejects values outside
 // the union, the Record rejects a union member missing from the list.
-const DECLARED = ['wifi', 'ble', 'i2s', 'matter'] as const satisfies readonly FirmwareFeature[]
+const DECLARED = [
+  'ip',
+  'ble',
+  'matter',
+  'i2s',
+  'neopixel',
+  'wifi',
+] as const satisfies readonly FirmwareFeature[]
 const _allListed: Record<FirmwareFeature, true> = {
-  wifi: true,
+  ip: true,
   ble: true,
-  i2s: true,
   matter: true,
+  i2s: true,
+  neopixel: true,
+  wifi: true,
 }
 void _allListed
 

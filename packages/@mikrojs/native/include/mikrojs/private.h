@@ -432,8 +432,9 @@ void mik__repl_set_paused(bool paused);
  * 1: MIK_CMD_DEPLOY_CHECKSUM_LIST and MIK_CMD_DEPLOY_KEEP_MANY.
  * 2: MIK_CMD_DEPLOY_ERASE_ALL, and the app in /build: deploy names are relative to it.
  * 3: MIK_CMD_MATTER_DECOMMISSION, and Matter reads the mik.sys "matter_code" key.
+ * 4: MSG_READY's features name ip and neopixel; the host assumes both below 4.
  * The CLI refuses to deploy to an older device. */
-#define MIK_PROTO_REV 3
+#define MIK_PROTO_REV 4
 
 /* Device → CLI message types */
 #define MIK_MSG_READY 0x01

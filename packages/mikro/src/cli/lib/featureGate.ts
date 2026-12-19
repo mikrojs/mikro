@@ -28,6 +28,22 @@ export function agentFeatures(
   return hasNatives ? {imported, floor, optional, natives} : {imported, floor, optional}
 }
 
+/** The features of the device's firmware, or undefined for firmware that
+ *  predates feature reporting, which is never gated. Firmware below protocol
+ *  revision 4 has ip and neopixel without listing them: all of it is ESP32
+ *  firmware with lwIP and RMT compiled in. */
+export function deviceFeatures(
+  ready: Pick<ReadyEvent, 'features' | 'protocolRev'>,
+): Set<string> | undefined {
+  if (ready.features === undefined) return undefined
+  const features = new Set(ready.features)
+  if ((ready.protocolRev ?? 0) < 4) {
+    features.add('ip')
+    features.add('neopixel')
+  }
+  return features
+}
+
 /** Error message when the connected device's firmware lacks something the app
  * needs: a feature that a statically imported builtin requires or that the
  * config's `features` floor declares, or a package native module the firmware
@@ -36,17 +52,15 @@ export function agentFeatures(
  * unless the floor names their feature. */
 export function missingFeaturesError(
   features: BuildFeatures | undefined,
-  ready: Pick<ReadyEvent, 'board' | 'chip' | 'features' | 'fw' | 'natives'>,
+  ready: Pick<ReadyEvent, 'board' | 'chip' | 'features' | 'fw' | 'natives' | 'protocolRev'>,
 ): string | undefined {
   if (features === undefined) return undefined
   // `fw`, not `board`: a generic image flashed for a board reports the board
   const firmware = ready.fw ?? ready.board ?? ready.chip ?? 'unknown'
   const sections: string[] = []
-  const device = new Set(ready.features ?? [])
-  const missing =
-    ready.features === undefined ? [] : features.imported.filter((f) => !device.has(f))
-  const missingFloor =
-    ready.features === undefined ? [] : features.floor.filter((f) => !device.has(f))
+  const device = deviceFeatures(ready)
+  const missing = device === undefined ? [] : features.imported.filter((f) => !device.has(f))
+  const missingFloor = device === undefined ? [] : features.floor.filter((f) => !device.has(f))
   if (missing.length > 0 || missingFloor.length > 0) {
     // Surplus device features (device ⊃ required ∪ floor) draw no warning:
     // full firmware is the default (slimming is opt-out), so surplus is the

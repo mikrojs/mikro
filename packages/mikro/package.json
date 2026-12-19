@@ -96,7 +96,7 @@
       "import": "./dist/_exports/http/request.js"
     },
     "./http/server": {
-      "mikro:wifi": {
+      "mikro:ip": {
         "development": "./src/_exports/http/server.ts",
         "import": "./dist/_exports/http/server.js"
       }
@@ -252,7 +252,7 @@
       "./http/helpers": "./dist/_exports/http/helpers.js",
       "./http/request": "./dist/_exports/http/request.js",
       "./http/server": {
-        "mikro:wifi": "./dist/_exports/http/server.js"
+        "mikro:ip": "./dist/_exports/http/server.js"
       },
       "./kv/nvs": "./dist/_exports/kv/nvs.js",
       "./kv/rtc": "./dist/_exports/kv/rtc.js",

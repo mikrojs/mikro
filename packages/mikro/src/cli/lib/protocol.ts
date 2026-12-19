@@ -104,8 +104,10 @@ export const CMD_DEPLOY_ERASE_ALL = 0x31
  *  `proto`. Absent means 0. 1: CMD_DEPLOY_CHECKSUM_LIST and
  *  CMD_DEPLOY_KEEP_MANY. 2: CMD_DEPLOY_ERASE_ALL, and the app in /build: deploy
  *  names are relative to it. 3: CMD_MATTER_DECOMMISSION, and Matter reads the
- *  mik.sys `matter_code` key. Deploys need 2. Mirrors MIK_PROTO_REV. */
-export const PROTOCOL_REV = 3
+ *  mik.sys `matter_code` key. 4: MSG_READY's features name ip and neopixel,
+ *  which older firmware has without listing them. Deploys need 2. Mirrors
+ *  MIK_PROTO_REV. */
+export const PROTOCOL_REV = 4
 
 export const CMD_CONFIG_LIST = 0x40
 export const CMD_CONFIG_SET = 0x41

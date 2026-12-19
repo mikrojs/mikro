@@ -132,8 +132,9 @@ export interface MikroJSWatchdogConfig {
 }
 
 /** A firmware feature a builtin module can be gated behind. Mirrors the
- * `feature` gates declared in @mikrojs/native/runtime/modules.json. */
-export type FirmwareFeature = 'wifi' | 'ble' | 'i2s' | 'matter'
+ * `feature` gates declared in @mikrojs/native/runtime/modules.json. `ip` is
+ * the network stack (udp, sntp, http), over any link; `wifi` comes with it. */
+export type FirmwareFeature = 'ip' | 'ble' | 'i2s' | 'matter' | 'neopixel' | 'wifi'
 
 export interface MikroJSConfig {
   /** The board this project targets (e.g. 'esp32c6-generic'). `mikro flash`

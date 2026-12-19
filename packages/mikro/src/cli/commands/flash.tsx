@@ -14,6 +14,7 @@ import {formatDeviceList} from '../lib/deviceLabel.ts'
 import {describeError} from '../lib/errorMessage.ts'
 import {type FlasherArgs, getWriteFlashMultiArgs} from '../lib/esptool.ts'
 import {AbortQuestion, ExitKeys, useConfirmAbort, useExitKeys} from '../lib/exitKeys.tsx'
+import {deviceFeatures as firmwareFeatures} from '../lib/featureGate.ts'
 import {
   assertFilesystemKept,
   type BoardSource,
@@ -134,11 +135,13 @@ export default function FlashCmd(props: Props) {
         try {
           const ready = await firstValueFrom(h.session.awaitReady$(PROBE_TIMEOUT_MS))
           if (cancelled) return
+          // Firmware below protocol rev 4 has ip and neopixel without listing them
+          const features = firmwareFeatures(ready)
           setProbe({
             status: 'done',
             fw: ready.fw,
             custom: customFirmwareOf(ready),
-            features: ready.features,
+            features: features && [...features],
             board: genericBoardOf(ready),
             firmware:
               ready.fw !== undefined && ready.version !== null

@@ -142,6 +142,16 @@ export async function run(config: InferValue<typeof args>): Promise<void> {
   try {
     const run = config.isolate === true ? runTestManifestIsolated : runTestManifest
     results = await run(session, testFiles, options, {
+      onFileSkipped: (result) => {
+        const relPath = pathlib.relative(cwd, result.file)
+        if (jsonOutput) {
+          agentEmit({type: 'file_skipped', file: relPath, missing: result.missing})
+        } else {
+          log(
+            `${yellow('skip')} ${relPath} ${dim(`(the firmware lacks ${result.missing!.join(', ')})`)}`,
+          )
+        }
+      },
       onFileStart: (file, i, total) => {
         const relPath = pathlib.relative(cwd, file)
         if (jsonOutput) {
@@ -252,12 +262,14 @@ export async function run(config: InferValue<typeof args>): Promise<void> {
   // run on their own — otherwise a file that dies at load (or a run that
   // aborts mid-way) reports PASS over tests that never executed.
   const erroredFiles = results.filter((r) => r.error)
+  const skippedFiles = results.filter((r) => r.missing !== undefined)
 
   if (jsonOutput) {
     agentResult('test', {
       ...totals,
       total: totals.passed + totals.failed + totals.skipped + totals.todo,
       erroredFiles: erroredFiles.length,
+      skippedFiles: skippedFiles.length,
       ...(boot ? {boot} : {}),
       files: results.map((r) => ({
         file: pathlib.relative(cwd, r.file),
@@ -267,6 +279,7 @@ export async function run(config: InferValue<typeof args>): Promise<void> {
         todo: r.todo,
         duration: r.duration,
         error: r.error,
+        missing: r.missing,
         heapDelta: r.heapDelta,
         sysUsed: r.sysUsed,
         sysMinFree: r.sysMinFree,
@@ -280,7 +293,13 @@ export async function run(config: InferValue<typeof args>): Promise<void> {
     })
   } else {
     renderAlertSummary(results, cwd, boot)
-    renderAggregate(totals, erroredFiles.length, results.length, Date.now() - startTime)
+    renderAggregate(
+      totals,
+      erroredFiles.length,
+      skippedFiles.length,
+      results.length,
+      Date.now() - startTime,
+    )
   }
 
   process.exit(totals.failed > 0 || erroredFiles.length > 0 ? 1 : 0)
@@ -530,6 +549,7 @@ function renderAlertSummary(
 function renderAggregate(
   totals: {passed: number; failed: number; skipped: number; todo: number},
   erroredFileCount: number,
+  skippedFileCount: number,
   fileCount: number,
   totalMs: number,
 ): void {
@@ -544,6 +564,9 @@ function renderAggregate(
   }
   if (totals.skipped > 0) parts.push(yellow(`${totals.skipped} skipped`))
   if (totals.todo > 0) parts.push(blue(`${totals.todo} todo`))
+  if (skippedFileCount > 0) {
+    parts.push(yellow(`${skippedFileCount} file${skippedFileCount === 1 ? '' : 's'} skipped`))
+  }
 
   // eslint-disable-next-line no-console
   console.error(

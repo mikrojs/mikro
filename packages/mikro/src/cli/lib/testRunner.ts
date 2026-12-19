@@ -17,11 +17,11 @@ import {
 } from 'rxjs'
 
 import type {Minifier, MinifyLevel} from '../../_exports/index.ts'
-import {type BuildFeatures, buildTests} from './build.ts'
+import {type BuildFeatures, buildTests, firmwareNeeds, loadConfig} from './build.ts'
 import {collectFiles, type EnvVar} from './deploy.ts'
 import {formatDuplicatePackagesNotice} from './duplicatePackages.ts'
 import {UserError} from './errorMessage.ts'
-import {missingFeaturesError} from './featureGate.ts'
+import {deviceFeatures, missingFeaturesError} from './featureGate.ts'
 import {
   applyBootSnapshot,
   type BootFigures,
@@ -36,7 +36,7 @@ import {
   writeSnapshot,
 } from './heapSnapshots.ts'
 import {resolveProjectRoot} from './projectRoot.ts'
-import type {DeployEvent, ReplEvent, ReplSession, TestEvent} from './session.ts'
+import type {DeployEvent, ReadyEvent, ReplEvent, ReplSession, TestEvent} from './session.ts'
 
 export type HeapSnapshotAction = 'created' | 'ok' | 'exceeded' | 'updated' | 'stale' | 'skipped'
 
@@ -54,6 +54,10 @@ export interface TestFileResult {
    *  finalization pass turns that into an error so totals can't report
    *  PASS over files that silently never ran. */
   completed?: boolean
+  /** What the device's firmware lacks that the file imports (features such as
+   *  `ip`, or package native modules). Set on a file that was skipped without
+   *  being deployed. */
+  missing?: string[]
   /** heapUsed delta (bytes) between run start and end, after gc on both
    *  sides. Relative to the (post-beforeAll) baseline; drives heap-snapshot
    *  regression tracking. Surfaced as the "retained" figure (the only memory
@@ -165,6 +169,9 @@ export async function discoverTestFiles(
 export interface TestManifestCallbacks {
   /** Called with the test file about to start (based on deploy manifest order). */
   onFileStart?: (file: string, index: number, total: number) => void
+  /** Called before the deploy for each file skipped because it imports a
+   *  module the firmware lacks (`result.missing`). */
+  onFileSkipped?: (result: TestFileResult) => void
   /** Called when a file's run_done event arrives, closing out its result. */
   onFileDone?: (result: TestFileResult, index: number, total: number) => void
   /** Per-event hook (suite/test events). */
@@ -188,12 +195,36 @@ export interface TestManifestCallbacks {
  */
 export async function runTestManifest(
   session: ReplSession,
-  testFiles: string[],
+  allFiles: string[],
   options: TestRunOptions,
   cb: TestManifestCallbacks = {},
   checkBoot = true,
 ): Promise<TestFileResult[]> {
   const cwd = process.cwd()
+  // The handshake is cached, so the feature gate and session.deploy reuse it.
+  const handshake = await firstValueFrom(session.awaitReady$())
+  // The config floor stops the run before any file is skipped for lacking it.
+  const config = await loadConfig(allFiles[0]!, 'test')
+  const floorError = missingFeaturesError(
+    {
+      imported: [],
+      floor: config?.features ?? [],
+      optional: [],
+      modules: {},
+      natives: {imported: [], optional: [], owners: {}},
+    },
+    handshake,
+  )
+  if (floorError !== undefined) throw new UserError(floorError)
+  const skipped = await unrunnableFiles(allFiles, handshake)
+  for (const result of skipped.values()) cb.onFileSkipped?.(result)
+  const testFiles = allFiles.filter((_, i) => !skipped.has(i))
+  const withSkipped = (ran: TestFileResult[]) => {
+    const results = [...ran]
+    for (const [i, result] of skipped) results.splice(i, 0, result)
+    return results
+  }
+  if (testFiles.length === 0) return withSkipped([])
   const relPaths = testFiles.map((f) => pathlib.relative(cwd, f))
 
   cb.log?.('Building test manifest...')
@@ -220,9 +251,8 @@ export async function runTestManifest(
 
   // Same gate as `mikro deploy`: refuse to ship tests whose static imports
   // need a firmware feature the device lacks. Legacy firmware reports no
-  // feature set and is never gated; dynamic-only import()s never gate. The
-  // handshake is cached, so session.deploy below reuses it.
-  const gateError = missingFeaturesError(features, await firstValueFrom(session.awaitReady$()))
+  // feature set and is never gated; dynamic-only import()s never gate.
+  const gateError = missingFeaturesError(features, handshake)
   if (gateError !== undefined) throw new UserError(gateError)
 
   const files = await collectFiles(options.buildDir)
@@ -282,7 +312,43 @@ export async function runTestManifest(
   }
 
   cb.log?.('Waiting for test results...')
-  return await collectManifestEvents(session, testFiles, options.timeout, wrappedCb)
+  return withSkipped(await collectManifestEvents(session, testFiles, options.timeout, wrappedCb))
+}
+
+/** The test files that import a module the device's firmware lacks, by index,
+ *  as skipped results. Firmware that reports neither its features nor its
+ *  native modules skips nothing. */
+async function unrunnableFiles(
+  testFiles: string[],
+  ready: Pick<ReadyEvent, 'features' | 'natives' | 'protocolRev'>,
+): Promise<Map<number, TestFileResult>> {
+  const skipped = new Map<number, TestFileResult>()
+  const features = deviceFeatures(ready)
+  const natives = ready.natives === undefined ? undefined : new Set(ready.natives)
+  if (features === undefined && natives === undefined) return skipped
+  const lacking = (needs: {features: string[]; natives: string[]}) => [
+    ...(features === undefined ? [] : needs.features.filter((f) => !features.has(f))),
+    ...(natives === undefined ? [] : needs.natives.filter((id) => !natives.has(id))),
+  ]
+  const relPaths = testFiles.map((f) => pathlib.relative(process.cwd(), f))
+  // One trace settles the usual run, where the firmware has everything.
+  if (lacking(await firmwareNeeds(relPaths)).length === 0) return skipped
+  for (const [i, relPath] of relPaths.entries()) {
+    const missing = lacking(await firmwareNeeds([relPath]))
+    if (missing.length === 0) continue
+    skipped.set(i, {
+      file: testFiles[i]!,
+      passed: 0,
+      failed: 0,
+      skipped: 0,
+      todo: 0,
+      duration: 0,
+      events: [],
+      completed: true,
+      missing,
+    })
+  }
+  return skipped
 }
 
 /**
@@ -302,7 +368,8 @@ export async function runTestManifestIsolated(
   const results: TestFileResult[] = []
   for (let i = 0; i < total; i++) {
     const file = testFiles[i]!
-    // Boot figures once per run: every restart boots the same firmware.
+    // Boot figures once per run, from the first file that runs: every
+    // restart boots the same firmware.
     const [result] = await runTestManifest(
       session,
       [file],
@@ -312,7 +379,7 @@ export async function runTestManifestIsolated(
         onFileStart: (f) => cb.onFileStart?.(f, i, total),
         onFileDone: (r) => cb.onFileDone?.(r, i, total),
       },
-      i === 0,
+      results.every((r) => r.missing !== undefined),
     )
     results.push(result!)
   }

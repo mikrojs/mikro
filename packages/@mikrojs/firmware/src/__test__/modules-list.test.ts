@@ -57,20 +57,24 @@ const deviceNative = [
   'http',
 ]
 
+// What an ESP32 build passes: lwIP, I2S and RMT are always in.
+const esp32 = 'ip,i2s,neopixel'
+
 test('bytecode list for a device build with BLE and WiFi', () => {
-  expect(run('bytecode', '--ble=on', '--wifi=on', '--matter=off')).toEqual([
-    ...deviceBytecode,
-    'ble',
-  ])
+  expect(run('bytecode', `--features=${esp32},ble,wifi`)).toEqual([...deviceBytecode, 'ble'])
 })
 
 test('bytecode list for a device build without BLE', () => {
-  expect(run('bytecode', '--ble=off', '--wifi=on', '--matter=off')).toEqual(deviceBytecode)
+  expect(run('bytecode', `--features=${esp32},wifi`)).toEqual(deviceBytecode)
 })
 
-test('bytecode list is unchanged without WiFi (http/server stays compiled)', () => {
-  expect(run('bytecode', '--ble=on', '--wifi=off', '--matter=off')).toEqual([
-    ...deviceBytecode,
+test('bytecode list is unchanged without WiFi (ip modules stay compiled)', () => {
+  expect(run('bytecode', `--features=${esp32},ble`)).toEqual([...deviceBytecode, 'ble'])
+})
+
+test('bytecode list without ip drops the network modules', () => {
+  expect(run('bytecode', '--features=ble')).toEqual([
+    ...deviceBytecode.filter((m) => !['http/server', 'sntp', 'udp'].includes(m)),
     'ble',
   ])
 })
@@ -87,12 +91,12 @@ test('needs list names the native module each bytecode module imports', () => {
     'sleep=native:mikro/sleep',
     'sntp=native:mikro/sntp',
   ]
-  expect(run('needs', '--ble=off', '--wifi=on', '--matter=off')).toEqual(needs)
+  expect(run('needs', `--features=${esp32},wifi`)).toEqual(needs)
   expect(run('needs', '--host')).toEqual([...needs, 'ble=native:mikro/ble'])
 })
 
 test('native force-include list for a device build with BLE and WiFi', () => {
-  expect(run('native', '--ble=on', '--wifi=on', '--matter=off')).toEqual([
+  expect(run('native', `--features=${esp32},ble,wifi`)).toEqual([
     ...deviceNative.slice(0, 7),
     'ble',
     ...deviceNative.slice(7),
@@ -100,33 +104,54 @@ test('native force-include list for a device build with BLE and WiFi', () => {
   ])
 })
 
-test('matter adds its native module (no bytecode) when its gate is on', () => {
-  expect(run('bytecode', '--ble=off', '--wifi=on', '--matter=on')).toEqual(deviceBytecode)
-  expect(run('native', '--ble=off', '--wifi=off', '--matter=on')).toEqual([
+test('matter adds its native module (no bytecode) with its feature', () => {
+  expect(run('bytecode', `--features=${esp32},wifi,matter`)).toEqual(deviceBytecode)
+  expect(run('native', `--features=${esp32},matter`)).toEqual([
     ...deviceNative.slice(0, 7),
     'matter',
     ...deviceNative.slice(7),
   ])
 })
 
-test('native force-include list drops wifi and ble with their gates', () => {
-  expect(run('native', '--ble=off', '--wifi=off', '--matter=off')).toEqual(deviceNative)
+test('native force-include list drops each module with its feature', () => {
+  expect(run('native', `--features=${esp32}`)).toEqual(deviceNative)
+  expect(run('native', '--features=')).toEqual([
+    'nvs_kv',
+    'rtc',
+    'ota',
+    'ota_client',
+    'sleep',
+    'gpio',
+    'i2c',
+    'spi',
+    'uart',
+    'pwm',
+  ])
 })
 
-test('device builds must pass every gate', () => {
-  expect(() => run('bytecode', '--ble=on')).toThrow()
-  expect(() => run('bytecode', '--ble=on', '--wifi=on')).toThrow()
+test('device builds must pass their features', () => {
+  expect(() => run('bytecode')).toThrow()
 })
 
-test('feature list follows the compile gates', () => {
-  expect(run('features', '--ble=on', '--wifi=on', '--matter=off')).toEqual(['wifi', 'ble', 'i2s'])
-  expect(run('features', '--ble=off', '--wifi=on', '--matter=off')).toEqual(['wifi', 'i2s'])
-  expect(run('features', '--ble=on', '--wifi=off', '--matter=off')).toEqual(['ble', 'i2s'])
-  expect(run('features', '--ble=on', '--wifi=on', '--matter=on')).toEqual([
-    'wifi',
+test('unknown features are refused', () => {
+  expect(() => run('bytecode', '--features=ip,lte')).toThrow()
+})
+
+test('wifi needs ip', () => {
+  expect(() => run('bytecode', '--features=wifi')).toThrow()
+})
+
+test('feature list is the features asked for, in table order', () => {
+  expect(run('features', `--features=wifi,ble,matter,${esp32}`)).toEqual([
+    'ip',
     'ble',
     'matter',
     'i2s',
+    'neopixel',
+    'wifi',
   ])
-  expect(run('features', '--host')).toEqual(['wifi', 'ble', 'matter', 'i2s'])
+  expect(run('features', `--features=${esp32},wifi`)).toEqual(['ip', 'i2s', 'neopixel', 'wifi'])
+  expect(run('features', '--features=ble')).toEqual(['ble'])
+  expect(run('features', '--features=')).toEqual([''])
+  expect(run('features', '--host')).toEqual(['ip', 'ble', 'matter', 'i2s', 'neopixel', 'wifi'])
 })
