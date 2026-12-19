@@ -109,6 +109,8 @@ Each key is the export that declares the board: `.` for a package with one board
 
 A board that needs nothing the generic firmware lacks can run the generic image instead of building one (see [below](#boards-on-the-generic-firmware)).
 
+For the RP2350, `mikro` ships two generic boards: `pico2` for the Raspberry Pi Pico 2 and other RP2350 boards without a radio, and `pico2w` for the Raspberry Pi Pico 2 W. They build only from the Mikro.js repository, with the Pico SDK, so a board package of your own must be for an ESP32 chip.
+
 Next to `boards`, `dist` sets the folder for the images, `dist-fw` by default. The full image goes in `full/` inside it.
 
 `sdkconfig.defaults` holds the ESP-IDF settings the board needs and the generic firmware doesn't set:

@@ -1,3 +1,4 @@
+import {chipFamily} from '@mikrojs/firmware'
 import pkg from 'mikro/package.json' with {type: 'json'}
 import {lt, major, minor, patch, satisfies} from 'semver'
 
@@ -115,11 +116,21 @@ export class FirmwareIncompatibleError extends UserError {
   /** The board a device on the generic firmware was flashed as, so the
    *  reflash keeps its name. */
   readonly deviceBoard: DeviceBoard | undefined
-  constructor(message: string, customFw?: string, features?: string[], deviceBoard?: DeviceBoard) {
+  /** The chip and firmware identity the device reports, so the reflash of an
+   *  RP2 board writes its board's UF2. */
+  readonly device: {chip?: string; fw?: string}
+  constructor(
+    message: string,
+    customFw?: string,
+    features?: string[],
+    deviceBoard?: DeviceBoard,
+    device: {chip?: string; fw?: string} = {},
+  ) {
     super(message)
     this.customFw = customFw
     this.features = features
     this.deviceBoard = deviceBoard
+    this.device = device
   }
 }
 
@@ -129,18 +140,35 @@ export function formatIncompatibleError(result: FirmwareCompatResult, pm: PkgMan
   return `Device is running mikrojs v${got}, which is not compatible with this CLI (v${result.cliVersion}). Run ${mikroCommand(pm, 'flash')} to update device.`
 }
 
+/** How to rebuild and flash custom firmware on `chip`: an RP2 build is a UF2
+ *  that `mikro flash` writes, an ESP32 one goes through ESP-IDF. */
+function customFirmwareRebuildHint(pm: PkgManager, chip: string | undefined): string {
+  if (chip !== undefined && chipFamily(chip) === 'rp2') {
+    return mikroCommand(pm, 'flash --build-dir <build folder or .uf2>')
+  }
+  return `${mikroCommand(pm, 'idf build flash')} in its project, or ${mikroCommand(pm, 'flash --build-dir <your-firmware-build>')}`
+}
+
+/** The agent-mode fix for custom firmware on `chip`, as customFirmwareRebuildHint. */
+export function customFirmwareFix(chip: string | undefined): string {
+  return chip !== undefined && chipFamily(chip) === 'rp2'
+    ? 'Rebuild the firmware and flash it (mikro flash --build-dir <build folder or .uf2>)'
+    : 'Rebuild the firmware project and flash it (mikro idf build flash, or mikro flash --build-dir)'
+}
+
 /** Format the hard incompatibility error when the device reports a firmware
  *  identity other than the CLI's bundled build. Never advises flashing it. */
 export function formatCustomIncompatibleError(
   result: FirmwareCompatResult,
   fw: string,
   pm: PkgManager,
+  chip?: string,
 ): string {
   const got = result.deviceVersion ?? 'unknown'
   return [
     `Device is running mikrojs v${got}, which is not compatible with this CLI (v${result.cliVersion}).`,
     `The device reports custom firmware ("${fw}"), so the CLI will not flash its bundled firmware over it.`,
-    `Rebuild and flash the custom firmware instead (${mikroCommand(pm, 'idf build flash')} in its project, or ${mikroCommand(pm, 'flash --build-dir <your-firmware-build>')}),`,
+    `Rebuild and flash the custom firmware instead (${customFirmwareRebuildHint(pm, chip)}),`,
     `or run ${mikroCommand(pm, 'flash --force')} to replace it with the bundled firmware.`,
   ].join(' ')
 }

@@ -252,7 +252,9 @@ static JSModuleDef* ota_load(JSContext* ctx) {
 
 /* The mikro/ modules served from C. `needs` is the native module the C layer
  * loads on import; a build without it (no WiFi, the host library) can't load
- * the module. The bytecode table carries the same for its modules. */
+ * the module. The bytecode table carries the same for its modules.
+ * mikro/ota/client needs native:mikro/http instead: every build registers
+ * native:mikro/ota_client for mikro/ota, but only one with HTTP can fetch. */
 static const struct {
     const char* name;
     JSModuleDef* (*load)(JSContext* ctx);
@@ -264,7 +266,7 @@ static const struct {
     {"mikro/http/request", mik__http_request_load, "native:mikro/http"},
     {"mikro/observable/operators", mik__observable_operators_load, nullptr},
     {"mikro/ota", ota_load, "native:mikro/ota_client"},
-    {"mikro/ota/client", ota_client_load, "native:mikro/ota_client"},
+    {"mikro/ota/client", ota_client_load, "native:mikro/http"},
     {"mikro/test", mik__test_load, nullptr},
     {"mikro/watchdog", mik__watchdog_load, nullptr},
     {"mikro/wifi", mik__wifi_client_load, "native:mikro/wifi"},

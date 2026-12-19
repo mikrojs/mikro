@@ -2,6 +2,7 @@ import {existsSync} from 'node:fs'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 
+import {chipFamily, UF2_FILE} from '@mikrojs/firmware'
 import {
   type BoardProblem,
   checkBoardPackage,
@@ -14,14 +15,35 @@ import {
   readGenericBoardJson,
 } from '@mikrojs/firmware/boards'
 
-import {boardBuildDir, staleImage} from './boards.ts'
+import {boardBuildDir, RP2_BUILT_UF2, staleImage} from './boards.ts'
 import {UserError} from './errorMessage.ts'
 import {readFlasherArgs} from './esptool.ts'
 import {checkFirmwareCompat} from './firmwareCompat.ts'
 
+/** The chip of the image in `dir` when its firmware.json says it is an RP2
+ *  image, which has no flasher_args.json. */
+export function rp2ImageChip(dir: string): string | undefined {
+  const read = readFirmwareJson(path.join(dir, 'firmware.json'))
+  return read.ok && chipFamily(read.value.chip) === 'rp2' ? read.value.chip : undefined
+}
+
+/** The files under `dir/sub`, relative to `dir`. */
+async function filesUnder(dir: string, sub: string): Promise<string[]> {
+  if (!existsSync(path.join(dir, sub))) return []
+  const entries = await fs.readdir(path.join(dir, sub), {recursive: true, withFileTypes: true})
+  return entries
+    .filter((e) => e.isFile())
+    .map((e) => path.relative(dir, path.join(e.parentPath, e.name)))
+    .sort()
+}
+
 /** The files of the image in `dir`, relative to it: flasher_args.json, the
- *  files it flashes, and firmware.json (which builds before it lack). */
+ *  files it flashes, and firmware.json (which builds before it lack). An RP2
+ *  image: firmware.json, the UF2 and the licence notices. */
 export async function imageFiles(dir: string): Promise<string[]> {
+  if (rp2ImageChip(dir) !== undefined) {
+    return ['firmware.json', UF2_FILE, ...(await filesUnder(dir, 'licenses'))]
+  }
   const flasherArgs = await readFlasherArgs(dir)
   return [
     'flasher_args.json',
@@ -48,8 +70,16 @@ function within(child: string, parent: string): boolean {
   return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
 }
 
-/** Copy the image in `buildDir` (imageFiles) into `dir`. */
+/** Copy the image in `buildDir` (imageFiles) into `dir`. An RP2 build names
+ *  its UF2 after the project, and the image after UF2_FILE. */
 async function copyImage(buildDir: string, dir: string): Promise<void> {
+  if (rp2ImageChip(buildDir) !== undefined) {
+    await fs.mkdir(dir, {recursive: true})
+    await fs.copyFile(path.join(buildDir, RP2_BUILT_UF2), path.join(dir, UF2_FILE))
+    await fs.copyFile(path.join(buildDir, 'firmware.json'), path.join(dir, 'firmware.json'))
+    await fs.cp(path.join(buildDir, 'licenses'), path.join(dir, 'licenses'), {recursive: true})
+    return
+  }
   for (const file of await imageFiles(buildDir)) {
     await fs.mkdir(path.dirname(path.join(dir, file)), {recursive: true})
     await fs.copyFile(path.join(buildDir, file), path.join(dir, file))

@@ -17,6 +17,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {getWriteFlashMultiArgs} from '../esptool.ts'
 import {
   chooseImage,
+  type EsptoolPlan,
   flashFirmware,
   type FlashPlan,
   parseFeatures,
@@ -108,13 +109,14 @@ function installBoards(dir: string) {
 }
 
 /** The plan, when it is one rather than a choice of boards. */
-function plan_(result: FlashPlan | {choose: unknown}): FlashPlan {
+function plan_(result: FlashPlan | {choose: unknown}): EsptoolPlan {
   if ('choose' in result) throw new Error('expected a plan, got a choice of boards')
+  if (result.kind !== 'esptool') throw new Error('expected an esptool plan')
   return result
 }
 
 /** The files esptool compares the plan's files with, in order (`--diff-with`). */
-function diffs(plan: FlashPlan): string[] {
+function diffs(plan: EsptoolPlan): string[] {
   const args = getWriteFlashMultiArgs({
     port: '/dev/null',
     baudRate: 460800,
@@ -607,7 +609,7 @@ describe('resolveFlashPlan', () => {
       )
     features(pathlib.join(ring, 'dist-fw', 'full'), ['wifi', 'ble'])
     features(lean, ['wifi'])
-    const app = (plan: FlashPlan) => plan.flasherArgs.files.map((f) => f.filename).at(-1)
+    const app = (plan: EsptoolPlan) => plan.flasherArgs.files.map((f) => f.filename).at(-1)
 
     const needs = plan_(
       await resolveFlashPlan({port: '/dev/null', board: 'ring', features: ['wifi']}),

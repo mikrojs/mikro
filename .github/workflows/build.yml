@@ -164,36 +164,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # FreeRTOS keeps its RP2350 port in a nested submodule.
-      - name: Init submodules
-        run: |
-          git submodule update --init packages/@mikrojs/quickjs/deps/quickjs packages/@mikrojs/native/deps/nanocbor
-          git submodule update --init --depth 1 ports/rp2/deps
-          git -C ports/rp2/deps/FreeRTOS-Kernel submodule update --init --depth 1 portable/ThirdParty/Community-Supported-Ports
+      - uses: ./.github/actions/firmware-setup-rp2
 
-      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
-        with:
-          runtime: node@24
-          cache: true
-          require-lockfile: true
-
-      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
-          libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
-
-      - id: pico-sdk
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/pico-sdk
-          key: pico-sdk-2.2.0-usb-wifi
-
-      # TinyUSB backs the device protocol; the Pico 2 W also needs the WiFi
-      # driver, lwIP and Mbed TLS. BTstack is unused.
-      - if: steps.pico-sdk.outputs.cache-hit != 'true'
-        run: |
-          git clone --depth 1 --branch 2.2.0 https://github.com/raspberrypi/pico-sdk ~/pico-sdk
-          git -C ~/pico-sdk submodule update --init --depth 1 lib/tinyusb lib/cyw43-driver lib/lwip lib/mbedtls
-
-      - run: cmake -S ports/rp2 -B build-rp2 -DCMAKE_BUILD_TYPE=MinSizeRel
-          -DPICO_BOARD=${{ matrix.board }} -DPICO_SDK_PATH="$HOME/pico-sdk" -DPICO_NO_PICOTOOL=1
+      - env:
+          PICO_BOARD: ${{ matrix.board }}
+        run: cmake -S ports/rp2 -B build-rp2 -DCMAKE_BUILD_TYPE=MinSizeRel
+          -DPICO_BOARD="$PICO_BOARD" -DPICO_SDK_PATH="$HOME/pico-sdk" -DPICO_NO_PICOTOOL=1
       - run: cmake --build build-rp2 -j"$(nproc)"
       - run: arm-none-eabi-size build-rp2/*.elf

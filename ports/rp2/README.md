@@ -62,17 +62,15 @@ cmake --build build
 
 ## Flash
 
-Hold BOOTSEL, plug in USB, then copy the image to the `RP2350` volume:
+From `ports/rp2/`:
 
 ```bash
-cp build/mikrojs_rp2.uf2 /Volumes/RP2350/
+pn mikro flash --build-dir build
 ```
 
-Once the firmware runs, picotool can reboot the board and load a new image without the button:
+`mikro flash` copies the image to the `RP2350` drive of a board already in BOOTSEL mode. A board that runs Mikro.js gets the image with picotool when it is installed; without picotool, `mikro flash` reboots the board into BOOTSEL mode and copies the image to the drive. A board with no Mikro.js on it has to be put in BOOTSEL mode by hand: hold BOOTSEL while you plug it in, then run the command.
 
-```bash
-picotool load -f -x build/mikrojs_rp2.uf2
-```
+The released images ship with `mikro`: `pn mikro flash --board pico2w` or `--board pico2` (see `docs/cli.md`).
 
 ## Connect
 
