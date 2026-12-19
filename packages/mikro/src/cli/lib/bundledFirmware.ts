@@ -1,5 +1,14 @@
 import {bundledBoards} from './boards.ts'
 
+/** The bundled board whose name the device reports as its firmware (`fw`),
+ *  for its chip: an RP2 chip has several (pico2, pico2w). */
+function bundledNameOf(ready: {
+  fw?: string | undefined
+  chip?: string | null | undefined
+}): string | undefined {
+  return bundledBoards().find((b) => b.name === ready.fw && b.chip === ready.chip && b.dir)?.name
+}
+
 /** A board on the generic firmware, as the device reports it: the board's
  *  name `mikro flash` wrote in, and the generic board it runs. */
 export interface DeviceBoard {
@@ -18,8 +27,7 @@ export function genericBoardOf(
     board?: string | undefined
     chip?: string | null | undefined
   },
-  bundledName: string | undefined = bundledBoards().find((b) => b.chip === ready.chip && b.dir)
-    ?.name,
+  bundledName: string | undefined = bundledNameOf(ready),
 ): DeviceBoard | undefined {
   if (ready.fw === undefined || ready.board === undefined || ready.board === ready.fw) {
     return undefined
@@ -44,8 +52,7 @@ export function genericBoardOf(
  */
 export function customFirmwareOf(
   ready: {fw?: string | undefined; chip?: string | null | undefined},
-  bundledName: string | undefined = bundledBoards().find((b) => b.chip === ready.chip && b.dir)
-    ?.name,
+  bundledName: string | undefined = bundledNameOf(ready),
 ): string | undefined {
   if (ready.fw === undefined) return undefined
   return ready.fw === bundledName ? undefined : ready.fw

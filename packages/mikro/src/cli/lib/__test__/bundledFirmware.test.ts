@@ -13,6 +13,14 @@ vi.mock('../boards.ts', () => ({
       fullBuilt: false,
       images: [{name: 'matter', features: [], dir: '/mikro/dist-fw/esp32s3-generic/matter'}],
     },
+    // Two boards for one chip
+    {
+      name: 'pico2',
+      chip: 'rp2350',
+      bundled: true,
+      dir: '/mikro/dist-fw/pico2/full',
+    },
+    {name: 'pico2w', chip: 'rp2350', bundled: true, dir: '/mikro/dist-fw/pico2w/full'},
   ],
 }))
 
@@ -46,6 +54,16 @@ describe('customFirmwareOf', () => {
 
   it('matches the bundled board when only its other images are built', () => {
     expect(customFirmwareOf({fw: 'esp32s3-generic', chip: 'esp32s3'})).toBeUndefined()
+  })
+
+  it('matches each of the bundled boards for a chip by name', () => {
+    expect(customFirmwareOf({fw: 'pico2', chip: 'rp2350'})).toBeUndefined()
+    expect(customFirmwareOf({fw: 'pico2w', chip: 'rp2350'})).toBeUndefined()
+    expect(customFirmwareOf({fw: '@mikrojs/firmware-rp2-dev', chip: 'rp2350'})).toBe(
+      '@mikrojs/firmware-rp2-dev',
+    )
+    // A bundled board's name with another chip is not that board
+    expect(customFirmwareOf({fw: 'pico2w', chip: 'esp32s3'})).toBe('pico2w')
   })
 })
 

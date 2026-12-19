@@ -19,22 +19,21 @@ import {bundledBoardsDir} from '../bundledImages.ts'
 import {type BoardDiscovery, discoverBoard} from '../flashFirmware.ts'
 
 describe('bundledBoards', () => {
-  it('has one <chip>-generic board per supported chip', () => {
+  it("has the boards of mikro's own boards.config.ts, with their chips", async () => {
+    const loaded = await loadBoardsConfig(pathlib.join(import.meta.dirname, '..', '..', '..', '..'))
     const boards = bundledBoards()
-    expect(boards.length).toBeGreaterThan(0)
-    for (const board of boards) {
-      expect(board.name).toBe(`${board.chip}-generic`)
-      expect(board.bundled).toBe(true)
-    }
-    expect(boards.map((b) => b.name)).toContain('esp32c6-generic')
+    expect(boards.map((b) => [b.name, b.chip])).toEqual(loaded?.boards.map((b) => [b.name, b.chip]))
+    expect(boards.every((b) => b.bundled === true)).toBe(true)
   })
 
-  it("come from mikro's own boards.config.ts, one per chip, as its exports declare", async () => {
+  it("come from mikro's own boards.config.ts, one per ESP32 chip and two for the RP2350, as its exports declare", async () => {
     const loaded = await loadBoardsConfig(pathlib.join(import.meta.dirname, '..', '..', '..', '..'))
     expect(loaded?.problems).toEqual([])
-    expect(loaded?.boards.map((b) => [b.key, b.name, b.chip])).toEqual(
-      chips.map((chip) => [`./${chip}-generic`, `${chip}-generic`, chip]),
-    )
+    expect(loaded?.boards.map((b) => [b.key, b.name, b.chip])).toEqual([
+      ...chips.map((chip) => [`./${chip}-generic`, `${chip}-generic`, chip]),
+      ['./pico2', 'pico2', 'rp2350'],
+      ['./pico2w', 'pico2w', 'rp2350'],
+    ])
   })
 })
 
@@ -258,6 +257,27 @@ describe('staleImage', () => {
       utimesSync(built, later, later)
       expect(staleImage(board)).toBe(
         `the image of @acme/devboard is older than its last build in ${buildDir}; run \`mikro fw build\` in its package`,
+      )
+    } finally {
+      rmSync(pkg, {recursive: true, force: true})
+    }
+  })
+
+  it('compares the UF2 of an RP2 image with the one the build wrote', () => {
+    const pkg = realpathSync(mkdtempSync(pathlib.join(tmpdir(), 'stale-')))
+    try {
+      const dir = pathlib.join(pkg, 'dist-fw/pico2w/full')
+      const buildDir = pathlib.join(pkg, '.mikro/build-fw-pico2w')
+      write(pathlib.join(dir, 'mikrojs.uf2'), 'image')
+      const board = {name: 'pico2w', chip: 'rp2350', dir, buildDir}
+      expect(staleImage(board)).toBeUndefined()
+
+      const built = pathlib.join(buildDir, 'mikrojs_rp2.uf2')
+      write(built, 'newer image')
+      const later = new Date(Date.now() + 60_000)
+      utimesSync(built, later, later)
+      expect(staleImage(board)).toBe(
+        `the image of pico2w is older than its last build in ${buildDir}; run \`mikro fw build\` in its package`,
       )
     } finally {
       rmSync(pkg, {recursive: true, force: true})

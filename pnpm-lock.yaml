@@ -405,6 +405,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/mikro
 
+  dev/sleep:
+    dependencies:
+      mikro:
+        specifier: workspace:*
+        version: link:../../packages/mikro
+
   dev/sram-pressure:
     dependencies:
       mikro:
@@ -997,6 +1003,8 @@ importers:
         version: 2.9.1
 
   packages/mikrojs: {}
+
+  ports/rp2: {}
 
   scripts:
     dependencies:

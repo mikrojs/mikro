@@ -38,7 +38,8 @@ jobs:
       npm_tag: ${{ steps.plan.outputs.npm_tag }}
       pr: ${{ steps.plan.outputs.pr }}
       version: ${{ steps.plan.outputs.version }}
-      images: ${{ steps.images.outputs.images }}
+      esp-images: ${{ steps.images.outputs.esp-images }}
+      rp2-images: ${{ steps.images.outputs.rp2-images }}
     steps:
       # `releaser plan` computes the version too — it needs git history for
       # conventional-recommended-bump. fetch-depth: 0 is required.
@@ -53,7 +54,9 @@ jobs:
         run: pnpm --silent releaser plan --context release >> "$GITHUB_OUTPUT"
 
       # The generic boards and their images, from packages/mikro/boards.config.ts:
-      # build-firmware builds each in a job of its own.
+      # build-firmware (ESP32 chips, in the ESP-IDF container) and
+      # build-firmware-rp2 (RP2 chips, with the Pico SDK) build each in a job
+      # of its own.
       - id: images
         if: steps.plan.outputs.should_run == 'true'
         shell: bash
@@ -62,8 +65,9 @@ jobs:
           MIKROJS_WORKSPACE: '1'
         run: |
           images=$(node bin/mikrojs.js fw list --json |
-            jq -c '[.result.boards[] | {board: .name, image: .images[]}]')
-          echo "images=$images" >> "$GITHUB_OUTPUT"
+            jq -c '[.result.boards[] | {board: .name, chip, image: .images[]}]')
+          echo "esp-images=$(jq -c '[.[] | select(.chip | startswith("rp2") | not)]' <<< "$images")" >> "$GITHUB_OUTPUT"
+          echo "rp2-images=$(jq -c '[.[] | select(.chip | startswith("rp2"))]' <<< "$images")" >> "$GITHUB_OUTPUT"
 
       # Mint mikrodroid App token only for the label-triggered preview modes
       # (pr-preview, release-preview), where we need to remove the trigger
@@ -146,7 +150,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.images) }}
+        include: ${{ fromJSON(needs.plan.outputs.esp-images) }}
     name: build-firmware (${{ matrix.board }}, ${{ matrix.image }})
     runs-on: ubuntu-26.04
     container: espressif/idf:v6.1
@@ -165,8 +169,31 @@ jobs:
           # matches what we publish to npm.
           version: ${{ needs.plan.outputs.version }}
 
+  build-firmware-rp2:
+    needs: plan
+    if: needs.plan.outputs.should_run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.rp2-images) }}
+    name: build-firmware (${{ matrix.board }}, ${{ matrix.image }})
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: false
+
+      - uses: ./.github/actions/firmware-build
+        with:
+          board: ${{ matrix.board }}
+          image: ${{ matrix.image }}
+          chip-family: rp2
+          pack-format: unpacked
+          artifact-name: firmware-${{ matrix.board }}
+          version: ${{ needs.plan.outputs.version }}
+
   publish:
-    needs: [plan, build-prebuilds, build-firmware]
+    needs: [plan, build-prebuilds, build-firmware, build-firmware-rp2]
     if: needs.plan.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     # One publish per channel at a time; `queue: max` keeps waiting runs

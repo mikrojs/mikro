@@ -5,6 +5,7 @@ packages:
   - examples/drivers/*
   - docs
   - esp32
+  - ports/*
   - packages/@mikrojs/*
   - packages/@repo/*
   - packages/*

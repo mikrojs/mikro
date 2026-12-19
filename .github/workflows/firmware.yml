@@ -9,7 +9,7 @@ on:
       target:
         description: 'Only the boards for this chip'
         type: choice
-        options: [all, esp32, esp32c3, esp32c5, esp32c6, esp32s3]
+        options: [all, esp32, esp32c3, esp32c5, esp32c6, esp32s3, rp2350]
         default: 'all'
       image:
         description: 'Only this image of each board'
@@ -40,7 +40,8 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'firmware')
     runs-on: ubuntu-26.04
     outputs:
-      images: ${{ steps.read.outputs.images }}
+      esp-images: ${{ steps.read.outputs.esp-images }}
+      rp2-images: ${{ steps.read.outputs.rp2-images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # fw list only reads boards.config.ts: no native builds, no qjsc
@@ -58,19 +59,22 @@ jobs:
           images=$(node bin/mikrojs.js fw list --json |
             jq -c --arg chip "${TARGET:-all}" --arg image "${IMAGE:-all}" \
             '[.result.boards[] | select($chip == "all" or .chip == $chip)
-              | {board: .name, image: .images[]} | select($image == "all" or .image == $image)]')
+              | {board: .name, chip, image: .images[]} | select($image == "all" or .image == $image)]')
           if [ "$images" = '[]' ]; then
             echo "::error::No board in packages/mikro/boards.config.ts is for the chip \"${TARGET:-all}\" with the image \"${IMAGE:-all}\"."
             exit 1
           fi
-          echo "images=$images" >> "$GITHUB_OUTPUT"
+          # ESP32 chips build in the ESP-IDF container, RP2 chips with the Pico SDK
+          echo "esp-images=$(jq -c '[.[] | select(.chip | startswith("rp2") | not)]' <<< "$images")" >> "$GITHUB_OUTPUT"
+          echo "rp2-images=$(jq -c '[.[] | select(.chip | startswith("rp2"))]' <<< "$images")" >> "$GITHUB_OUTPUT"
 
   build:
     needs: setup
+    if: needs.setup.outputs.esp-images != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.setup.outputs.images) }}
+        include: ${{ fromJSON(needs.setup.outputs.esp-images) }}
     name: build (${{ matrix.board }}, ${{ matrix.image }})
     runs-on: ubuntu-26.04
     container: espressif/idf:v6.1
@@ -86,6 +90,30 @@ jobs:
           pack-format: tarball
           # Named like `mikro fw pack` names archives
           artifact-name: mikro-fw-${{ matrix.board }}${{ matrix.image != 'full' && format('+{0}', matrix.image) || '' }}
+
+  build-rp2:
+    needs: setup
+    if: needs.setup.outputs.rp2-images != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.setup.outputs.rp2-images) }}
+    name: build (${{ matrix.board }}, ${{ matrix.image }})
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: false
+
+      - uses: ./.github/actions/firmware-build
+        with:
+          board: ${{ matrix.board }}
+          image: ${{ matrix.image }}
+          chip-family: rp2
+          pack-format: tarball
+          # Named like `mikro fw pack` names archives (archiveName): the chip
+          # follows a board name that does not already end in it
+          artifact-name: mikro-fw-${{ matrix.board }}${{ !(endsWith(matrix.board, format('-{0}', matrix.chip)) || matrix.board == format('{0}-generic', matrix.chip)) && format('-{0}', matrix.chip) || '' }}${{ matrix.image != 'full' && format('+{0}', matrix.image) || '' }}
 
   # The Matter images above commission over BLE; this builds the variant that
   # commissions over IP, which keeps mikro/ble and no image has.

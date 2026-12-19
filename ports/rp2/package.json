@@ -1,0 +1,11 @@
+{
+  "name": "@mikrojs/firmware-rp2-dev",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Mikro.js RP2 (Raspberry Pi Pico SDK) firmware, experimental",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "cmake -B build -DCMAKE_BUILD_TYPE=MinSizeRel && cmake --build build"
+  }
+}

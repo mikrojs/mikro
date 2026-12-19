@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it, vi} from 'vitest'
 
 import type {BuildFeatures, NativeNeeds} from '../build.ts'
 import {
@@ -7,6 +7,15 @@ import {
   formatFeaturesLine,
   missingFeaturesError,
 } from '../featureGate.ts'
+
+// The bundled RP2 boards and their image features, as the release builds them
+vi.mock('../boards.ts', () => ({
+  bundledBoards: () => [
+    {name: 'esp32c6-generic', chip: 'esp32c6', features: ['ip', 'ble', 'i2s', 'neopixel', 'wifi']},
+    {name: 'pico2', chip: 'rp2350', features: ['i2s', 'neopixel']},
+    {name: 'pico2w', chip: 'rp2350', features: ['ip', 'ble', 'i2s', 'neopixel', 'wifi']},
+  ],
+}))
 
 function natives(over: Partial<NativeNeeds> = {}): NativeNeeds {
   return {imported: [], optional: [], owners: {}, ...over}
@@ -286,5 +295,23 @@ describe('missingFeaturesError with ip', () => {
 
   it('lets mikro/udp through on older firmware, which has ip without listing it', () => {
     expect(missingFeaturesError(udp, {...ready, protocolRev: 2})).toBeUndefined()
+  })
+})
+
+describe('missingFeaturesError on RP2', () => {
+  const pico2 = {chip: 'rp2350', fw: 'pico2', features: ['i2s', 'neopixel'], protocolRev: 4}
+
+  it('names the board whose image has the features, not --features', () => {
+    const error = missingFeaturesError(features({floor: ['ip', 'wifi']}), pico2)
+    expect(error).toContain('The device currently runs the pico2 firmware.')
+    expect(error).toContain('  mikro flash --board pico2w')
+    expect(error).not.toContain('--board pico2\n')
+    expect(error).not.toContain('--features')
+  })
+
+  it('says so when no RP2 image has the features', () => {
+    const error = missingFeaturesError(features({floor: ['matter']}), pico2)
+    expect(error).toContain('No RP2 board image that ships with mikro has matter.')
+    expect(error).not.toContain('mikro flash')
   })
 })

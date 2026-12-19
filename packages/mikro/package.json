@@ -154,6 +154,12 @@
       "import": "./dist/_exports/ota/client.js"
     },
     "./package.json": "./package.json",
+    "./pico2": {
+      "firmware": "./dist-fw/pico2/full/firmware.json"
+    },
+    "./pico2w": {
+      "firmware": "./dist-fw/pico2w/full/firmware.json"
+    },
     "./pwm": {
       "development": "./src/_exports/pwm.ts",
       "import": "./dist/_exports/pwm.js"
@@ -301,6 +307,12 @@
       },
       "./esp32s3-generic": {
         "firmware": "./dist-fw/esp32s3-generic/full/firmware.json"
+      },
+      "./pico2": {
+        "firmware": "./dist-fw/pico2/full/firmware.json"
+      },
+      "./pico2w": {
+        "firmware": "./dist-fw/pico2w/full/firmware.json"
       }
     }
   },

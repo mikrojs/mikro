@@ -1,3 +1,6 @@
+import {chipFamily} from '@mikrojs/firmware'
+
+import {bundledBoards} from './boards.ts'
 import type {BuildFeatures, NativeNeeds} from './build.ts'
 import {customFirmwareOf} from './bundledFirmware.ts'
 import type {ReadyEvent} from './session.ts'
@@ -44,6 +47,23 @@ export function deviceFeatures(
   return features
 }
 
+/** The RP2 boards whose image has every feature in `needed`: RP2 images are
+ *  per board, so a different board's image is the fix, not `--features`. A
+ *  board whose image isn't built has no features to check and is listed. */
+function rp2Fix(needed: string[], list: (items: string[]) => string): string[] {
+  const boards = bundledBoards().filter(
+    (b) =>
+      chipFamily(b.chip) === 'rp2' &&
+      (b.features === undefined || needed.every((f) => b.features!.includes(f))),
+  )
+  if (boards.length === 0) return [`No RP2 board image that ships with mikro has ${list(needed)}.`]
+  return [
+    `To deploy this app, flash the image of a board with ${list(needed)}:`,
+    '',
+    ...boards.map((b) => `  mikro flash --board ${b.name}`),
+  ]
+}
+
 /** Error message when the connected device's firmware lacks something the app
  * needs: a feature that a statically imported builtin requires or that the
  * config's `features` floor declares, or a package native module the firmware
@@ -88,8 +108,10 @@ export function missingFeaturesError(
     // may be one of a board's leaner images; this picks the leanest with what
     // the app needs.
     const flash = `  mikro flash --features ${needed.join(',')}`
-    const fix =
-      custom === undefined
+    const rp2 = ready.chip !== null && ready.chip !== undefined && chipFamily(ready.chip) === 'rp2'
+    const fix = rp2
+      ? [`The device currently runs the ${firmware} firmware.`, ...rp2Fix(needed, list)]
+      : custom === undefined
         ? [
             `The device currently runs the ${firmware} firmware.`,
             `To deploy this app, flash the leanest of its images with ${list(needed)}:`,

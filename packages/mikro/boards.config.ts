@@ -1,6 +1,9 @@
-// The generic boards: the firmware without anything board-specific, one board
-// per chip, each with a no-ble and a no-ble+no-wifi image besides the full one,
-// the ESP32 also with a no-wifi image, and the C5, C6 and S3 with a Matter image.
+// The generic boards: the firmware without anything board-specific. For ESP32
+// chips one board per chip, each with a no-ble and a no-ble+no-wifi image
+// besides the full one, the ESP32 also with a no-wifi image, and the C5, C6
+// and S3 with a Matter image. For the RP2350, two boards with a full image
+// each, built from ports/rp2 with the Pico SDK: pico2 for the Pico 2 and
+// boards like it, and pico2w, whose image drives the Pico 2 W's radio.
 // The release builds them with `mikro fw build` (one image per CI job) into
 // dist-fw/, and the CLI flashes them when a project has no board of its own.
 // They ship with mikro, so apps never list them. Devices and registries know
@@ -47,6 +50,18 @@ export default defineBoards({
       description: 'Generic ESP32-S3 board',
       sdkconfig: 'sdkconfig/esp32s3-generic.defaults',
       images: MATTER_IMAGES,
+    },
+    './pico2': {
+      chip: 'rp2350',
+      picoBoard: 'pico2',
+      name: 'pico2',
+      description: 'Raspberry Pi Pico 2',
+    },
+    './pico2w': {
+      chip: 'rp2350',
+      picoBoard: 'pico2_w',
+      name: 'pico2w',
+      description: 'Raspberry Pi Pico 2 W',
     },
   },
 })

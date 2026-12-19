@@ -2,23 +2,32 @@ import {stripVTControlCharacters} from 'node:util'
 
 import {cleanup, render} from 'ink-testing-library'
 import {of} from 'rxjs'
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import type {FlashPlan} from '../../lib/flashFirmware.ts'
 import Flash from '../flash.tsx'
 
 const PORT = '/dev/tty.fixture'
 
-const {resolveFlashPlan, assertFilesystemKept, openSession} = vi.hoisted(() => ({
-  resolveFlashPlan: vi.fn(),
-  assertFilesystemKept: vi.fn(),
-  openSession: vi.fn(),
-}))
+const {resolveFlashPlan, resolveUf2Plan, assertFilesystemKept, openSession, devices} = vi.hoisted(
+  () => ({
+    resolveFlashPlan: vi.fn(),
+    resolveUf2Plan: vi.fn(),
+    assertFilesystemKept: vi.fn(),
+    openSession: vi.fn(),
+    devices: {value: [] as {path: string; vendorId?: string; productId?: string}[]},
+  }),
+)
 
+const ONE_DEVICE = [{path: '/dev/tty.fixture'}]
 vi.mock('../../hooks/useDevices.ts', () => ({
-  useDevices: () => ({status: 'success', value: [{path: '/dev/tty.fixture'}]}),
+  useDevices: () => ({status: 'success', value: devices.value}),
 }))
-vi.mock('../../lib/flashFirmware.ts', () => ({resolveFlashPlan, assertFilesystemKept}))
+vi.mock('../../lib/flashFirmware.ts', () => ({
+  resolveFlashPlan,
+  resolveUf2Plan,
+  assertFilesystemKept,
+}))
 // The device probe: a device running custom firmware.
 vi.mock('../../lib/serial/openSession.ts', () => ({openSession}))
 function customFirmwareDevice() {
@@ -35,10 +44,14 @@ function screen() {
 }
 
 describe('mikro flash confirmation', () => {
+  beforeEach(() => {
+    devices.value = ONE_DEVICE
+  })
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
     resolveFlashPlan.mockReset()
+    resolveUf2Plan.mockReset()
     assertFilesystemKept.mockReset()
     openSession.mockReset()
   })
@@ -194,6 +207,79 @@ describe('mikro flash confirmation', () => {
     const seen = frames.map((frame) => stripVTControlCharacters(frame))
     expect(seen.at(-1)).toContain('This firmware shrinks the app filesystem')
     expect(seen.some((frame) => frame.includes('Continue?'))).toBe(false)
+  })
+
+  it('refuses the bundled RP2 image over custom firmware on that board', async () => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
+    customFirmwareDevice()
+    resolveFlashPlan.mockResolvedValue({
+      kind: 'uf2',
+      uf2: '/mikro/dist-fw/pico2w/full/mikrojs.uf2',
+      image: 'bundled',
+      board: {name: 'pico2w', source: 'flag'},
+      warnings: [],
+      port: PORT,
+    } satisfies FlashPlan)
+
+    const {lastFrame} = render(<Flash args={{port: PORT} as never} />)
+
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1))
+    expect(stripVTControlCharacters(lastFrame() ?? '')).toContain(
+      'Device is running custom firmware',
+    )
+  })
+
+  it('probes the one RP2 port among several devices before an RP2 flash', async () => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
+    const rp2 = '/dev/cu.usbmodem1'
+    devices.value = [
+      {path: '/dev/tty.esp', vendorId: '303a', productId: '1001'},
+      {path: rp2, vendorId: '2e8a', productId: '0009'},
+    ]
+    openSession.mockResolvedValue({
+      session: {awaitReady$: () => of({fw: 'my-firmware', chip: 'rp2350'})},
+      close: () => {},
+    })
+    resolveUf2Plan.mockImplementation(async (opts: {port?: string}) => ({
+      kind: 'uf2',
+      uf2: '/mikro/dist-fw/pico2w/full/mikrojs.uf2',
+      image: 'bundled',
+      board: {name: 'pico2w', source: 'flag'},
+      warnings: [],
+      ...(opts.port === undefined ? {} : {port: opts.port}),
+    }))
+
+    const {lastFrame} = render(<Flash args={{board: 'pico2w'} as never} />)
+
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1))
+    expect(openSession).toHaveBeenCalledWith(expect.objectContaining({port: rp2}))
+    expect(resolveUf2Plan).toHaveBeenLastCalledWith(
+      expect.objectContaining({port: rp2, deviceChip: 'rp2350', deviceFw: 'my-firmware'}),
+    )
+    expect(stripVTControlCharacters(lastFrame() ?? '')).toContain(
+      'Device is running custom firmware',
+    )
+  })
+
+  it('asks before a UF2 flash of a board in BOOTSEL mode, with no filesystem check', async () => {
+    customFirmwareDevice()
+    // The device on the port is not the board, so its firmware is not replaced
+    resolveFlashPlan.mockResolvedValue({
+      kind: 'uf2',
+      uf2: '/mikro/dist-fw/pico2w/full/mikrojs.uf2',
+      image: 'bundled',
+      board: {name: 'pico2w', source: 'flag'},
+      warnings: [],
+    } satisfies FlashPlan)
+
+    const {lastFrame} = render(<Flash args={{port: PORT} as never} />)
+
+    await vi.waitFor(() => {
+      const frame = stripVTControlCharacters(lastFrame() ?? '').replaceAll(/\s+/g, ' ')
+      expect(frame).toContain('This will flash new firmware to the RP2350 board')
+      expect(frame).toContain('Continue? (y/N)')
+    })
+    expect(assertFilesystemKept).not.toHaveBeenCalled()
   })
 
   it('skips the filesystem check with --force', async () => {
