@@ -28,6 +28,7 @@ import {
   CMD_EVAL,
   CMD_EXIT,
   CMD_HELLO,
+  CMD_MATTER_DECOMMISSION,
   CMD_RESTART,
   CMD_RUNTIME_PAUSE,
   CMD_RUNTIME_RESUME,
@@ -297,6 +298,60 @@ describe('session', () => {
       } finally {
         process.off('unhandledRejection', unhandled)
       }
+    })
+  })
+
+  describe('matterDecommission', () => {
+    function setup() {
+      const mock = createMockTransport()
+      const session = connectRepl(mock.transport)
+      session.messages$.subscribe(() => {})
+      mock.sendFrame(MSG_READY, Buffer.from(encodeCbor({chip: 'test', id: '00', v: CLI_VERSION})))
+      return {...mock, session}
+    }
+
+    async function answer(
+      written: Uint8Array[],
+      sendFrame: (type: number, payload?: string | Buffer) => void,
+      type: number,
+      payload?: string,
+    ) {
+      await vi.waitFor(() =>
+        expect(written.map(parseWrittenType)).toContain(CMD_MATTER_DECOMMISSION),
+      )
+      sendFrame(type, payload)
+    }
+
+    it('resolves done on MSG_OK and waits for the ready after the reset', async () => {
+      const {session, written, sendFrame} = setup()
+      const pending = session.matterDecommission()
+      await answer(written, sendFrame, MSG_OK)
+      expect(await pending).toBe('done')
+      // The ready from before the reset no longer counts as the device being up.
+      const ready = firstValueFrom(session.awaitReady$())
+      const first = await Promise.race([
+        ready.then(() => 'ready'),
+        new Promise((resolve) => setTimeout(() => resolve('waiting'), 20)),
+      ])
+      expect(first).toBe('waiting')
+      expect(written.map(parseWrittenType)).not.toContain(CMD_RESTART)
+      ready.catch(() => {})
+    })
+
+    it('resolves not-started on MSG_ERR NotStarted', async () => {
+      const {session, written, sendFrame} = setup()
+      const pending = session.matterDecommission()
+      await answer(written, sendFrame, MSG_ERR, 'NotStarted')
+      expect(await pending).toBe('not-started')
+    })
+
+    it('rejects with the device message on another MSG_ERR', async () => {
+      const {session, written, sendFrame} = setup()
+      const pending = session.matterDecommission().catch((err: unknown) => err)
+      await answer(written, sendFrame, MSG_ERR, 'could not erase the pairing code: ESP_FAIL')
+      const err = await pending
+      expect(err).toBeInstanceOf(UserError)
+      expect((err as Error).message).toContain('could not erase the pairing code')
     })
   })
 

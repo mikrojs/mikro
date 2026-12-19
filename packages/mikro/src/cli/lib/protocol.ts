@@ -103,8 +103,9 @@ export const CMD_DEPLOY_ERASE_ALL = 0x31
 /** Revision of the command set, which the device reports in MSG_READY as
  *  `proto`. Absent means 0. 1: CMD_DEPLOY_CHECKSUM_LIST and
  *  CMD_DEPLOY_KEEP_MANY. 2: CMD_DEPLOY_ERASE_ALL, and the app in /build: deploy
- *  names are relative to it. Deploys need 2. Mirrors MIK_PROTO_REV. */
-export const PROTOCOL_REV = 2
+ *  names are relative to it. 3: CMD_MATTER_DECOMMISSION, and Matter reads the
+ *  mik.sys `matter_code` key. Deploys need 2. Mirrors MIK_PROTO_REV. */
+export const PROTOCOL_REV = 3
 
 export const CMD_CONFIG_LIST = 0x40
 export const CMD_CONFIG_SET = 0x41
@@ -115,6 +116,10 @@ export const CMD_CONFIG_DELETE = 0x42
  *  never synced or cleared by deploys). */
 export const CMD_KV_SET = 0x43
 export const CMD_KV_DELETE = 0x44
+/** Matter images only: runs matter.decommission() once Matter has started.
+ *  Replies MSG_OK, MSG_ERR "NotStarted" when Matter is not running, or MSG_ERR
+ *  with why the provisioned code could not be erased; other firmware does not answer. */
+export const CMD_MATTER_DECOMMISSION = 0x50
 
 /** Largest value CMD_KV_SET carries, in UTF-8 bytes. Mirrors the firmware's
  *  buffer in mik_config.cpp (keep the two in sync): sized for a 4 KiB config
@@ -406,6 +411,10 @@ export function buildKvSetCommand(key: string, value: string, namespace: KvNames
   offset += 2
   valBytes.copy(payload, offset)
   return buildFrame(CMD_KV_SET, payload)
+}
+
+export function buildMatterDecommissionCommand(): Buffer {
+  return buildFrame(CMD_MATTER_DECOMMISSION)
 }
 
 /** Build KV_DELETE payload: u8 ns | u16le key_len | key */

@@ -230,4 +230,27 @@ TEST_CASE("round-trips every pair through both directions") {
     }
 }
 
+TEST_CASE("parses the provisioned Matter code") {
+    uint32_t passcode = 0;
+    uint16_t discriminator = 0;
+    REQUIRE(mik__matter_code_parse("20202021 3840", &passcode, &discriminator));
+    CHECK(passcode == 20202021);
+    CHECK(discriminator == 3840);
+    // Fields a newer CLI appends after a second space are ignored.
+    REQUIRE(mik__matter_code_parse("1 4095 extra fields", &passcode, &discriminator));
+    CHECK(passcode == 1);
+    CHECK(discriminator == 4095);
+}
+
+TEST_CASE("refuses a malformed Matter code") {
+    uint32_t passcode = 0;
+    uint16_t discriminator = 0;
+    for (const char* text : {"", "20202021", "20202021 ", " 20202021 3840", "+20202021 3840",
+                             "20202021  3840", "20202021 -1", "20202021 3840x", "0 3840",
+                             "99999999 3840", "4294967296 3840", "20202021 4096", "abc 1"}) {
+        CAPTURE(text);
+        CHECK_FALSE(mik__matter_code_parse(text, &passcode, &discriminator));
+    }
+}
+
 }  // TEST_SUITE

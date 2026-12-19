@@ -11,7 +11,7 @@ import {firstMikroOnPath, type PkgManager, pmCommand, pmFromUserAgent} from './p
 
 /** Bump when the shim script changes, the shell setups in it included, so the
  *  CLI reports installed copies as out of date. A test fails until this is done. */
-export const SHIM_VERSION = 1
+export const SHIM_VERSION = 2
 
 const MARKER = '# mikro shim v'
 
@@ -88,7 +88,7 @@ if [ "$1" != shell ] || [ "$2" != init ]; then
   fi
   # The commands that need no project run the latest mikro through npx
   case "$1" in
-  ls | console | name | env | erase | clean | flash | docs | home | help | version | --help | --version)
+  ls | console | name | matter | env | erase | clean | flash | docs | home | help | version | --help | --version)
     if command -v npx >/dev/null 2>&1; then
       # npx may ask to download mikro: say why, but only to a person
       [ -t 2 ] && printf '%s%s%s%s\\n' "$dim" "No Mikro.js project found in the current directory. Running " "$reset" "npx mikro $*" >&2

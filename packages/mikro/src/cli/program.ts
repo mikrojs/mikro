@@ -17,6 +17,7 @@ import {args as homeArgs} from './commands/home.args.ts'
 import {args as idfArgs} from './commands/idf.args.ts'
 import {args as logsArgs} from './commands/logs.args.ts'
 import {args as listArgs} from './commands/ls.args.ts'
+import {args as matterArgs} from './commands/matter.args.ts'
 import {args as nameArgs} from './commands/name.args.ts'
 import {args as otaArgs} from './commands/ota.args.ts'
 import {args as profileArgs} from './commands/profile.args.ts'
@@ -50,6 +51,7 @@ export const argsParser = or(
     object({command: profileArgs}),
     object({command: idfArgs}),
     object({command: shellArgs}),
+    object({command: matterArgs}),
   ),
 )
 

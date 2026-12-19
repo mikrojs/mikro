@@ -1,6 +1,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <new>
 
@@ -50,6 +51,7 @@
 #include "mikrojs/sys_codec.h"
 #include "mikrojs/utils.h"
 #include "mikrojs/value.h"
+#include "mikrojs_esp32.h"
 #include "nvs.h"
 #include "sdkconfig.h"
 
@@ -1031,10 +1033,16 @@ esp_err_t mik__matter_send_press(uint16_t ep, int gesture) {
  *
  * A per-device passcode and discriminator, made when none is stored and kept in
  * NVS until decommission(). The passcode is stored too, not only its verifier,
- * so a device without a printed label can show its code. */
+ * so a device without a printed label can show its code.
+ *
+ * `mikro matter provision` can set the code instead: the CLI derives the code
+ * from a host secret and writes only the code to mik.sys, which decommission() keeps. */
 
 constexpr const char* kPairingNamespace = "mik_matter";
 constexpr const char* kPairingKey = "pairing";
+/* The code as a CBOR text string, like other mik.sys keys; mik__matter_code_parse
+ * in sys_codec.h has its format. */
+constexpr const char* kProvisionedKey = "matter_code";
 constexpr uint32_t kPairingVersion = 1;
 /* With the passcode stored beside the verifier, more PBKDF2 rounds would
  * protect nothing, so this is the spec minimum. */
@@ -1060,12 +1068,50 @@ esp_err_t mik__matter_pairing_erase() {
     return err;
 }
 
+/* Returns ESP_ERR_NVS_NOT_FOUND when no code is provisioned, or
+ * ESP_ERR_INVALID_ARG when the stored code does not parse. */
+esp_err_t mik__matter_read_provisioned(uint32_t* passcode, uint16_t* discriminator) {
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("mik.sys", NVS_READONLY, &h);
+    if (err != ESP_OK) return err;
+    /* Measured first, so fields a newer CLI appends never fail the read. */
+    size_t len = 0;
+    err = nvs_get_blob(h, kProvisionedKey, nullptr, &len);
+    if (err != ESP_OK || len == 0) {
+        nvs_close(h);
+        return err != ESP_OK ? err : ESP_ERR_INVALID_ARG;
+    }
+    uint8_t* blob = static_cast<uint8_t*>(malloc(len));
+    char* text = static_cast<char*>(malloc(len));
+    if (!blob || !text) {
+        free(blob);
+        free(text);
+        nvs_close(h);
+        return ESP_ERR_NO_MEM;
+    }
+    err = nvs_get_blob(h, kProvisionedKey, blob, &len);
+    nvs_close(h);
+    uint32_t p = 0;
+    uint16_t d = 0;
+    bool parsed = err == ESP_OK && mik__kv_decode_str(blob, len, text, len) &&
+                  mik__matter_code_parse(text, &p, &d);
+    free(blob);
+    free(text);
+    if (err != ESP_OK) return err;
+    if (!parsed || !chip::SetupPayload::IsValidSetupPIN(p)) return ESP_ERR_INVALID_ARG;
+    *passcode = p;
+    *discriminator = d;
+    return ESP_OK;
+}
+
 /* The stack reads these with its lock held (the JS thread takes it too before
  * rendering the codes), so Load() never runs twice at once. */
 class MIKMatterPairing : public chip::DeviceLayer::CommissionableDataProvider {
 public:
     /* Why the last load could not read or store the code, else ESP_OK. */
     esp_err_t storage_error() const { return storage_error_; }
+    /* Whether storage_error() is about the code `mikro matter` provisioned. */
+    bool provisioned_error() const { return provisioned_error_; }
 
     CHIP_ERROR GetSetupDiscriminator(uint16_t& discriminator) override {
         ReturnErrorOnFailure(Load());
@@ -1107,6 +1153,16 @@ private:
      * runs, which is what gives esp_random() true entropy. */
     CHIP_ERROR Load() {
         if (loaded_) return CHIP_NO_ERROR;
+        uint32_t prov_passcode = 0;
+        uint16_t prov_discriminator = 0;
+        esp_err_t prov = mik__matter_read_provisioned(&prov_passcode, &prov_discriminator);
+        /* Do not fall back to a random code: a printed label for the provisioned code would break. */
+        if (prov != ESP_OK && prov != ESP_ERR_NVS_NOT_FOUND) {
+            provisioned_error_ = true;
+            return StorageFailed(prov);
+        }
+        provisioned_error_ = false;
+        bool provisioned = prov == ESP_OK;
         nvs_handle_t h;
         esp_err_t nvs = nvs_open(kPairingNamespace, NVS_READWRITE, &h);
         if (nvs != ESP_OK) return StorageFailed(nvs);
@@ -1114,6 +1170,11 @@ private:
         nvs = nvs_get_blob(h, kPairingKey, &data_, &size);
         if (nvs == ESP_OK && size != sizeof(data_)) nvs = ESP_ERR_INVALID_SIZE;
         if (nvs == ESP_OK && data_.version != kPairingVersion) nvs = ESP_ERR_INVALID_VERSION;
+        /* A provisioned code replaces any other, readable or not. */
+        if (provisioned && (nvs != ESP_OK || data_.passcode != prov_passcode ||
+                            data_.discriminator != prov_discriminator)) {
+            nvs = ESP_ERR_NVS_NOT_FOUND;
+        }
         /* A code that exists but cannot be read is never replaced: it may be
          * printed on the device. A new format has to convert the old one. */
         if (nvs != ESP_ERR_NVS_NOT_FOUND) {
@@ -1125,10 +1186,15 @@ private:
         }
         data_ = {};
         data_.version = kPairingVersion;
-        do {
-            data_.passcode = esp_random() % 99999998 + 1;
-        } while (!chip::SetupPayload::IsValidSetupPIN(data_.passcode));
-        data_.discriminator = static_cast<uint16_t>(esp_random() & 0xFFF);
+        if (provisioned) {
+            data_.passcode = prov_passcode;
+            data_.discriminator = prov_discriminator;
+        } else {
+            do {
+                data_.passcode = esp_random() % 99999998 + 1;
+            } while (!chip::SetupPayload::IsValidSetupPIN(data_.passcode));
+            data_.discriminator = static_cast<uint16_t>(esp_random() & 0xFFF);
+        }
         data_.iterations = kPairingIterations;
         esp_fill_random(data_.salt, sizeof(data_.salt));
         chip::Crypto::Spake2pVerifier verifier;
@@ -1153,6 +1219,7 @@ private:
     }
 
     esp_err_t storage_error_ = ESP_OK;
+    bool provisioned_error_ = false;
     MIKMatterPairingData data_{};
     bool loaded_ = false;
 };
@@ -1753,6 +1820,7 @@ JSValue mik__matter_start_info(JSContext* ctx) {
     chip::MutableCharSpan manual(manual_buf);
     CHIP_ERROR qr_err, manual_err;
     esp_err_t storage;
+    bool provisioned_error;
     bool commissioned;
     {
         esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
@@ -1765,6 +1833,7 @@ JSValue mik__matter_start_info(JSContext* ctx) {
         qr_err = GetQRCode(qr, rendezvous);
         manual_err = GetManualPairingCode(manual, rendezvous);
         storage = s_pairing.storage_error();
+        provisioned_error = s_pairing.provisioned_error();
         commissioned = chip::Server::GetInstance().GetFabricTable().FabricCount() > 0;
     }
     bool ble = false;
@@ -1775,8 +1844,11 @@ JSValue mik__matter_start_info(JSContext* ctx) {
     CHIP_ERROR code_err = qr_err != CHIP_NO_ERROR ? qr_err : manual_err;
     if (code_err != CHIP_NO_ERROR) {
         char why[96];
-        if (storage != ESP_OK) {
-            snprintf(why, sizeof(why), "%s; decommission() makes a new one",
+        if (provisioned_error) {
+            snprintf(why, sizeof(why), "provisioned code (%s); run `mikro matter provision`",
+                     esp_err_to_name(storage));
+        } else if (storage != ESP_OK) {
+            snprintf(why, sizeof(why), "%s; decommission() resets the pairing data",
                      esp_err_to_name(storage));
         } else {
             snprintf(why, sizeof(why), "%" CHIP_ERROR_FORMAT, code_err.Format());
@@ -1861,7 +1933,8 @@ JSValue js_matter_decommission(JSContext* ctx, JSValueConst this_val, int argc,
     JSValue promise = MIK_InitPromise(ctx, &rt->decommission);
     if (JS_IsException(promise)) return promise;
     /* A decommissioned device gets a new pairing code on its next start(), so a
-     * previous owner's photo of the old QR code stops working. */
+     * previous owner's photo of the old QR code stops working. A provisioned
+     * code lives in mik.sys, which the reset keeps. */
     esp_err_t erase_err = mik__matter_pairing_erase();
     if (erase_err != ESP_OK) {
         JSValue err = mik__result_err_named(ctx, "DecommissionFailed",
@@ -2050,6 +2123,40 @@ void mik__matter_destroy(JSContext* ctx) {
 }
 
 }  // namespace
+
+/* MIK_CMD_MATTER_DECOMMISSION (`mikro matter decommission`): the reset decommission()
+ * does, sent from the host. Runs on the JS task, as decommission() does. */
+bool mik__matter_handle_decommission(MIKReplTransport* transport, uint32_t payload_len) {
+    mik__proto_drain(transport, payload_len);
+    if (s_start_state.load() != START_DONE) {
+        mik__proto_send_err(transport, "NotStarted");
+        return true;
+    }
+    esp_err_t erase_err = mik__matter_pairing_erase();
+    if (erase_err != ESP_OK) {
+        char why[96];
+        snprintf(why, sizeof(why), "could not erase the pairing code: %s",
+                 esp_err_to_name(erase_err));
+        mik__proto_send_err(transport, why);
+        return true;
+    }
+    /* Reply before the reset: it ends in a restart with no delay, which can
+     * drop a reply still in the TX buffer. */
+    mik__proto_send_ok(transport);
+    printf("[mikrojs] Matter decommission requested by host\n");
+    fflush(stdout);
+    mik__console_drain_tx();
+    /* The reset is scheduled even when esp-matter's own NVS erase fails. */
+    esp_err_t err = esp_matter::factory_reset();
+    if (err != ESP_OK) {
+        mik__print_error_line("Matter factory reset: %s", esp_err_to_name(err));
+    }
+    /* Removing the fabrics takes seconds. Answer nothing meanwhile, so the host
+     * does not reconnect to the device before it restarts. */
+    vTaskDelay(pdMS_TO_TICKS(kRestartWaitUs / 1000));
+    mik__print_error_line("Matter factory reset did not restart the device");
+    return true;
+}
 
 MIK__REGISTER_PUBLIC_MODULE(matter, "mikro/matter", mik__matter_init, mik__matter_consume,
                             mik__matter_destroy)

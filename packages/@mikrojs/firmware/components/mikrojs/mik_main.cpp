@@ -106,6 +106,9 @@ static void serial_transport_write(const void* buf, size_t len, void* ctx) {
 /* File pull handler (mik_fs_get.cpp). Deploy and config handlers live in the
  * portable library (mikrojs/device_store.h). */
 bool mik__handle_fs_get(MIKReplTransport* transport, uint32_t payload_len);
+#ifdef CONFIG_MIKROJS_MATTER
+bool mik__matter_handle_decommission(MIKReplTransport* transport, uint32_t payload_len);
+#endif
 
 static void platform_session_end(void* ctx) {
     (void)ctx;
@@ -182,6 +185,12 @@ static bool platform_command_handler(MIKReplTransport* transport, uint8_t cmd_ty
     if (cmd_type >= MIK_CMD_CONFIG_LIST && cmd_type <= MIK_CMD_KV_DELETE) {
         return MIK_HandleConfigCommand(transport, cmd_type, payload_len);
     }
+
+#ifdef CONFIG_MIKROJS_MATTER
+    if (cmd_type == MIK_CMD_MATTER_DECOMMISSION) {
+        return mik__matter_handle_decommission(transport, payload_len);
+    }
+#endif
 
     /* Unknown command: drain payload to stay in sync */
     mik__proto_drain(transport, payload_len);

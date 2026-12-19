@@ -165,3 +165,31 @@ size_t mik__device_name_format(int rev, const char* name, char* out, size_t out_
     if (out && out_len > (size_t)needed) snprintf(out, out_len, "[%d,\"%s\"]", rev, escaped);
     return (size_t)needed;
 }
+
+/* Digits only, so no sign or leading space gets through. */
+static bool parse_digits(const char** text, uint32_t max, uint32_t* out) {
+    const char* s = *text;
+    if (*s < '0' || *s > '9') return false;
+    uint32_t v = 0;
+    while (*s >= '0' && *s <= '9') {
+        v = v * 10 + (uint32_t)(*s - '0');
+        if (v > max) return false;
+        s++;
+    }
+    *text = s;
+    *out = v;
+    return true;
+}
+
+bool mik__matter_code_parse(const char* text, uint32_t* passcode, uint16_t* discriminator) {
+    if (!text || !passcode || !discriminator) return false;
+    const char* s = text;
+    uint32_t p = 0;
+    uint32_t d = 0;
+    if (!parse_digits(&s, 99999998, &p) || p == 0 || *s != ' ') return false;
+    s++;
+    if (!parse_digits(&s, 0xFFF, &d) || (*s != '\0' && *s != ' ')) return false;
+    *passcode = p;
+    *discriminator = (uint16_t)d;
+    return true;
+}

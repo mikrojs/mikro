@@ -256,6 +256,36 @@ Devices enrolled with an update registry are always named. If you omit `--name`,
 
 For most commands, `--port` accepts a device path, name, serial number, or device ID. `mikro flash` and `mikro erase` require a serial device path.
 
+## mikro matter
+
+Give a device on the Matter image a pairing code that stays the same after `matter.decommission()`, so a printed label keeps working. The CLI derives the code from the device ID and a secret in [`matter.json`](/api/matter#pairing), and writes only the code to the device, over USB.
+
+```sh
+mikro matter provision        # write the device's pairing code and restart the device
+mikro matter code             # show the code this computer gave the connected device
+mikro matter code --device ID # show a provisioned device's code without a connection
+mikro matter rotate           # give the device a new code and restart the device
+mikro matter decommission     # remove the device from every home and restart the device
+```
+
+| Option            | Description                                                                     |
+| ----------------- | ------------------------------------------------------------------------------- |
+| `-p, --port PORT` | Device to act on (path, serial, or name). Defaults to the only connected device |
+| `--device ID`     | Device ID to show the pairing code for, without a connection (`code`)           |
+| `--svg FILE`      | Also write the QR code to FILE as SVG (`code`, `provision`, `rotate`)           |
+| `-y, --yes`       | Skip the confirmation prompt (`decommission`)                                   |
+| `--json`          | Output as JSON                                                                  |
+
+`provision` writes the pairing code this computer gave the device before, or its first code the first time, so running `provision` again after an erase restores the same code. On a device that made a random code, `provision` replaces that code.
+
+`rotate` gives the device a new pairing code and restarts the device; the old code no longer works for the next pairing. `rotate` does not unpair the device: homes the device already belongs to stay paired until `matter.decommission()`. To change the code and unpair the device, run `mikro matter rotate`, then `mikro matter decommission`.
+
+`decommission` works only while Matter is running on the device. To reset a device whose app can't start Matter, run `mikro erase`, `mikro flash --features matter`, and `mikro matter provision`.
+
+Inside `mikro console` or `mikro dev`, `/matter code`, `/matter provision`, `/matter rotate` and `/matter decommission` do the same without leaving the console, and `/matter` alone shows the code this computer gave the connected device. `/matter decommission` asks no confirmation.
+
+`matter.json` holds the secret and a generation counter for each provisioned device. `code --device` works only for devices listed in `matter.json`; to use those codes on another computer, copy `matter.json` to that computer's config folder. The QR payload assumes vendor ID `0xFFF1`, product ID `0x8000`, and pairing over BLE and the network; the manual code does not depend on those settings.
+
 ## mikro console
 
 Connect to the device's serial console. Shows runtime output and provides a REPL for interactive evaluation.
@@ -700,7 +730,7 @@ To remove the shell helper, delete `~/.local/bin/mikro` and remove the line from
 
 Outside a project, `mikro` runs these commands through `npx`:
 
-`ls`, `console`, `name`, `env`, `erase`, `clean`, `flash`, `docs`, `home`, `help` and `version`.
+`ls`, `console`, `name`, `matter`, `env`, `erase`, `clean`, `flash`, `docs`, `home`, `help` and `version`.
 
 Every other command needs a project. With a global install (`npm install -g mikro`), the global `mikro` runs these commands in place of `npx`. Inside a project, a global `mikro` runs the project's own `mikro`.
 

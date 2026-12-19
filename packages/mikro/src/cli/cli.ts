@@ -178,6 +178,11 @@ switch (config.command.action) {
     runCommand(nameCommand.run(config.command))
     break
   }
+  case 'matter': {
+    const matterCommand = await import('./commands/matter.ts')
+    runCommand(matterCommand.run(config.command))
+    break
+  }
   case 'logs': {
     const logsCommand = await import('./commands/logs.ts')
     runCommand(logsCommand.run(config.command))
