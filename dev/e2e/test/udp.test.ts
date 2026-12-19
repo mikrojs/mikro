@@ -1,12 +1,13 @@
 /* eslint-disable no-console */
 import {env} from 'mikro/env'
+import {available} from 'mikro/module'
 import {memoryUsage} from 'mikro/sys'
 import {assert, beforeAll, describe, test} from 'mikro/test'
 import {bind} from 'mikro/udp'
 
 const WIFI_SSID = env.get('WIFI_SSID')
 const WIFI_PASSPHRASE = env.get('WIFI_PASSPHRASE')
-const hasWifi = WIFI_SSID && WIFI_PASSPHRASE
+const hasWifi = WIFI_SSID && WIFI_PASSPHRASE && available('mikro/wifi')
 
 // The roundtrip section turns the radio on, which costs internal RAM
 // (systemFree also counts PSRAM, so the bar is on internalFree). Measured

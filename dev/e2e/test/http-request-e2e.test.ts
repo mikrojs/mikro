@@ -1,5 +1,6 @@
 /* eslint-disable no-console */
 import {env} from 'mikro/env'
+import {available} from 'mikro/module'
 import {memoryUsage} from 'mikro/sys'
 import {assert, beforeAll, describe, test} from 'mikro/test'
 
@@ -16,7 +17,7 @@ import {assert, beforeAll, describe, test} from 'mikro/test'
 
 const WIFI_SSID = env.get('WIFI_SSID')
 const WIFI_PASSPHRASE = env.get('WIFI_PASSPHRASE')
-const hasWifi = WIFI_SSID && WIFI_PASSPHRASE
+const hasWifi = WIFI_SSID && WIFI_PASSPHRASE && available('mikro/wifi')
 // These tests hit real httpbingo.org endpoints; the sim http stub can't
 // produce realistic responses for them, so skip in simulator mode.
 const isSim = env.get('MIKRO_ENV') === 'simulator'

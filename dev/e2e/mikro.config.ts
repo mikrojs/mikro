@@ -1,10 +1,20 @@
-import {defineConfig} from 'mikro'
+import {defineConfig, type FirmwareFeature} from 'mikro'
+
+// The CLI evaluates this file in Node.
+const env = (globalThis as {process?: {env: Record<string, string | undefined>}}).process?.env
 
 export default defineConfig({
-  // The suite covers the full feature set, and loads the gated modules with
-  // import() so a skipped suite never loads them. Listing them here makes
-  // `mikro test` refuse firmware that lacks one instead of failing mid-run.
-  features: ['wifi', 'ble', 'i2s'],
+  // `mikro test` skips a file that imports a module the firmware lacks, but
+  // stops on firmware without a feature listed here, so a broken image cannot
+  // pass by skipping. The default is the stock ESP32 firmware; firmware with
+  // less names its own, e.g. E2E_FEATURES=ble.
+  features: (env?.E2E_FEATURES?.split(',').filter(Boolean) as FirmwareFeature[] | undefined) ?? [
+    'ip',
+    'ble',
+    'i2s',
+    'neopixel',
+    'wifi',
+  ],
   wifi: {country: 'NO'},
   // Exercised by test/logfile.test.ts; also means every suite run soaks
   // the file-logger tap under real console traffic. flush: 'line' so the

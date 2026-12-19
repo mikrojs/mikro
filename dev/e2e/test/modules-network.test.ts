@@ -1,6 +1,7 @@
+import {available} from 'mikro/module'
 import {assert, describe, test} from 'mikro/test'
 
-describe('module: wifi', () => {
+describe.runIf(available('mikro/wifi'))('module: wifi', () => {
   test('exports exist', async () => {
     const mod = await import('mikro/wifi')
     assert.type(mod.wifi, 'object')
@@ -11,14 +12,14 @@ describe('module: wifi', () => {
   })
 })
 
-describe('module: http/request', () => {
+describe.runIf(available('mikro/http/request'))('module: http/request', () => {
   test('exports exist', async () => {
     const mod = await import('mikro/http/request')
     assert.type(mod.request, 'function')
   })
 })
 
-describe('module: sntp', () => {
+describe.runIf(available('mikro/sntp'))('module: sntp', () => {
   test('exports exist', async () => {
     const mod = await import('mikro/sntp')
     assert.type(mod.sntp, 'object')

@@ -1,4 +1,5 @@
 import {env} from 'mikro/env'
+import {available} from 'mikro/module'
 import {memoryUsage} from 'mikro/sys'
 import {assert, describe, test} from 'mikro/test'
 
@@ -15,7 +16,7 @@ const WIFI_PASSPHRASE = env.get('WIFI_PASSPHRASE')
 // Device-only: the simulator's wifi stub has no power save, and a
 // 12-second idle against a stub proves nothing.
 const onDevice = env.get('MIKRO_ENV') !== 'simulator'
-const hasWifi = WIFI_SSID && WIFI_PASSPHRASE && onDevice
+const hasWifi = WIFI_SSID && WIFI_PASSPHRASE && onDevice && available('mikro/wifi')
 
 const m = memoryUsage()
 

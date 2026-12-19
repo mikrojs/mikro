@@ -263,28 +263,23 @@ endif()
 string(APPEND _MIK_FW_JSON "\"chip\": \"${IDF_TARGET}\", \"version\": \"${_MIK_VERSION}\", ")
 
 # ── Module lists derived from runtime/modules.json ───────────────────
-# Feature gating for the derived lists: ble-gated modules compile only under
-# _MIK_BLE (see above), wifi-gated ones only under CONFIG_MIKROJS_WIFI (see
-# _MIK_WIFI_SRCS).
+# The features of this build: ble only under _MIK_BLE (see above), wifi only
+# under CONFIG_MIKROJS_WIFI (see _MIK_WIFI_SRCS), matter only under
+# CONFIG_MIKROJS_MATTER. lwIP, I2S and RMT are in every build.
+set(_MIK_FEATURE_LIST "ip,i2s,neopixel")
 if(_MIK_BLE)
-    set(_MIK_BLE_FLAG "--ble=on")
-else()
-    set(_MIK_BLE_FLAG "--ble=off")
+    string(APPEND _MIK_FEATURE_LIST ",ble")
 endif()
 if(CONFIG_MIKROJS_WIFI)
-    set(_MIK_WIFI_FLAG "--wifi=on")
-else()
-    set(_MIK_WIFI_FLAG "--wifi=off")
+    string(APPEND _MIK_FEATURE_LIST ",wifi")
 endif()
 if(CONFIG_MIKROJS_MATTER)
-    set(_MIK_MATTER_FLAG "--matter=on")
+    string(APPEND _MIK_FEATURE_LIST ",matter")
     idf_component_optional_requires(PRIVATE espressif__esp_matter esp_matter)
-else()
-    set(_MIK_MATTER_FLAG "--matter=off")
 endif()
 
 execute_process(
-    COMMAND node "${MIK_SCRIPTS_DIR}/modules-list.js" ${_MIK_BLE_FLAG} ${_MIK_WIFI_FLAG} ${_MIK_MATTER_FLAG}
+    COMMAND node "${MIK_SCRIPTS_DIR}/modules-list.js" "--features=${_MIK_FEATURE_LIST}"
     OUTPUT_VARIABLE _MIK_LISTS
     OUTPUT_STRIP_TRAILING_WHITESPACE
     RESULT_VARIABLE _MIK_LISTS_RESULT
@@ -309,8 +304,8 @@ endforeach()
 string(APPEND _MIK_FW_JSON "\"features\": [${_MIK_FEATURES_JSON}]}\n")
 file(WRITE "${CMAKE_BINARY_DIR}/firmware.json" "${_MIK_FW_JSON}")
 
-# Firmware feature list (e.g. "wifi,i2s,ble"), reported in MSG_READY so the
-# host knows which feature-gated builtins this firmware carries.
+# Firmware feature list (e.g. "ip,ble,i2s,neopixel,wifi"), reported in
+# MSG_READY: the feature-gated builtins this firmware carries.
 string(REPLACE ";" "," _MIK_FEATURES "${_MIK_FEATURES}")
 target_compile_definitions(${COMPONENT_LIB} PRIVATE "MIK_FW_FEATURES=\"${_MIK_FEATURES}\"")
 if(_MIK_BLE)

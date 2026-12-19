@@ -1,5 +1,6 @@
 /* eslint-disable no-console */
 import {env} from 'mikro/env'
+import {available} from 'mikro/module'
 import {memoryUsage} from 'mikro/sys'
 import {assert, beforeAll, describe, test} from 'mikro/test'
 
@@ -15,7 +16,7 @@ import {assert, beforeAll, describe, test} from 'mikro/test'
 
 const WIFI_SSID = env.get('WIFI_SSID')
 const WIFI_PASSPHRASE = env.get('WIFI_PASSPHRASE')
-const hasWifi = WIFI_SSID && WIFI_PASSPHRASE
+const hasWifi = WIFI_SSID && WIFI_PASSPHRASE && available('mikro/wifi')
 const isSim = env.get('MIKRO_ENV') === 'simulator'
 
 // Internal-RAM bar for wifi plus a TLS handshake; the derivation is in

@@ -396,6 +396,20 @@ export async function trace(entries: string[]) {
 
 const REWRITABLE = ['.ts', '.js', '.mjs']
 
+/** What `entries` need from the firmware to load: the features of the builtins
+ *  and the package native modules they import statically. An import() is left
+ *  to guards in the code. `mikro test` skips a file whose needs the device lacks. */
+export async function firmwareNeeds(
+  entries: string[],
+): Promise<{features: string[]; natives: string[]}> {
+  const {builtinImports, nativeImports} = await trace(entries)
+  const builtins = [...builtinImports].filter(([, kind]) => kind === 'static')
+  return {
+    features: requiredFeatures(builtins.map(([name]) => name)),
+    natives: [...nativeImports].filter(([, n]) => n.kind === 'static').map(([id]) => id),
+  }
+}
+
 type TransformOptions = {
   minify: boolean
   minifier: Minifier

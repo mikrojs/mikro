@@ -1,3 +1,4 @@
+import {available} from 'mikro/module'
 import {assert, describe, test} from 'mikro/test'
 
 describe('module: gpio', () => {
@@ -16,7 +17,7 @@ describe('module: pwm', () => {
   })
 })
 
-describe('module: neopixel', () => {
+describe.runIf(available('mikro/neopixel'))('module: neopixel', () => {
   test('exports exist', async () => {
     const mod = await import('mikro/neopixel')
     assert.type(mod.NeoPixel, 'function')

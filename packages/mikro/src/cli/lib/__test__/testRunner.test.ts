@@ -691,28 +691,74 @@ describe('runTestManifest feature gate', () => {
     })
   }
 
-  it('refuses to deploy tests needing a feature the device lacks', async () => {
+  it('skips a test file needing a feature the device lacks, without deploying', async () => {
     writeFileSync(pathlib.join(tempDir, 'app', 'test', 'ble.test.ts'), `import 'mikro/ble'\n`)
-    const session = gateSession({board: 'esp32c6-generic', features: ['wifi']})
-    await expect(run(session, 'app/test/ble.test.ts')).rejects.toThrow(
-      /- ble: imported as mikro\/ble.*esp32c6-generic/s,
-    )
+    const session = gateSession({board: 'esp32c6-generic', features: ['wifi'], protocolRev: 4})
+    const [result] = await run(session, 'app/test/ble.test.ts')
+    expect(result!.missing).toEqual(['ble'])
   })
 
-  it('skips the gate on legacy firmware (no features reported)', async () => {
-    writeFileSync(pathlib.join(tempDir, 'app', 'test', 'ble.test.ts'), `import 'mikro/ble'\n`)
-    const session = gateSession({})
-    // Reaching the deploy sentinel proves the gate let the run through.
-    await expect(run(session, 'app/test/ble.test.ts')).rejects.toThrow('deploy called')
-  })
-
-  it('never gates on dynamic-only imports', async () => {
+  it('runs a file that loads a missing module only with import()', async () => {
+    // Guards in the file decide, so it deploys.
     writeFileSync(
       pathlib.join(tempDir, 'app', 'test', 'dyn.test.ts'),
       `export async function go() {\n  return import('mikro/ble')\n}\n`,
     )
-    const session = gateSession({features: []})
+    const session = gateSession({features: [], protocolRev: 4})
     await expect(run(session, 'app/test/dyn.test.ts')).rejects.toThrow('deploy called')
+  })
+
+  it('keeps skipped files in run order', async () => {
+    writeFileSync(pathlib.join(tempDir, 'app', 'test', 'a.test.ts'), `import 'mikro/wifi'\n`)
+    writeFileSync(pathlib.join(tempDir, 'app', 'test', 'b.test.ts'), `import 'mikro/udp'\n`)
+    const session = gateSession({features: ['ble'], protocolRev: 4})
+    const results = await runTestManifest(
+      session,
+      ['a', 'b'].map((n) => pathlib.join(tempDir, 'app', 'test', `${n}.test.ts`)),
+      {
+        minify: false,
+        bytecode: false,
+        envVars: [],
+        timeout: 1000,
+        buildDir: pathlib.join(tempDir, '.build'),
+        mikroEnv: 'test',
+      },
+    )
+    expect(results.map((r) => [pathlib.basename(r.file), r.missing])).toEqual([
+      ['a.test.ts', ['wifi']],
+      ['b.test.ts', ['ip']],
+    ])
+  })
+
+  it('treats older firmware as having ip without listing it', async () => {
+    writeFileSync(pathlib.join(tempDir, 'app', 'test', 'udp.test.ts'), `import 'mikro/udp'\n`)
+    const session = gateSession({features: ['wifi'], protocolRev: 2})
+    await expect(run(session, 'app/test/udp.test.ts')).rejects.toThrow('deploy called')
+  })
+
+  it('refuses the run when the config lists a feature the device lacks', async () => {
+    writeFileSync(pathlib.join(tempDir, 'mikro.config.ts'), `export default {features: ['ble']}\n`)
+    writeFileSync(pathlib.join(tempDir, 'app', 'test', 'plain.test.ts'), `export {}\n`)
+    const session = gateSession({features: ['wifi'], protocolRev: 4})
+    await expect(run(session, 'app/test/plain.test.ts')).rejects.toThrow(
+      /- ble: listed under features in mikro\.config\.ts/,
+    )
+  })
+
+  it('refuses the run for a config feature the device lacks even when every file would skip', async () => {
+    writeFileSync(pathlib.join(tempDir, 'mikro.config.ts'), `export default {features: ['ble']}\n`)
+    writeFileSync(pathlib.join(tempDir, 'app', 'test', 'ble.test.ts'), `import 'mikro/ble'\n`)
+    const session = gateSession({features: ['wifi'], protocolRev: 4})
+    await expect(run(session, 'app/test/ble.test.ts')).rejects.toThrow(
+      /- ble: listed under features in mikro\.config\.ts/,
+    )
+  })
+
+  it('skips nothing on legacy firmware (no features reported)', async () => {
+    writeFileSync(pathlib.join(tempDir, 'app', 'test', 'ble.test.ts'), `import 'mikro/ble'\n`)
+    const session = gateSession({})
+    // Reaching the deploy sentinel proves the run went through.
+    await expect(run(session, 'app/test/ble.test.ts')).rejects.toThrow('deploy called')
   })
 })
 

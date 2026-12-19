@@ -135,7 +135,7 @@ The generic boards include leaner and specialized images:
 | `min`              | `no-ble+no-wifi` | All supported chips          | Apps that use neither radio               |
 | `matter`           | `matter`         | ESP32-C5, ESP32-C6, ESP32-S3 | Apps with `mikro/matter` (no `mikro/ble`) |
 
-If an app needs a feature that the device firmware lacks, `mikro dev`, `mikro deploy`, and `mikro test` stop and print the `--features` command to flash.
+If an app needs a feature that the device firmware lacks, `mikro dev` and `mikro deploy` stop and print the `--features` command to flash. `mikro test` skips the test files that need it and reports them as skipped. It stops only for a feature listed in [`features`](/config#features) in `mikro.config.ts`.
 
 On a module with more flash than the firmware was built for, generic firmware, board package images, and `--from` firmware expand the [app filesystem](/developing-for-microcontrollers#filesystem) to use the remaining flash, up to 16 MB. This applies when `user` is the last partition, as in the default partition table.
 

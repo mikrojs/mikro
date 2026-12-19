@@ -220,11 +220,11 @@ The files deploy as they are. The build fails when a pattern matches no files or
 
 Options that tell the CLI which board and firmware the project is for. They are read on the host and stripped from the config before deploying.
 
-| Option            | Type                                       | Default | Description                                                            |
-| ----------------- | ------------------------------------------ | ------- | ---------------------------------------------------------------------- |
-| `board`           | `string`                                   | none    | The board this project targets, for example `esp32c6-generic`          |
-| `features`        | `('wifi' \| 'ble' \| 'i2s' \| 'matter')[]` | none    | Firmware features the app needs beyond its static imports              |
-| `otaConfigSchema` | `Schema`                                   | none    | Runtime config schema serialized into the OTA manifest for config sync |
+| Option            | Type                                                             | Default | Description                                                            |
+| ----------------- | ---------------------------------------------------------------- | ------- | ---------------------------------------------------------------------- |
+| `board`           | `string`                                                         | none    | The board this project targets, for example `esp32c6-generic`          |
+| `features`        | `('ip' \| 'ble' \| 'i2s' \| 'matter' \| 'neopixel' \| 'wifi')[]` | none    | Firmware features the app needs beyond its static imports              |
+| `otaConfigSchema` | `Schema`                                                         | none    | Runtime config schema serialized into the OTA manifest for config sync |
 
 ### `board` {#board}
 
@@ -234,19 +234,36 @@ A board's name is the name its firmware reports, usually the name of its [board 
 
 ### `features` {#features}
 
-Five modules each require a firmware feature:
+These modules each need a firmware feature:
 
-| Module              | Feature  |
-| ------------------- | -------- |
-| `mikro/wifi`        | `wifi`   |
-| `mikro/http/server` | `wifi`   |
-| `mikro/ble`         | `ble`    |
-| `mikro/i2s`         | `i2s`    |
-| `mikro/matter`      | `matter` |
+| Module                                                               | Feature    |
+| -------------------------------------------------------------------- | ---------- |
+| `mikro/udp`, `mikro/sntp`, `mikro/http/request`, `mikro/http/server` | `ip`       |
+| `mikro/wifi`                                                         | `wifi`     |
+| `mikro/ble`                                                          | `ble`      |
+| `mikro/i2s`                                                          | `i2s`      |
+| `mikro/matter`                                                       | `matter`   |
+| `mikro/neopixel`                                                     | `neopixel` |
 
-The build detects required features from static imports. `mikro deploy`, `mikro dev`, and `mikro test` stop when the connected device firmware lacks a required feature. This applies to custom firmware, leaner stock images (`no-ble`, `no-wifi`, `no-ble+no-wifi`), and the `matter` image (which includes `matter` and omits `ble`).
+`ip` is the network stack, over any link, and `wifi` always comes with it.
 
-Dynamic `import('mikro/ble')` calls are not counted automatically, so a deploy succeeds and the `import()` fails at runtime on firmware without BLE. List the feature in `features` when the app requires it:
+The build works out which features the app needs from its imports, and `mikro deploy` and `mikro dev` stop when the connected firmware lacks one of them. The stock ESP32 firmware has every feature but `matter`. Its leaner images (`no-ble`, `no-wifi`, `no-ble+no-wifi`) leave out `ble` or `wifi`, and the `matter` image adds `matter` and leaves out `ble`.
+
+An import counts when it is a static `import`, in the app's files or in any file they import, including a file loaded with `import()`. A module that the app only ever loads with `import('mikro/ble')` does not count, so the deploy goes through and the `import()` fails on a device without BLE. Check with [`available()`](/api/module#available-specifier) before such an `import()`. `mikro test` skips each test file that imports what the firmware lacks, directly or through the files it imports, and reports it as skipped. In a file that covers several features, guard the tests that need one and load its modules with `import()`:
+
+```ts
+import {available} from 'mikro/module'
+import {describe, test} from 'mikro/test'
+
+describe.runIf(available('mikro/udp'))('udp', () => {
+  test('binds a socket', async () => {
+    const {bind} = await import('mikro/udp')
+    // ...
+  })
+})
+```
+
+List the feature in `features` when the app cannot do without it:
 
 ```ts
 import {defineConfig} from 'mikro'
@@ -256,6 +273,8 @@ export default defineConfig({
 })
 ```
 
+`mikro test` stops instead of skipping when the firmware lacks a feature listed here, so a suite can insist on what it covers.
+
 Firmware that predates feature reporting is never checked.
 
 ### `otaConfigSchema` {#otaconfigschema}
@@ -264,7 +283,7 @@ Declares the [`mikro/schema`](/api/schema) schema for operator-editable device c
 
 ### TypeScript presets {#tsconfig-presets}
 
-The types of `mikro/wifi`, `mikro/ble`, `mikro/i2s`, `mikro/matter` and `mikro/http/server` resolve only when the project's `tsconfig.json` grants their feature. Extend the preset for your chip:
+The types of `mikro/wifi`, `mikro/ble`, `mikro/i2s`, `mikro/matter` and `mikro/http/server` resolve only when the project's `tsconfig.json` grants their condition: `mikro:wifi`, `mikro:ble`, `mikro:i2s`, `mikro:matter` and `mikro:ip`. Extend the preset for your chip:
 
 ```json
 {
@@ -274,7 +293,7 @@ The types of `mikro/wifi`, `mikro/ble`, `mikro/i2s`, `mikro/matter` and `mikro/h
 
 There is one preset per chip (`esp32-generic`, `esp32c3-generic`, `esp32c5-generic`, `esp32c6-generic`, `esp32s3-generic`). The bare `mikro/tsconfig` grants every feature. The chip presets grant what the chip's images have, so only the ESP32-C5, ESP32-C6 and ESP32-S3 presets include `mikro/matter`.
 
-The presets grant features through `customConditions`. If your own `tsconfig.json` sets `customConditions`, it replaces the preset's list, so add the conditions you need to it: `mikro:wifi`, `mikro:ble`, `mikro:i2s`, `mikro:matter`. Without them, an import of `mikro/wifi` reports "Cannot find module".
+The presets grant features through `customConditions`. If your own `tsconfig.json` sets `customConditions`, it replaces the preset's list, so add the conditions you need to it: `mikro:wifi`, `mikro:ble`, `mikro:i2s`, `mikro:matter`, `mikro:ip`. Without them, an import of `mikro/wifi` reports "Cannot find module".
 
 ## Simulator options {#sim}
 

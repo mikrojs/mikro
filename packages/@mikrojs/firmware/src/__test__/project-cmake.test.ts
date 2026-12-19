@@ -226,7 +226,7 @@ test.skipIf(!hasCmake())(
     // the OTA check-in reports it
     expect(definitionsOf(vars, 'mik_ota_env.cpp')).toContain(`MIK_FW_VERSION="${version}"`)
     expect(vars.DEFINITIONS).toContain('MIK_BOARD_NAME="acme-sensor-fw"')
-    expect(vars.DEFINITIONS).toContain('MIK_FW_FEATURES="wifi,i2s"')
+    expect(vars.DEFINITIONS).toContain('MIK_FW_FEATURES="ip,i2s,neopixel,wifi"')
     expect(existsSync(vars.QUICKJS_CMAKE ?? '')).toBe(true)
     // firmware.json next to flasher_args.json: what the image is, for tools
     // that read it without a device
@@ -235,7 +235,7 @@ test.skipIf(!hasCmake())(
       description: 'ACME sensor node',
       chip: 'esp32c6',
       version,
-      features: ['wifi', 'i2s'],
+      features: ['ip', 'i2s', 'neopixel', 'wifi'],
     })
   },
   30_000,
@@ -283,7 +283,7 @@ test.skipIf(!hasCmake())(
     expect(firmwareJson(join(fixtureDir, 'component-bare'))).toEqual({
       chip: 'esp32c6',
       version,
-      features: ['wifi', 'i2s'],
+      features: ['ip', 'i2s', 'neopixel', 'wifi'],
     })
 
     const unnamed = join(fixtureDir, 'component-unnamed')
@@ -309,7 +309,7 @@ test.skipIf(!hasCmake())(
       description: 'LILYGO T-Display, 1.14" \\ ST7789',
       chip: 'esp32c6',
       version,
-      features: ['wifi', 'i2s'],
+      features: ['ip', 'i2s', 'neopixel', 'wifi'],
     })
   },
   30_000,

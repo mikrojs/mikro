@@ -1,7 +1,12 @@
 import {describe, expect, it} from 'vitest'
 
 import type {BuildFeatures, NativeNeeds} from '../build.ts'
-import {agentFeatures, formatFeaturesLine, missingFeaturesError} from '../featureGate.ts'
+import {
+  agentFeatures,
+  deviceFeatures,
+  formatFeaturesLine,
+  missingFeaturesError,
+} from '../featureGate.ts'
 
 function natives(over: Partial<NativeNeeds> = {}): NativeNeeds {
   return {imported: [], optional: [], owners: {}, ...over}
@@ -249,5 +254,37 @@ describe('missingFeaturesError', () => {
         missingFeaturesError(features({natives: natives({optional: ['c6-neo/ring-fx']})}), ready),
       ).toBeUndefined()
     })
+  })
+})
+
+describe('deviceFeatures', () => {
+  it('is undefined for firmware that predates feature reporting', () => {
+    expect(deviceFeatures({})).toBeUndefined()
+  })
+
+  it('adds ip and neopixel below protocol revision 4', () => {
+    expect(deviceFeatures({features: ['wifi'], protocolRev: 3})).toEqual(
+      new Set(['wifi', 'ip', 'neopixel']),
+    )
+    expect(deviceFeatures({features: []})).toEqual(new Set(['ip', 'neopixel']))
+  })
+
+  it('takes the list as it is from revision 4', () => {
+    expect(deviceFeatures({features: ['ble'], protocolRev: 4})).toEqual(new Set(['ble']))
+  })
+})
+
+describe('missingFeaturesError with ip', () => {
+  const udp = features({imported: ['ip'], modules: {ip: ['udp']}})
+  const ready = {chip: 'rp2350', board: 'rp2350', features: ['ble'], natives: []}
+
+  it('refuses mikro/udp on firmware without ip', () => {
+    expect(missingFeaturesError(udp, {...ready, protocolRev: 4})).toContain(
+      '  - ip: imported as mikro/udp',
+    )
+  })
+
+  it('lets mikro/udp through on older firmware, which has ip without listing it', () => {
+    expect(missingFeaturesError(udp, {...ready, protocolRev: 2})).toBeUndefined()
   })
 })
