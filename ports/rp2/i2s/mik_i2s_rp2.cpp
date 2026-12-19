@@ -14,6 +14,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
+#include "gpio/rp2_gpio.h"
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
 #include "hardware/gpio.h"
@@ -527,10 +528,8 @@ static JSValue js_i2s(JSContext* ctx, JSValue this_val, int argc, JSValue* argv)
     /* dout and din are -1 when absent. */
     const int32_t pins[] = {bclk, ws, dout >= 0 ? dout : 0, din >= 0 ? din : 0};
     for (int32_t pin : pins) {
-        if (pin < 0 || pin >= static_cast<int32_t>(NUM_BANK0_GPIOS)) {
-            return mik__result_err_named(ctx, "InvalidGpio", "GPIO %d does not exist on %s",
-                                         static_cast<int>(pin), chip);
-        }
+        JSValue bad_gpio = mik__gpio_rp2_check(ctx, static_cast<int>(pin));
+        if (!JS_IsUndefined(bad_gpio)) return bad_gpio;
     }
     if (ws != bclk + 1) {
         return mik__result_err_named(ctx, "InvalidGpio",

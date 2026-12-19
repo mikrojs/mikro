@@ -86,7 +86,7 @@ The device name advertised in the GAP packet and exposed via the GATT Device Nam
 readonly address: string
 ```
 
-The device's BLE MAC address in canonical `"aa:bb:cc:dd:ee:ff"` form. Read from efuse, does not require the BLE stack to be initialized.
+The device's BLE MAC address in canonical `"aa:bb:cc:dd:ee:ff"` form. Does not require the BLE stack to be initialized. On ESP32 it is read from efuse; on the Pico 2 W it is a static random address derived from the board's unique ID.
 
 ### ble.txPower
 
@@ -94,7 +94,7 @@ The device's BLE MAC address in canonical `"aa:bb:cc:dd:ee:ff"` form. Read from 
 txPower: number
 ```
 
-Radio transmit power in dBm. Range depends on the chip (typically -24 to +9 on ESP32 family).
+Radio transmit power in dBm. Range depends on the chip (typically -24 to +9 on ESP32 family). Not supported on the Pico 2 W: it reads 0 and writes are ignored.
 
 ### ble.stop()
 
@@ -102,7 +102,7 @@ Radio transmit power in dBm. Range depends on the chip (typically -24 to +9 on E
 stop(): Result<void, BleError>
 ```
 
-Tears down the BLE stack: disconnects any active centrals, stops advertising, unregisters the GATT table, disables the BT controller, and reclaims all BLE-related RAM. The next BLE call re-initializes from scratch. Idempotent.
+Tears down the BLE stack: disconnects any active centrals, stops advertising, unregisters the GATT table, disables the BT controller, and reclaims all BLE-related RAM. The next BLE call re-initializes from scratch. Idempotent. On the Pico 2 W, NimBLE's buffers are static and its task stays, so only the GATT table and the controller are released.
 
 ## Advertising
 

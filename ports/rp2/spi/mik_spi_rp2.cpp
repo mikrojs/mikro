@@ -7,6 +7,7 @@
  * bytes in modes 0 and 2.
  */
 
+#include "gpio/rp2_gpio.h"
 #include "hardware/clocks.h"
 #include "hardware/gpio.h"
 #include "hardware/spi.h"
@@ -49,9 +50,8 @@ static MIKSPIState* mik__spi_get(JSContext* ctx, JSValue this_val) {
 static JSValue mik__spi_check_gpio(JSContext* ctx, int gpio, int host, int role) {
     const char* chip = MIK_GetPlatform()->get_chip_name();
     if (gpio == -1) return JS_UNDEFINED;
-    if (gpio < 0 || gpio >= static_cast<int>(NUM_BANK0_GPIOS))
-        return mik__result_err_named(ctx, "InvalidGpio", "GPIO %d does not exist on %s", gpio,
-                                     chip);
+    JSValue bad_gpio = mik__gpio_rp2_check(ctx, gpio);
+    if (!JS_IsUndefined(bad_gpio)) return bad_gpio;
     const int gpio_host = (gpio >> 3) & 1;
     const int gpio_role = gpio & 3;
     if (role != -1 && (gpio_host != host || gpio_role != role))

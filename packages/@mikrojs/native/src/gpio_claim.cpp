@@ -8,7 +8,8 @@
 /* Runtime-wide exclusive GPIO pin claims. Only touched from the JS task, so no
  * locking. Owners are static strings, so the table never frees anything. */
 
-#define MIK__GPIO_MAX 64
+/* 72: the RP2 port maps the Pico 2 W radio's GPIOs to 64 and up. */
+#define MIK__GPIO_MAX 72
 
 static const char* s_owner[MIK__GPIO_MAX] = {};
 

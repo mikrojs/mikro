@@ -1,5 +1,6 @@
 /* newlib syscalls and POSIX calls on top of LittleFS. Fds 0-2 stay on pico_stdio,
- * as in the SDK's newlib_interface.c, whose weak syscalls these replace. */
+ * as in the SDK's newlib_interface.c, whose weak syscalls these replace. With
+ * lwIP in the build, socket fds go to lwIP. */
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -8,6 +9,7 @@
 
 #include <atomic>
 #include <cerrno>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -16,6 +18,9 @@
 #include "pico/time.h"
 #include "rp2_fs.h"
 #include "rp2_fs_internal.h"
+#if CYW43_LWIP
+#include "lwip/sockets.h"
+#endif
 
 static_assert(O_RDONLY + 1 == LFS_O_RDONLY && O_WRONLY + 1 == LFS_O_WRONLY &&
               O_RDWR + 1 == LFS_O_RDWR);
@@ -39,11 +44,19 @@ struct DIR {
     struct dirent entry;
 };
 
-/* ── Fd ranges. Socket fds, when they come, get their range here. ─── */
+/* ── Fd ranges: stdio, files, then lwIP sockets ───────────────────── */
 
 static bool is_stdio(int fd) {
     return fd >= 0 && fd < kFdBase;
 }
+
+#if CYW43_LWIP
+static_assert(kFdBase + kMaxFiles <= LWIP_SOCKET_OFFSET);
+
+static bool is_socket(int fd) {
+    return fd >= LWIP_SOCKET_OFFSET;
+}
+#endif
 
 static lfs_file_t* file_from_fd(int fd) {
     if (fd < kFdBase || fd >= kFdBase + kMaxFiles || !files[fd - kFdBase].used.test()) {
@@ -136,6 +149,11 @@ int _open(const char* path, int flags, ...) {
 }
 
 int _close(int fd) {
+#if CYW43_LWIP
+    if (is_socket(fd)) {
+        return closesocket(fd);
+    }
+#endif
     lfs_file_t* file = file_from_fd(fd);
     if (!file) {
         return -1;
@@ -150,6 +168,11 @@ int _read(int fd, void* buf, size_t len) {
         return stdio_get_until(static_cast<char*>(buf), static_cast<int>(len),
                                at_the_end_of_time);
     }
+#if CYW43_LWIP
+    if (is_socket(fd)) {
+        return static_cast<int>(lwip_read(fd, buf, len));
+    }
+#endif
     lfs_file_t* file = file_from_fd(fd);
     if (!file) {
         return -1;
@@ -163,6 +186,11 @@ int _write(int fd, const void* buf, size_t len) {
         stdio_put_string(static_cast<const char*>(buf), static_cast<int>(len), false, true);
         return static_cast<int>(len);
     }
+#if CYW43_LWIP
+    if (is_socket(fd)) {
+        return static_cast<int>(lwip_write(fd, buf, len));
+    }
+#endif
     lfs_file_t* file = file_from_fd(fd);
     if (!file) {
         return -1;
@@ -257,6 +285,21 @@ int mkdir(const char* path, mode_t mode) {
 int rmdir(const char* path) {
     return remove_entry(path, true);
 }
+
+#if CYW43_LWIP
+/* newlib's fcntl only sets ENOSYS. Sockets take F_GETFL/F_SETFL (O_NONBLOCK). */
+int fcntl(int fd, int cmd, ...) {
+    va_list ap;
+    va_start(ap, cmd);
+    int arg = va_arg(ap, int);
+    va_end(ap);
+    if (is_socket(fd)) {
+        return lwip_fcntl(fd, cmd, arg);
+    }
+    errno = ENOSYS;
+    return -1;
+}
+#endif
 
 int fsync(int fd) {
     if (is_stdio(fd)) {

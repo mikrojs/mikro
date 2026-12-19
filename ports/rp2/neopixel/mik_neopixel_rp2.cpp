@@ -9,6 +9,7 @@
 
 #include <cstring>
 
+#include "gpio/rp2_gpio.h"
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
 #include "hardware/gpio.h"
@@ -118,9 +119,8 @@ static JSValue js_neopixel(JSContext* ctx, JSValue this_val, int argc, JSValue* 
     if (num_leds <= 0 || num_leds > MIK_NEOPIXEL_MAX_LEDS)
         return mik__result_err_named(ctx, "InvalidParam", "count must be 1 to %d, got %d",
                                      MIK_NEOPIXEL_MAX_LEDS, num_leds);
-    if (gpio < 0 || gpio >= static_cast<int>(NUM_BANK0_GPIOS))
-        return mik__result_err_named(ctx, "InvalidGpio", "GPIO %d does not exist on %s", gpio,
-                                     MIK_GetPlatform()->get_chip_name());
+    JSValue bad_gpio = mik__gpio_rp2_check(ctx, gpio);
+    if (!JS_IsUndefined(bad_gpio)) return bad_gpio;
     const int gpios[] = {gpio};
     JSValue claim_failed = MIK_ClaimGpios(ctx, gpios, 1, "NeoPixel");
     if (!JS_IsUndefined(claim_failed)) return claim_failed;

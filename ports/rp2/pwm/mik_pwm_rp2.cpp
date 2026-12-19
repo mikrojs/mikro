@@ -7,6 +7,7 @@
 
 #include <cmath>
 
+#include "gpio/rp2_gpio.h"
 #include "hardware/clocks.h"
 #include "hardware/gpio.h"
 #include "hardware/pwm.h"
@@ -204,9 +205,8 @@ static JSValue js_pwm(JSContext* ctx, JSValue this_val, int argc, JSValue* argv)
     JSValue invalid = mik__pwm_check_freq(ctx, freq);
     if (JS_IsUndefined(invalid)) invalid = mik__pwm_check_duty(ctx, "duty", duty);
     if (!JS_IsUndefined(invalid)) return invalid;
-    if (gpio < 0 || gpio >= static_cast<int>(NUM_BANK0_GPIOS))
-        return mik__result_err_named(ctx, "InvalidGpio", "GPIO %d does not exist on %s", gpio,
-                                     MIK_GetPlatform()->get_chip_name());
+    JSValue bad_gpio = mik__gpio_rp2_check(ctx, gpio);
+    if (!JS_IsUndefined(bad_gpio)) return bad_gpio;
     const int gpios[] = {gpio};
     JSValue claim_failed = MIK_ClaimGpios(ctx, gpios, 1, "Pwm");
     if (!JS_IsUndefined(claim_failed)) return claim_failed;
