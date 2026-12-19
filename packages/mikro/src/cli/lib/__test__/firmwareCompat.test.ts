@@ -3,6 +3,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {
   checkFirmwareCompat,
+  customFirmwareFix,
   formatAdvisory,
   formatBestEffortWarning,
   formatCustomIncompatibleError,
@@ -146,6 +147,25 @@ describe('formatCustomIncompatibleError', () => {
     expect(msg).to.contain('pnpm mikro flash --build-dir')
     expect(msg).to.contain('pnpm mikro flash --force')
     expect(msg).not.to.contain('to update device')
+  })
+
+  it('advises a UF2 build and mikro flash for an RP2 board, not ESP-IDF', () => {
+    const result = checkFirmwareCompat('99.0.0')
+    const msg = formatCustomIncompatibleError(result, 'acme-pico-fw', 'pnpm', 'rp2350')
+    expect(msg).to.contain('pnpm mikro flash --build-dir <build folder or .uf2>')
+    expect(msg).not.to.contain('idf build flash')
+    expect(formatCustomIncompatibleError(result, 'acme', 'pnpm', 'esp32c6')).to.contain(
+      'pnpm mikro idf build flash',
+    )
+  })
+})
+
+describe('customFirmwareFix', () => {
+  it('names the build to flash for the chip family', () => {
+    expect(customFirmwareFix('rp2350')).not.to.contain('idf')
+    expect(customFirmwareFix('rp2350')).to.contain('mikro flash --build-dir <build folder or .uf2>')
+    expect(customFirmwareFix('esp32c6')).to.contain('mikro idf build flash')
+    expect(customFirmwareFix(undefined)).to.contain('mikro idf build flash')
   })
 })
 

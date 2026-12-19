@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 
 set(PICO_BOARD pico2_w CACHE STRING "")
+# A release build names itself after its generic board (mikro fw build sets
+# these); anything else reports a custom name, so the CLI never reflashes it.
+set(MIKROJS_BOARD_NAME "@mikrojs/firmware-rp2-dev" CACHE STRING "")
+set(MIKROJS_BOARD_DESCRIPTION "" CACHE STRING "")
 include(pico_sdk_import.cmake)
 
 project(mikrojs_rp2 C CXX ASM)
@@ -55,8 +59,8 @@ if(NOT _MIK_RP2_MODULES_RESULT EQUAL 0)
 endif()
 string(JSON _MIK_RP2_MODULES GET "${_MIK_RP2_LISTS}" bytecode)
 string(JSON _MIK_RP2_NEEDS GET "${_MIK_RP2_LISTS}" needs)
-string(JSON _MIK_RP2_FEATURES GET "${_MIK_RP2_LISTS}" features)
-string(REPLACE ";" "," _MIK_RP2_FEATURES "${_MIK_RP2_FEATURES}")
+string(JSON _MIK_RP2_FEATURE_LIST GET "${_MIK_RP2_LISTS}" features)
+string(REPLACE ";" "," _MIK_RP2_FEATURES "${_MIK_RP2_FEATURE_LIST}")
 # esbuild resolves from the working directory, so run inside the workspace package.
 mikrojs_generate_bytecode(
     RUNTIME_DIR "${MIKROJS_RUNTIME_DIR}"
@@ -190,8 +194,7 @@ target_compile_definitions(mikrojs_rp2 PRIVATE
     PICO_STDIO_USB_ENABLE_RESET_VIA_VENDOR_INTERFACE=1
     PICO_STDIO_USB_ENABLE_RESET_VIA_BAUD_RATE=1
     PICO_STDIO_USB_RESET_INTERFACE_SUPPORT_MS_OS_20_DESCRIPTOR=0
-    # Not a <chip>-generic name, so the CLI treats the build as custom firmware.
-    "MIK_BOARD_NAME=\"@mikrojs/firmware-rp2-dev\""
+    "MIK_BOARD_NAME=\"${MIKROJS_BOARD_NAME}\""
     "MIK_FW_VERSION=\"${_MIK_VERSION}\""
     "MIK_FW_FEATURES=\"${_MIK_RP2_FEATURES}\""
     # newlib has no <endian.h>; <sys/endian.h> provides htobe*/be*toh.
@@ -212,6 +215,62 @@ else()
     # The native HTTP hooks the OTA client links against, as stubs.
     target_sources(mikrojs_rp2 PRIVATE mik_http_rp2.cpp)
 endif()
+
+# firmware.json: what the image is, for the tools that read it without a
+# device (mikro flash, mikro fw build and check), as on ESP32.
+set(_MIK_FW_JSON "{\"name\": \"${MIKROJS_BOARD_NAME}\", ")
+if(NOT MIKROJS_BOARD_DESCRIPTION STREQUAL "")
+    # Free text: escape it for JSON, on one line.
+    string(REPLACE "\\" "\\\\" _MIK_DESCRIPTION "${MIKROJS_BOARD_DESCRIPTION}")
+    string(REPLACE "\"" "\\\"" _MIK_DESCRIPTION "${_MIK_DESCRIPTION}")
+    string(REGEX REPLACE "[\r\n\t]+" " " _MIK_DESCRIPTION "${_MIK_DESCRIPTION}")
+    string(APPEND _MIK_FW_JSON "\"description\": \"${_MIK_DESCRIPTION}\", ")
+endif()
+set(_MIK_FEATURES_JSON "")
+foreach(_mik_feature IN LISTS _MIK_RP2_FEATURE_LIST)
+    if(NOT _MIK_FEATURES_JSON STREQUAL "")
+        string(APPEND _MIK_FEATURES_JSON ", ")
+    endif()
+    string(APPEND _MIK_FEATURES_JSON "\"${_mik_feature}\"")
+endforeach()
+string(APPEND _MIK_FW_JSON "\"chip\": \"rp2350\", \"version\": \"${_MIK_VERSION}\", "
+    "\"features\": [${_MIK_FEATURES_JSON}]}\n")
+file(WRITE "${CMAKE_BINARY_DIR}/firmware.json" "${_MIK_FW_JSON}")
+
+# The notices a published image carries (see README "Licences"), copied to
+# licenses/ in the build directory.
+set(_MIK_LICENSES
+    "mikrojs=${CMAKE_CURRENT_SOURCE_DIR}/../../LICENSE"
+    "pico-sdk=${PICO_SDK_PATH}/LICENSE.TXT"
+    "tinyusb=${PICO_SDK_PATH}/lib/tinyusb/LICENSE"
+    "freertos=${CMAKE_CURRENT_SOURCE_DIR}/deps/FreeRTOS-Kernel/LICENSE.md"
+    "littlefs=${CMAKE_CURRENT_SOURCE_DIR}/deps/littlefs/LICENSE.md"
+    "quickjs-ng=${CMAKE_CURRENT_SOURCE_DIR}/../../packages/@mikrojs/quickjs/deps/quickjs/LICENSE"
+    "nanocbor=${MIKROJS_NANOCBOR_DIR}/LICENSE"
+    "miniz=${CMAKE_CURRENT_SOURCE_DIR}/boot/miniz/LICENSE"
+    # The I2S PIO programs come from MicroPython's rp2 port.
+    "micropython=${CMAKE_CURRENT_SOURCE_DIR}/i2s/LICENSE"
+)
+if(PICO_CYW43_SUPPORTED)
+    list(APPEND _MIK_LICENSES
+        # LICENSE.RP also covers the CYW43439 firmware the driver loads.
+        "cyw43-driver=${PICO_SDK_PATH}/lib/cyw43-driver/LICENSE"
+        "cyw43-driver-rp=${PICO_SDK_PATH}/lib/cyw43-driver/LICENSE.RP"
+        "lwip=${PICO_SDK_PATH}/lib/lwip/COPYING"
+        "mbedtls=${PICO_SDK_PATH}/lib/mbedtls/LICENSE"
+        "dhcpserver=${CMAKE_CURRENT_SOURCE_DIR}/wifi/dhcpserver/LICENSE"
+        "nimble=${CMAKE_CURRENT_SOURCE_DIR}/deps/mynewt-nimble/LICENSE"
+        "nimble-notice=${CMAKE_CURRENT_SOURCE_DIR}/deps/mynewt-nimble/NOTICE"
+    )
+    file(WRITE "${CMAKE_BINARY_DIR}/licenses/mozilla-ca-roots.txt"
+        "The root certificates in the image are from Mozilla's CA certificate store,\n"
+        "under the Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).\n"
+        "Source: https://curl.se/ca/cacert.pem, converted by ports/rp2/http/gen-ca-roots.js.\n")
+endif()
+foreach(_entry IN LISTS _MIK_LICENSES)
+    string(REGEX MATCH "^([^=]+)=(.*)$" _ "${_entry}")
+    configure_file("${CMAKE_MATCH_2}" "${CMAKE_BINARY_DIR}/licenses/${CMAKE_MATCH_1}.txt" COPYONLY)
+endforeach()
 
 # USB carries only the device protocol; SDK output goes to UART0.
 pico_enable_stdio_usb(mikrojs_rp2 0)

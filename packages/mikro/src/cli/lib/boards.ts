@@ -2,7 +2,7 @@ import {existsSync, readFileSync, statSync} from 'node:fs'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 
-import {chips} from '@mikrojs/firmware'
+import {chipFamily, chips, UF2_FILE} from '@mikrojs/firmware'
 import {
   type BoardImage,
   type BoardProblem,
@@ -56,6 +56,9 @@ function boardSuffix(key: string, image?: string): string {
 export function boardBuildDir(packageDir: string, key: string, image?: string): string {
   return path.join(packageDir, '.mikro', `build-fw${boardSuffix(key, image)}`)
 }
+
+/** The file an RP2 build writes the UF2 to, named after ports/rp2's `project()`. */
+export const RP2_BUILT_UF2 = 'mikrojs_rp2.uf2'
 
 /** The firmware project `mikro fw build` generates for a board or one of
  *  its images: `.mikro/fw`, `.mikro/fw-t-display`, `.mikro/fw-t-display+no-ble`. */
@@ -118,15 +121,24 @@ function fromGeneric(
   return {ok: true, value: onGenericImage(image, board.name, board)}
 }
 
-/** The generic `<chip>-generic` boards, one per supported chip, with the image
- *  mikro ships for it when it has one. */
+/** The RP2 generic boards: an RP2 chip has one per board, as the Pico 2 W's
+ *  image drives a radio on pins that are ordinary GPIOs on other boards. */
+const RP2_GENERIC = [
+  {name: 'pico2', chip: 'rp2350', description: 'Raspberry Pi Pico 2'},
+  {name: 'pico2w', chip: 'rp2350', description: 'Raspberry Pi Pico 2 W'},
+]
+
+/** The generic boards: `<chip>-generic` for each ESP32 chip and the RP2
+ *  boards, with the image mikro ships for each when it has one. */
 export function bundledBoards(): BoardInfo[] {
   const {boards} = bundledImages()
-  return chips.map((chip) => {
-    const image = boards.find((b) => b.name === `${chip}-generic` && b.chip === chip)
-    return image
-      ? fromImage(image, true)
-      : {name: `${chip}-generic`, chip, description: `Generic ${chip} board`, bundled: true}
+  const generic = [
+    ...chips.map((chip) => ({name: `${chip}-generic`, chip, description: `Generic ${chip} board`})),
+    ...RP2_GENERIC,
+  ]
+  return generic.map((board) => {
+    const image = boards.find((b) => b.name === board.name && b.chip === board.chip)
+    return image ? fromImage(image, true) : {...board, bundled: true}
   })
 }
 
@@ -198,9 +210,10 @@ function appFile(imageDir: string): string | undefined {
 export function staleImage(board: BoardInfo): string | undefined {
   const {dir, buildDir} = board
   if (dir === undefined || buildDir === undefined) return undefined
-  const app = appFile(dir)
+  const rp2 = chipFamily(board.chip) === 'rp2'
+  const app = rp2 ? UF2_FILE : appFile(dir)
   if (app === undefined) return undefined
-  const built = path.join(buildDir, app)
+  const built = path.join(buildDir, rp2 ? RP2_BUILT_UF2 : app)
   const image = path.join(dir, app)
   if (!existsSync(built) || !existsSync(image)) return undefined
   if (statSync(built).mtimeMs <= statSync(image).mtimeMs) return undefined

@@ -6,10 +6,11 @@
  *
  * The image folder holds what `mikro fw build` copies out of a build:
  * firmware.json (written by the mikrojs component's CMake), flasher_args.json
- * and the files it lists. When the image folder is `full/`, the board's other
- * images (`no-ble`) sit in folders beside it, one image per folder, each with
- * a firmware.json of its own. A board names itself: the name in firmware.json is
- * the name its firmware reports as sys.board.name. A `firmware` target counts
+ * and the files it lists; for an RP2 chip, firmware.json and the UF2 (UF2_FILE).
+ * When the image folder is `full/`, the board's other images (`no-ble`) sit
+ * in folders beside it, one image per folder, each with a firmware.json of its
+ * own. A board names itself: the name in firmware.json is the name its
+ * firmware reports as sys.board.name. A `firmware` target counts
  * as a board only if its firmware.json parses, so another tool's `firmware`
  * condition is reported, not taken for a board.
  *
@@ -23,7 +24,7 @@ import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:
 
 import {array, enumOf, object, optional, type Schema, string, validate} from '@mikrojs/schema'
 
-import {type Chip, CHIPS, chips} from './index.ts'
+import {ALL_CHIPS, type AnyChip, type Chip, chipFamily, CHIPS, UF2_FILE} from './index.ts'
 
 /** A board's image, as its firmware.json describes it. */
 export interface BoardImage {
@@ -86,7 +87,7 @@ const MAX_BOARD_NAME_LENGTH = 63
 const FirmwareJson = object({
   name: string(),
   description: optional(string()),
-  chip: enumOf(chips.map((chip) => ({value: chip}))),
+  chip: enumOf(ALL_CHIPS.map((chip) => ({value: chip}))),
   version: string(),
   features: optional(array(string())),
 })
@@ -432,6 +433,14 @@ export function checkBoardPackage(packageDir: string): BoardProblem[] {
     }
     const full = board.fullBuilt === false ? [] : [board.dir]
     for (const dir of [...full, ...(board.images ?? []).map((image) => image.dir)]) {
+      // An RP2 image is its firmware.json and a UF2
+      if (chipFamily(board.chip) === 'rp2') {
+        const uf2 = join(dir, UF2_FILE)
+        if (!existsSync(uf2)) {
+          problems.push({specifier: board.specifier, message: `${uf2} does not exist`})
+        }
+        continue
+      }
       const flasherArgs = join(dir, 'flasher_args.json')
       if (!existsSync(flasherArgs)) {
         problems.push({specifier: board.specifier, message: `${flasherArgs} does not exist`})
@@ -527,7 +536,10 @@ export function sortImageName(name: string): string {
 /** A board in boards.config.ts. Paths are relative to the package. */
 export interface BoardConfig {
   /** The chip the board is built around. */
-  chip: Chip
+  chip: AnyChip
+  /** The Pico SDK board (PICO_BOARD) of an RP2 board: `pico2`, `pico2_w`.
+   *  RP2 boards take none of the ESP-IDF fields below. */
+  picoBoard?: string
   /** The name the firmware reports as sys.board.name. Default: the specifier
    *  of the board's export (`@acme/devboard`, `@acme/boards/t-display`). */
   name?: string
@@ -598,7 +610,9 @@ export interface ConfiguredBoard {
   specifier: string
   name: string
   description?: string
-  chip: Chip
+  chip: AnyChip
+  /** The Pico SDK board of an RP2 board. */
+  picoBoard?: string
   /** Absolute paths. */
   sdkconfig: string[]
   partitions?: string
@@ -640,8 +654,12 @@ export interface ConfiguredImage {
 }
 
 const DEFAULT_DIST = 'dist-fw'
+/** The one package whose boards may be RP2: its builds run in the Mikro.js repository. */
+const RP2_BOARDS_PACKAGE = 'mikro'
+
 const BOARD_KEYS = [
   'chip',
+  'picoBoard',
   'name',
   'description',
   'sdkconfig',
@@ -778,10 +796,43 @@ export function checkBoardsConfig(
     for (const field of Object.keys(board)) {
       if (!BOARD_KEYS.includes(field)) problem(`unknown field "${field}"`)
     }
-    const {chip, sdkconfig, partitions, nativeModules, project, images} = board
-    if (typeof chip !== 'string' || !chips.includes(chip)) {
-      problem(`"chip" must be one of ${chips.join(', ')}`)
+    const {chip, picoBoard, sdkconfig, partitions, nativeModules, project, images} = board
+    if (typeof chip !== 'string' || chipFamily(chip) === undefined) {
+      problem(`"chip" must be one of ${ALL_CHIPS.join(', ')}`)
       continue
+    }
+    // An RP2 board builds ports/rp2 with the Pico SDK: a PICO_BOARD and nothing of ESP-IDF's
+    if (chipFamily(chip) === 'rp2') {
+      // ports/rp2 builds only inside the Mikro.js repository, so only mikro's own boards can be RP2
+      if (pkg.name !== RP2_BOARDS_PACKAGE) {
+        problem(
+          `an ${chip} board builds only from the Mikro.js repository; board packages are ESP32 only`,
+        )
+        continue
+      }
+      if (typeof picoBoard !== 'string' || picoBoard === '') {
+        problem(`an ${chip} board needs "picoBoard", the Pico SDK board (PICO_BOARD), like "pico2"`)
+      }
+      const esp = ['sdkconfig', 'partitions', 'nativeModules', 'project', 'images']
+      for (const field of esp.filter((f) => Object.hasOwn(board, f))) {
+        problem(`an ${chip} board builds with the Pico SDK, not ESP-IDF; leave out "${field}"`)
+      }
+      boards.push({
+        key,
+        specifier,
+        name: boardName,
+        description: boardDescription,
+        chip: chip as AnyChip,
+        ...(typeof picoBoard === 'string' ? {picoBoard} : {}),
+        sdkconfig: [],
+        nativeModules: [],
+        target,
+        boardDir,
+        images: [],
+      })
+      continue
+    } else if (picoBoard !== undefined) {
+      problem(`"picoBoard" is for RP2 boards; leave it out for ${chip}`)
     }
     if (sdkconfig !== undefined && typeof sdkconfig !== 'string' && !isStringArray(sdkconfig)) {
       problem('"sdkconfig" must be a path or a list of paths')
@@ -862,7 +913,7 @@ export function checkBoardsConfig(
       specifier,
       name: boardName,
       description: boardDescription,
-      chip: chip as Chip,
+      chip: chip as AnyChip,
       sdkconfig: (typeof sdkconfig === 'string'
         ? [sdkconfig]
         : isStringArray(sdkconfig)

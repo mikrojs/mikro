@@ -13,7 +13,7 @@ import {displayPath} from '../../lib/displayPath.ts'
 import {UserError} from '../../lib/errorMessage.ts'
 import {readFlasherArgs} from '../../lib/esptool.ts'
 import {formatSize} from '../../lib/formatSize.ts'
-import {imageFiles, writeGenericBoard} from '../../lib/fwImage.ts'
+import {imageFiles, rp2ImageChip, writeGenericBoard} from '../../lib/fwImage.ts'
 import {sha256File} from '../../lib/ota.ts'
 import {buildBoardImages, configuredPackage} from './build.ts'
 import type {args} from './pack.args.ts'
@@ -38,21 +38,24 @@ async function builtName(buildDir: string): Promise<string | undefined> {
 }
 
 /** The image in `dir` packed as `mikro flash --from` reads it: flasher_args.json,
- *  the files it flashes at their paths, and firmware.json. */
+ *  the files it flashes at their paths, and firmware.json (imageFiles). */
 async function packImage(
   dir: string,
   name: string | undefined,
   out: string | undefined,
   image?: string,
 ) {
-  const [flasherArgs, files] = await Promise.all([readFlasherArgs(dir), imageFiles(dir)])
+  const [chip, files] = await Promise.all([
+    rp2ImageChip(dir) ?? readFlasherArgs(dir).then((args) => args.chip),
+    imageFiles(dir),
+  ])
   // Default to the working directory, like `mikro ota pack`, named after the
   // firmware and the chip, then `+no-ble` for one of a board's other images.
-  const archive = `${archiveName(name, flasherArgs.chip)}${image ? `+${image}` : ''}`
+  const archive = `${archiveName(name, chip)}${image ? `+${image}` : ''}`
   const outPath = out ?? pathlib.resolve(`${archive}.tar.gz`)
   await tarCreate({file: outPath, cwd: dir, gzip: {level: 9}, portable: true, noMtime: true}, files)
   const [checksum, info] = await Promise.all([sha256File(outPath), stat(outPath)])
-  return {outPath, chip: flasherArgs.chip, name, checksum, size: info.size}
+  return {outPath, chip, name, checksum, size: info.size}
 }
 
 type Artifact = Awaited<ReturnType<typeof packImage>>

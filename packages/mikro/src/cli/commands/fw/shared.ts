@@ -3,6 +3,7 @@ import {closeSync, openSync} from 'node:fs'
 import {mkdir} from 'node:fs/promises'
 import * as path from 'node:path'
 
+import {chipFamily} from '@mikrojs/firmware'
 import {type ConfiguredBoard, type ConfiguredImage, FULL_IMAGE} from '@mikrojs/firmware/boards'
 import {SerialPort} from 'serialport'
 
@@ -12,6 +13,7 @@ import {boardBuildArgs, writeBoardProject} from '../../lib/boardsConfig.ts'
 import {getCachedChip} from '../../lib/deviceCache.ts'
 import {describeError, UserError} from '../../lib/errorMessage.ts'
 import {pickOne} from '../../lib/pickOne.tsx'
+import {rp2BuildSteps, runCmake, runCmakeAsync} from '../../lib/rp2Build.ts'
 import {firmwareBuildDir, firmwareDefaults, idfArgs, runIdf, runIdfAsync} from '../idf.ts'
 
 /** Build the firmware project in `projectDir` where `mikro idf` builds it,
@@ -40,7 +42,7 @@ export function buildFirmware(
 /** Build a board from boards.config.ts, or one of its images, from the
  *  firmware project generated for it (or the board's own), and return its
  *  build folder; undefined when idf.py failed and the process is exiting with
- *  its code. */
+ *  its code. An RP2 board builds ports/rp2 with cmake instead. */
 export async function buildBoard(
   packageDir: string,
   board: ConfiguredBoard,
@@ -48,6 +50,18 @@ export async function buildBoard(
   jsonOutput: boolean,
   image?: ConfiguredImage,
 ): Promise<string | undefined> {
+  if (chipFamily(board.chip) === 'rp2') {
+    const code = runCmake(
+      rp2BuildSteps(packageDir, board),
+      jsonOutput ? ['inherit', 2, 2] : 'inherit',
+    )
+    if (code !== 0) {
+      if (jsonOutput) agentError(command, `cmake build of ${board.name} exited with code ${code}`)
+      process.exit(code)
+      return undefined
+    }
+    return boardBuildDir(packageDir, board.key)
+  }
   const projectDir =
     board.project ??
     (await writeBoardProject(packageDir, board, image, firmwareDefaults(packageDir, board.chip)))
@@ -64,7 +78,7 @@ export async function buildBoard(
   return boardBuildDir(packageDir, board.key, image?.name)
 }
 
-/** Build a board or one of its images like buildBoard, with idf.py's output
+/** Build a board or one of its images like buildBoard, with the build's output
  *  in a log beside the build folder (`.mikro/build-fw+no-ble.log`) instead of
  *  the terminal, so several can build at once. */
 export async function buildBoardLogged(
@@ -73,17 +87,27 @@ export async function buildBoardLogged(
   image: ConfiguredImage | undefined,
 ): Promise<{buildDir: string; log: string; code: number}> {
   const projectDir =
-    board.project ??
-    (await writeBoardProject(packageDir, board, image, firmwareDefaults(packageDir, board.chip)))
+    chipFamily(board.chip) === 'rp2'
+      ? undefined
+      : (board.project ??
+        (await writeBoardProject(
+          packageDir,
+          board,
+          image,
+          firmwareDefaults(packageDir, board.chip),
+        )))
   const buildDir = boardBuildDir(packageDir, board.key, image?.name)
   const log = `${buildDir}.log`
   await mkdir(path.dirname(log), {recursive: true})
   const fd = openSync(log, 'w')
   try {
-    const code = await runIdfAsync(
-      idfArgs(projectDir, boardBuildArgs(packageDir, board, projectDir, image)),
-      ['ignore', fd, fd],
-    )
+    const code =
+      projectDir === undefined
+        ? await runCmakeAsync(rp2BuildSteps(packageDir, board), ['ignore', fd, fd])
+        : await runIdfAsync(
+            idfArgs(projectDir, boardBuildArgs(packageDir, board, projectDir, image)),
+            ['ignore', fd, fd],
+          )
     return {buildDir, log, code}
   } finally {
     closeSync(fd)

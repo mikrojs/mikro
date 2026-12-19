@@ -111,9 +111,9 @@ mikro flash
 | `--chip CHIP`         | The device chip (for example `esp32c6`). Detected from the connected device if omitted                                                                                                                                                                                                           |
 | `--board BOARD`       | Board name, for example `@acme/devboard` or `esp32c6-generic` (see resolution order below)                                                                                                                                                                                                       |
 | `--features FEATURES` | Flash the leanest of the board's [images](/develop/creating-boards#leaner-images) with these features: comma-separated list (`wifi`, `wifi,ble`), `no-<feature>` for the full image without that feature (`no-ble`, `no-ble+no-wifi`), `min` for the leanest image, or `full` for the full image |
-| `--build-dir DIR`     | Path to a local ESP-IDF build directory                                                                                                                                                                                                                                                          |
+| `--build-dir DIR`     | Path to a local ESP-IDF build directory, or an RP2 build's folder or `.uf2` file                                                                                                                                                                                                                 |
 | `--from URL`          | URL of a `.tar.gz` firmware archive created by [`mikro fw pack`](#mikro-fw-pack), flashed as it is                                                                                                                                                                                               |
-| `--baud BAUD`         | Baud rate for flashing (default: `460800`)                                                                                                                                                                                                                                                       |
+| `--baud BAUD`         | Baud rate for flashing with esptool (default: `460800`)                                                                                                                                                                                                                                          |
 | `-y, --yes`           | Skip confirmation prompt                                                                                                                                                                                                                                                                         |
 | `--force`             | Flash over custom firmware, or when the new partition table moves or shrinks the app filesystem, which erases its files. Skips reading the device first, so it drops the board name on a generic-firmware device and flashes the full image when `--features` is omitted                         |
 
@@ -141,6 +141,20 @@ On a module with more flash than the firmware was built for, generic firmware, b
 
 Reflashing generic firmware or a board package image writes only changed sectors. It skips the bootloader and partition table when the device already has them. When the device runs the same image and version, `mikro flash` writes only the 4 KB sectors that differ. The flash is checked first each time, so a device that holds something else gets the whole file. `--force` skips reading the device and writes the full app image. `--build-dir` and `--from` always write every file.
 
+### RP2350 boards
+
+A Raspberry Pi Pico 2 or Pico 2 W takes a UF2 image, and the two boards need different images: `--board pico2w` for the Pico 2 W, and `--board pico2` for the Pico 2 and other RP2350 boards without a radio. A board that runs Mikro.js keeps the board it reports, so a reflash needs no `--board`.
+
+A board that is already in BOOTSEL mode gets the image copied to its `RP2350` drive. For a running board, `mikro flash` uses [picotool](https://github.com/raspberrypi/picotool) when it is installed, and picotool reboots the board into BOOTSEL mode by itself. Without picotool, or when picotool fails, `mikro flash` reboots the board into BOOTSEL mode over USB and copies the image to the drive that the board mounts. A UF2 flash keeps the app's files and stored settings. `--from` takes an RP2 archive from `mikro fw pack` too. `--baud` is for ESP32 boards only.
+
+A new board has no Mikro.js to reboot it. Hold the BOOTSEL button while you plug it in, then name its board:
+
+```sh
+mikro flash --board pico2w
+```
+
+`mikro erase` on an RP2350 board needs picotool. After an erase, the board waits in BOOTSEL mode, so name its board when you flash it again.
+
 ::: tip
 `--build-dir` and `--from` are mutually exclusive. Use `--build-dir` for firmware you built from source, and `--from` for a shared archive. To flash firmware from another Mikro.js version, install that version of `mikro` and run `mikro flash`.
 :::
@@ -164,7 +178,7 @@ In a firmware project (a folder with a `CMakeLists.txt`), `mikro idf` resolves `
 
 ### mikro fw pack
 
-Build a [custom firmware](/develop/custom-firmware) project and pack it into a `.tar.gz` archive for [`mikro flash --from`](#mikro-flash). The archive contains `flasher_args.json`, the binary files it lists, and `firmware.json`. Run it in the project folder. In a [board package](/develop/creating-boards), it runs `mikro fw build` first and packs each board image. A board that [runs the generic firmware](/develop/creating-boards#boards-on-the-generic-firmware) writes `firmware.json` and no archive because its image ships with `mikro`.
+Build a [custom firmware](/develop/custom-firmware) project and pack it into a `.tar.gz` archive for [`mikro flash --from`](#mikro-flash). The archive contains `flasher_args.json`, the binary files it lists, and `firmware.json`. For an RP2 board it contains `firmware.json` and `mikrojs.uf2`. Run it in the project folder. In a [board package](/develop/creating-boards), it runs `mikro fw build` first and packs each board image. A board that [runs the generic firmware](/develop/creating-boards#boards-on-the-generic-firmware) writes `firmware.json` and no archive because its image ships with `mikro`.
 
 ```sh
 mikro fw pack
@@ -659,10 +673,10 @@ With `--full`, all user-created files and environment variables are also removed
 
 ## mikro erase
 
-Erase all flash on the device, performing a full factory reset.
+Erase all flash on the device, performing a full factory reset. On an RP2350 board, `mikro erase` runs `picotool erase`, so picotool must be installed.
 
 ::: danger Data loss
-Back up any data you need before you run `mikro erase`. This command erases the firmware, your app, environment variables, and all stored files. After erasing, run `mikro flash` and deploy your app again.
+Back up any data you need before you run `mikro erase`. This command erases the firmware, your app, environment variables, and all stored files. After erasing, run `mikro flash` and deploy your app again. An RP2350 board needs its board named: `mikro flash --board <board>`.
 :::
 
 ```sh

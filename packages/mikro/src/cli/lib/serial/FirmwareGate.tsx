@@ -70,6 +70,8 @@ export function FirmwareGate(props: FirmwareGateProps) {
   // board a device on the generic firmware was flashed as, to keep its name
   const deviceFeaturesRef = useRef<string[] | undefined>(undefined)
   const deviceBoardRef = useRef<DeviceBoard | undefined>(undefined)
+  // Its chip and firmware identity: an RP2 board's reflash writes its board's UF2
+  const deviceRef = useRef<{chip?: string; fw?: string}>({})
 
   // Probe compatibility once on mount.
   useEffect(() => {
@@ -83,6 +85,7 @@ export function FirmwareGate(props: FirmwareGateProps) {
           if (cancelled) return
           deviceFeaturesRef.current = ready.features
           deviceBoardRef.current = genericBoardOf(ready)
+          deviceRef.current = {chip: ready.chip ?? undefined, fw: ready.fw}
           if (ready.advisory?.kind === 'incompatible') {
             // Never flash the bundled build over a device reporting custom
             // firmware, not even with --yes: that silently reverts its
@@ -126,6 +129,8 @@ export function FirmwareGate(props: FirmwareGateProps) {
       port: devicePath,
       deviceFeatures: deviceFeaturesRef.current,
       deviceBoard: deviceBoardRef.current,
+      deviceChip: deviceRef.current.chip,
+      deviceFw: deviceRef.current.fw,
       signal: controller.signal,
       onProgress: (message) => {
         if (!cancelled) setState({status: 'flashing', message})

@@ -10,7 +10,7 @@ export const args = command(
     action: constant('flash'),
     buildDir: optional(
       option('--build-dir', string({metavar: 'DIR'}), {
-        description: message`Path to a local ESP-IDF build directory.`,
+        description: message`Path to a local ESP-IDF build directory, or an RP2 build's folder or .uf2 file.`,
       }),
     ),
     from: optional(
@@ -40,7 +40,7 @@ export const args = command(
     ),
     baud: optional(
       option('--baud', string({metavar: 'BAUD'}), {
-        description: message`Baud rate for flashing (default: 460800)`,
+        description: message`Baud rate for flashing with esptool (default: 460800)`,
       }),
     ),
     yes: optional(

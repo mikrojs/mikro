@@ -94,6 +94,20 @@ TEST_CASE("available: a virtual module provides the native a builtin imports" *
     MIK_FreeRuntime(rt);
 }
 
+TEST_CASE("available: mikro/ota/client needs HTTP, mikro/ota does not" *
+          doctest::test_suite("modules")) {
+    auto* rt = MIK_NewRuntime();
+    static const char kStub[] = "export {}\n";
+    /* A build without a network stack still registers the OTA client. */
+    MIK_RegisterVirtualModule(rt, "native:mikro/ota_client", kStub, strlen(kStub));
+    CHECK(check(rt, "'mikro/ota', 'mikro/ota/client'") ==
+          "mikro/ota=true,mikro/ota/client=false");
+    MIK_RegisterVirtualModule(rt, "native:mikro/http", kStub, strlen(kStub));
+    CHECK(check(rt, "'mikro/ota', 'mikro/ota/client'") ==
+          "mikro/ota=true,mikro/ota/client=true");
+    MIK_FreeRuntime(rt);
+}
+
 TEST_CASE("available: a package's native module, without loading it" *
           doctest::test_suite("modules")) {
     mik_module_desc_t desc = {"@acme/sensor", pkg_init, nullptr, nullptr,
