@@ -20,7 +20,7 @@ runs:
 
     - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
       with:
-        runtime: node@24
+        runtime: node@26
         require-lockfile: true
 
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
