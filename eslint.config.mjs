@@ -13,6 +13,7 @@ export default [
     ignores: [
       'esp32/managed_components/**',
       'packages/@mikrojs/quickjs/deps/**',
+      'ports/*/deps/**',
       'packages/@mikrojs/analyze-imports/test/**',
       // Types for plain JS modules, outside any tsconfig project
       'packages/@mikrojs/native/cmake.d.ts',
