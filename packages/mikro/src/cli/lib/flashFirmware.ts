@@ -5,6 +5,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 
 import {getEsptoolPath} from '@mikrojs/esptool'
+import {chipFamily, UF2_FILE} from '@mikrojs/firmware'
 import {boardFileName, FULL_IMAGE, readFirmwareJson} from '@mikrojs/firmware/boards'
 import {lastValueFrom} from 'rxjs'
 
@@ -37,6 +38,9 @@ import {
   PARTITION_TABLE_SIZE,
   userSize,
 } from './partitionTable.ts'
+import {pmFromUserAgent} from './pkgManager.ts'
+import {rp2FlashLines} from './rp2Boards.ts'
+import {flashUf2} from './uf2Flash.ts'
 
 export const DEFAULT_FLASH_BAUD = 460800
 
@@ -72,6 +76,14 @@ export interface FlashPlanOptions {
   /** The firmware the device reports (`fw`) and its version, so a reflash of
    *  the image it runs writes only the sectors that change. */
   deviceFirmware?: {name: string; version: string}
+  /** The chip the device reports over the device protocol. An RP2 chip makes
+   *  the flash a UF2 one, without esptool. */
+  deviceChip?: string
+  /** The firmware identity the device reports (`fw`): for an RP2 board, the
+   *  bundled board it runs, which a reflash keeps. */
+  deviceFw?: string
+  /** esptool-only flags given (`--baud`), which a UF2 flash refuses. */
+  esptoolOnly?: string[]
   /** An automatic reflash after a version mismatch: it keeps the device's
    *  board over the project's dependencies, as nobody asked for another. */
   reflash?: boolean
@@ -89,7 +101,11 @@ export type BoardSource =
   | 'picked'
   | 'detected'
 
-export interface FlashPlan {
+export type FlashPlan = EsptoolPlan | Uf2Plan
+
+/** An ESP32 image, written with esptool. */
+export interface EsptoolPlan {
+  kind: 'esptool'
   esptoolPath: string
   flasherArgs: FlasherArgs
   /** Where the image comes from: a local build, a download, a board
@@ -109,6 +125,22 @@ export interface FlashPlan {
   devicePartitionTable?: Uint8Array
   /** Size of the app filesystem (`user` partition) the firmware will have. */
   filesystemSize?: number
+}
+
+/** An RP2 image, written as a UF2 (uf2Flash.ts). It leaves the app filesystem
+ *  and kv data alone, so the esptool plan's partition checks do not apply. */
+export interface Uf2Plan {
+  kind: 'uf2'
+  uf2: string
+  image: 'build-dir' | 'from' | 'board' | 'bundled'
+  board?: {name: string; source: BoardSource}
+  /** The firmware's name, from the firmware.json of a --from archive. */
+  name?: string
+  chosenImage?: ImageChoice
+  warnings: string[]
+  /** The serial port of the board to flash, when the device on `port` is it.
+   *  None for a board in BOOTSEL mode, or when that device is another chip. */
+  port?: string
 }
 
 /** An image of a board picked by `--features`, or by what the device runs. */
@@ -280,7 +312,7 @@ function unknownBoardError(found: Extract<BoardDiscovery, {kind: 'unknown'}>): U
 function boardForChip(
   boards: BoardInfo[],
   chip: Chip | undefined,
-  opts: FlashPlanOptions,
+  opts: {port?: string; pickBoard?: boolean},
 ): {board: BoardInfo; source: BoardSource} | BoardChoice {
   const {port, pickBoard} = opts
   if (chip === undefined) {
@@ -291,7 +323,7 @@ function boardForChip(
   if (matches.length === 1) return {board: matches[0]!, source: 'chip'}
   if (matches.length === 0) {
     throw new UserError(
-      `None of the installed boards is for the ${chip} on ${port}:\n` +
+      `None of the installed boards is for the ${chip}${port === undefined ? '' : ` on ${port}`}:\n` +
         boards.map((b) => `  ${b.name} (${b.chip})`).join('\n') +
         `\nPass --board ${chip}-generic to flash the generic firmware.`,
     )
@@ -317,7 +349,40 @@ function verifyBoardChip(port: string, board: BoardInfo, detected: Chip | undefi
  * fitted to the device's flash. The firmware of a Mikro.js version ships in
  * that version's mikro package instead, which `mikro flash` flashes.
  */
-async function fromArchive(from: string, opts: FlashPlanOptions): Promise<FlashPlan> {
+async function fromArchive(from: string, opts: FlashPlanOptions): Promise<EsptoolPlan | Uf2Plan> {
+  checkFrom(from, opts)
+  opts.onProgress?.('Resolving esptool…')
+  const esptoolPath = await getEsptoolPath()
+  // For fitToDeviceFlash and assertFilesystemKept, and to name a wrong chip
+  // before esptool does
+  opts.onProgress?.('Reading device flash…')
+  const {device} = await readDeviceFlash(esptoolPath, opts.port)
+  const firmwareDir = await resolveFrom(from, opts.onProgress)
+  const archived = readFirmwareJson(path.join(firmwareDir, 'firmware.json'))
+  const chip = opts.chip ?? device?.chip
+  // No ESP32 answered on the port: the RP2 board is in BOOTSEL mode, or that
+  // port is another device
+  if (archived.ok && isRp2(archived.value.chip) && chip === undefined) {
+    return rp2ArchivePlan(from, firmwareDir, archived.value, opts, {})
+  }
+  if (archived.ok && chip !== undefined && archived.value.chip !== chip) {
+    throw new UserError(
+      `${from} is firmware for ${archived.value.chip}, and the device is an ${chip}.`,
+    )
+  }
+  const flasherArgs = await fitToDeviceFlash(await readFlasherArgs(firmwareDir), device)
+  return withFilesystemSize({
+    kind: 'esptool',
+    esptoolPath,
+    flasherArgs,
+    image: 'from',
+    warnings: [],
+    devicePartitionTable: device?.partitionTable,
+  })
+}
+
+/** The checks of `--from` before the download, for either kind of archive. */
+function checkFrom(from: string, opts: {board?: string; features?: string[]}): void {
   if (!/^https?:\/\//.test(from)) {
     throw new UserError(
       `--from takes the URL of a firmware archive (a .tar.gz, as mikro fw pack writes it), ` +
@@ -330,28 +395,36 @@ async function fromArchive(from: string, opts: FlashPlanOptions): Promise<FlashP
       "--board and --features pick a board's image; --from flashes the archive at that URL as it is.",
     )
   }
-  opts.onProgress?.('Resolving esptool…')
-  const esptoolPath = await getEsptoolPath()
-  // For fitToDeviceFlash and assertFilesystemKept, and to name a wrong chip
-  // before esptool does
-  opts.onProgress?.('Reading device flash…')
-  const {device} = await readDeviceFlash(esptoolPath, opts.port)
-  const firmwareDir = await resolveFrom(from, opts.onProgress)
-  const archived = readFirmwareJson(path.join(firmwareDir, 'firmware.json'))
-  const chip = opts.chip ?? device?.chip
-  if (archived.ok && chip !== undefined && archived.value.chip !== chip) {
+}
+
+/** The plan for an RP2 archive `from`, extracted to `dir`, whose firmware.json
+ *  is `archived`. `target` is the RP2 device to flash, if any. */
+function rp2ArchivePlan(
+  from: string,
+  dir: string,
+  archived: {chip: string; name?: string},
+  opts: Uf2PlanOptions,
+  target: {chip?: string; port?: string},
+): Uf2Plan {
+  const {chip, port} = target
+  if (chip !== undefined && chip !== archived.chip) {
     throw new UserError(
-      `${from} is firmware for ${archived.value.chip}, and the device is an ${chip}.`,
+      `${from} is firmware for ${archived.chip}, and ${deviceOn(port)} is an ${chip}.`,
     )
   }
-  const flasherArgs = await fitToDeviceFlash(await readFlasherArgs(firmwareDir), device)
-  return withFilesystemSize({
-    esptoolPath,
-    flasherArgs,
+  const uf2 = path.join(dir, UF2_FILE)
+  if (!existsSync(uf2)) {
+    throw new UserError(`${from} has no ${UF2_FILE}, so it is not an RP2 archive of mikro fw pack.`)
+  }
+  refuseEsptoolFlags(opts, from)
+  return {
+    kind: 'uf2',
+    uf2,
     image: 'from',
+    ...(archived.name === undefined ? {} : {name: archived.name}),
     warnings: [],
-    devicePartitionTable: device?.partitionTable,
-  })
+    ...(port === undefined ? {} : {port}),
+  }
 }
 
 /** `--features` as a list of features: comma-separated, or joined with `+`
@@ -520,22 +593,245 @@ function builtImage(
   return {dir: image.dir, chosenImage: {name: image.name, source: wanted ? 'features' : 'device'}}
 }
 
+type PlanOptions = FlashPlanOptions & {
+  /** How an explicit `board` was chosen; `flag` unless a picker supplied it. */
+  boardSource?: BoardSource
+}
+
+/** Plan options without a serial port: a blank RP2 board, or one in BOOTSEL
+ *  mode, has none. */
+type Uf2PlanOptions = Omit<PlanOptions, 'port'> & {port?: string}
+
+function isRp2(chip: string | undefined): boolean {
+  return chip !== undefined && chipFamily(chip) === 'rp2'
+}
+
+/** The chip of the device on `port`: `--chip`, else what it reports. */
+function deviceChipOf(opts: Uf2PlanOptions): string | undefined {
+  return opts.chip ?? opts.deviceChip
+}
+
+/** "the device on <port>", or "the device" for a board without a port. */
+function deviceOn(port: string | undefined): string {
+  return port === undefined ? 'the device' : `the device on ${port}`
+}
+
+/** The UF2 a `--build-dir` names: the path itself when it is a .uf2 file, else
+ *  the one .uf2 in the folder. Undefined for an ESP-IDF build. */
+async function buildUf2(buildDir: string): Promise<string | undefined> {
+  if (buildDir.endsWith('.uf2')) return path.resolve(buildDir)
+  const names = await fs.readdir(buildDir).catch((err: unknown) => {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [] as string[]
+    throw err
+  })
+  const images = names.filter((name) => name.endsWith('.uf2'))
+  if (images.length > 1) {
+    throw new UserError(
+      `${buildDir} holds several UF2 images (${images.join(', ')}); pass the one to flash.`,
+    )
+  }
+  return images.length === 1 ? path.resolve(buildDir, images[0]!) : undefined
+}
+
+function refuseEsptoolFlags(opts: Uf2PlanOptions, what: string): void {
+  const flags = opts.esptoolOnly ?? []
+  if (flags.length === 0) return
+  throw new UserError(
+    `${flags.join(', ')} ${flags.length === 1 ? 'is' : 'are'} for esptool, and ${what} is an ` +
+      'RP2 image, written as a UF2. Drop it.',
+  )
+}
+
+/** The plan for `--build-dir` and `--from` when the flash is an RP2 one, else
+ *  undefined. A --from archive is an RP2 one when its firmware.json says so. */
+async function uf2SourcePlan(opts: Uf2PlanOptions): Promise<Uf2Plan | undefined> {
+  const {port, buildDir, from} = opts
+  const chip = deviceChipOf(opts)
+  if (from !== undefined) {
+    // An ESP32, or a device that esptool has to identify: fromArchive's route
+    if (chip === undefined ? port !== undefined : !isRp2(chip)) return undefined
+    checkFrom(from, opts)
+    const dir = await resolveFrom(from, opts.onProgress)
+    const archived = readFirmwareJson(path.join(dir, 'firmware.json'))
+    if (archived.ok && isRp2(archived.value.chip)) {
+      return rp2ArchivePlan(from, dir, archived.value, opts, {chip, port})
+    }
+    // No device and an ESP32 archive: nothing to flash it to
+    if (chip === undefined) return undefined
+    throw new UserError(`${from} is not RP2 firmware, and ${deviceOn(port)} is an ${chip}.`)
+  }
+  if (buildDir === undefined) return undefined
+  const uf2 = await buildUf2(buildDir)
+  if (uf2 === undefined) {
+    if (!isRp2(chip)) return undefined
+    throw new UserError(`${buildDir} has no .uf2 image, and ${deviceOn(port)} is an ${chip}.`)
+  }
+  if (chip !== undefined && !isRp2(chip)) {
+    throw new UserError(`${uf2} is an RP2 image, and ${deviceOn(port)} is an ${chip}.`)
+  }
+  if (opts.features !== undefined) {
+    throw new UserError(
+      '--features picks an image of a board; --build-dir flashes a build as it is.',
+    )
+  }
+  refuseEsptoolFlags(opts, uf2)
+  return {
+    kind: 'uf2',
+    uf2,
+    image: 'build-dir',
+    warnings: [],
+    ...(isRp2(chip) && port !== undefined ? {port} : {}),
+  }
+}
+
+/** The `mikro flash --board` line of each bundled RP2 board, for an error. */
+function rp2BoardHint(): string {
+  return rp2FlashLines(pmFromUserAgent() ?? 'npm')
+    .map((line) => `  ${line}`)
+    .join('\n')
+}
+
+/**
+ * The plan for an RP2 board, or undefined when the flash is an ESP32 one. It is
+ * an RP2 flash when the board found is for an RP2 chip, or when the device
+ * reports one (`deviceChip`, or `--chip`). Without a board named, a device that
+ * reports a bundled RP2 board as its firmware keeps it; a dev build or other
+ * firmware names no board, so `--board` must.
+ */
+function uf2BoardPlan(
+  found: BoardDiscovery,
+  opts: Uf2PlanOptions,
+): Uf2Plan | BoardChoice | undefined {
+  const {port} = opts
+  const chip = deviceChipOf(opts)
+  const rp2Device = isRp2(chip)
+  let resolved: {board: BoardInfo; source: BoardSource}
+  if (found.kind === 'board') {
+    if (!isRp2(found.board.chip)) {
+      if (!rp2Device) return undefined
+      throw new UserError(
+        `${found.board.name} is an ${found.board.chip} board; ${deviceOn(port)} is an ${chip}. ` +
+          `Flash it with one of:\n${rp2BoardHint()}`,
+      )
+    }
+    resolved = {board: found.board, source: found.source}
+  } else if (!rp2Device) {
+    return undefined
+  } else if (found.kind === 'unknown') {
+    throw unknownBoardError(found)
+  } else if (found.kind === 'choose') {
+    const chosen = boardForChip(found.boards, chip, opts)
+    if ('choose' in chosen) return chosen
+    resolved = chosen
+  } else {
+    const board = bundledBoards().find((b) => b.name === opts.deviceFw && b.chip === chip)
+    if (board === undefined) {
+      throw new UserError(
+        `Cannot tell which ${chip} board ${deviceOn(port)} is` +
+          (opts.deviceFw === undefined ? '' : ` (it runs ${opts.deviceFw})`) +
+          `. Flash it with one of:\n${rp2BoardHint()}\nor set board: '<name>' in mikro.config.ts.`,
+      )
+    }
+    resolved = {board, source: 'device'}
+  }
+
+  const {board, source} = resolved
+  // A named RP2 board and a device of another chip: that device is not the
+  // board, which is in BOOTSEL mode, so the flash leaves the device alone
+  if (opts.chip !== undefined && opts.chip !== board.chip) {
+    throw new UserError(
+      `${board.name} is an ${board.chip} board, but --chip is ${opts.chip}. ` +
+        `Drop --chip, or pass a board for that chip.`,
+    )
+  }
+  if (rp2Device && chip !== board.chip) {
+    throw new UserError(`${board.name} is an ${board.chip} board; ${deviceOn(port)} is an ${chip}.`)
+  }
+  if (board.firmware !== undefined) {
+    throw new UserError(
+      `${board.name} runs ${board.firmware}, and a board's name cannot be written into an RP2 ` +
+        `image. Flash it with --board ${board.firmware}.`,
+    )
+  }
+  if (board.dir === undefined) {
+    throw new UserError(
+      `No bundled firmware for ${board.name}. Build ports/rp2 and flash it with ` +
+        '--build-dir <build folder>.',
+    )
+  }
+  refuseEsptoolFlags(opts, board.name)
+  const {dir, chosenImage} = chooseImage(
+    {...board, dir: board.dir},
+    opts.features,
+    opts.deviceFeatures,
+  )
+  const uf2 = path.join(dir, UF2_FILE)
+  if (!existsSync(uf2)) {
+    throw new UserError(
+      `The image of ${board.name} in ${dir} is incomplete: ${UF2_FILE} is missing. ` +
+        'Run `mikro fw build` in its package.',
+    )
+  }
+  const warnings = [...found.warnings]
+  // Like the board name of an ESP device: a Pico 2 W image and a Pico 2 one
+  // drive different pins
+  const {deviceFw} = opts
+  if (rp2Device && deviceFw !== undefined && deviceFw !== board.name) {
+    if (bundledBoards().some((b) => b.name === deviceFw)) {
+      warnings.push(`The device runs ${deviceFw}, which this replaces with ${board.name}.`)
+    }
+  }
+  return {
+    kind: 'uf2',
+    uf2,
+    image: board.bundled ? 'bundled' : 'board',
+    board: {name: board.name, source},
+    ...(chosenImage ? {chosenImage} : {}),
+    warnings,
+    ...(rp2Device && port !== undefined ? {port} : {}),
+  }
+}
+
+function discoverBoardFor(opts: Uf2PlanOptions): Promise<BoardDiscovery> {
+  return discoverBoard(
+    opts.board,
+    opts.configBoard,
+    opts.boardSource ?? 'flag',
+    opts.deviceBoard && {board: opts.deviceBoard, first: opts.reflash === true},
+  )
+}
+
+/**
+ * The plan for an RP2 flash, or undefined when the flash is an ESP32 one. It
+ * needs no serial port, so `mikro flash` plans a blank board, or one in
+ * BOOTSEL mode, with it. resolveFlashPlan routes the same way.
+ */
+export async function resolveUf2Plan(
+  opts: Uf2PlanOptions,
+): Promise<Uf2Plan | BoardChoice | undefined> {
+  if (opts.buildDir !== undefined || opts.from !== undefined) return uf2SourcePlan(opts)
+  const found = await discoverBoardFor(opts)
+  if (found.kind === 'unknown') throw unknownBoardError(found)
+  return uf2BoardPlan(found, opts)
+}
+
 /**
  * Resolve everything needed to flash, without running esptool: the esptool
  * binary plus the per-chip flasher arguments (firmware files, flash mode,
- * etc.). Mirrors the source modes of `mikro flash`:
- *   - `buildDir`: a local ESP-IDF build
+ * etc.), or for an RP2 board the UF2 to write (resolveUf2Plan). Mirrors the
+ * source modes of `mikro flash`:
+ *   - `buildDir`: a local ESP-IDF build, or an RP2 build's UF2
  *   - `from`: a firmware archive, downloaded from its URL
  *   - neither: the image the board package ships, or else the generic
  *     prebuilt bundled with this CLI version
  */
-export async function resolveFlashPlan(
-  opts: FlashPlanOptions & {
-    /** How an explicit `board` was chosen; `flag` unless a picker supplied it. */
-    boardSource?: BoardSource
-  },
-): Promise<FlashPlan | BoardChoice> {
-  const {port, buildDir, from, board: boardFlag, configBoard, chip, onProgress} = opts
+export async function resolveFlashPlan(opts: PlanOptions): Promise<FlashPlan | BoardChoice> {
+  const {port, buildDir, from, chip, onProgress} = opts
+
+  if (buildDir !== undefined || from !== undefined) {
+    const uf2 = await uf2SourcePlan(opts)
+    if (uf2 !== undefined) return uf2
+  }
 
   if (buildDir) {
     if (opts.features !== undefined) {
@@ -552,6 +848,7 @@ export async function resolveFlashPlan(
     onProgress?.('Reading device flash…')
     const {device} = await readDeviceFlash(esptoolPath, port)
     return withFilesystemSize({
+      kind: 'esptool',
       esptoolPath,
       flasherArgs,
       image: 'build-dir',
@@ -562,16 +859,14 @@ export async function resolveFlashPlan(
 
   if (from !== undefined) return fromArchive(from, opts)
 
-  onProgress?.('Resolving esptool…')
-  const esptoolPath = await getEsptoolPath()
-  const found = await discoverBoard(
-    boardFlag,
-    configBoard,
-    opts.boardSource ?? 'flag',
-    opts.deviceBoard && {board: opts.deviceBoard, first: opts.reflash === true},
-  )
+  const found = await discoverBoardFor(opts)
+  // An RP2 board or device never reaches esptool
+  const uf2 = uf2BoardPlan(found, opts)
+  if (uf2 !== undefined) return uf2
   const warnings = [...found.warnings]
   if (found.kind === 'unknown') throw unknownBoardError(found)
+  onProgress?.('Resolving esptool…')
+  const esptoolPath = await getEsptoolPath()
   // One esptool session gives the chip, the partition table for
   // assertFilesystemKept, and the flash size for fitToDeviceFlash.
   onProgress?.(chip ? 'Reading device flash…' : 'Detecting chip…')
@@ -649,6 +944,7 @@ export async function resolveFlashPlan(
   const stale = staleImage(resolved.board)
   if (stale) warnings.push(stale)
   return withFilesystemSize({
+    kind: 'esptool',
     esptoolPath,
     flasherArgs,
     image: resolved.board.bundled ? 'bundled' : 'board',
@@ -785,7 +1081,7 @@ async function writeNamedCopy(
   return {ok: true}
 }
 
-async function withFilesystemSize(plan: FlashPlan): Promise<FlashPlan> {
+async function withFilesystemSize(plan: EsptoolPlan): Promise<EsptoolPlan> {
   const table = plan.flasherArgs.files.find((f) => f.address === PARTITION_TABLE_OFFSET)
   if (!table) return plan
   const next = await fs.readFile(table.filename)
@@ -797,7 +1093,7 @@ async function withFilesystemSize(plan: FlashPlan): Promise<FlashPlan> {
 
 /** Write a blank NVS when the new partition table moves or resizes it, so
  *  every layout change starts with empty settings rather than leftovers. */
-async function withNvsErased(plan: FlashPlan, next: Uint8Array): Promise<FlashPlan> {
+async function withNvsErased(plan: EsptoolPlan, next: Uint8Array): Promise<EsptoolPlan> {
   const nvs = plan.devicePartitionTable && nvsChange(plan.devicePartitionTable, next)
   if (!nvs) return plan
   return withBlank(
@@ -813,7 +1109,7 @@ const SUPERBLOCKS_SIZE = 0x2000
 /** Blank the start of the new `user` partition when the table moves or
  *  shrinks the device's: whatever an earlier layout left there could mount as
  *  a corrupt filesystem, while a blank one makes the firmware format it. */
-async function withFilesystemErased(plan: FlashPlan, next: Uint8Array): Promise<FlashPlan> {
+async function withFilesystemErased(plan: EsptoolPlan, next: Uint8Array): Promise<EsptoolPlan> {
   const loss = plan.devicePartitionTable && filesystemLoss(plan.devicePartitionTable, next)
   if (!loss?.to) return plan
   const change = loss.to.offset === loss.from.offset ? 'shrinks' : 'moves'
@@ -827,10 +1123,10 @@ async function withFilesystemErased(plan: FlashPlan, next: Uint8Array): Promise<
 
 /** `plan` with erased flash (0xFF) written over `region`, and `warning`. */
 async function withBlank(
-  plan: FlashPlan,
+  plan: EsptoolPlan,
   region: {offset: number; size: number},
   warning: string,
-): Promise<FlashPlan> {
+): Promise<EsptoolPlan> {
   const dir = path.join(paths.cache, 'blank')
   await fs.mkdir(dir, {recursive: true})
   const filename = path.join(dir, `${region.size.toString(16)}.bin`)
@@ -862,7 +1158,7 @@ function flashSizeBytes(size: string): number | undefined {
  * `mikro flash` is for.
  */
 export async function assertFilesystemKept(
-  plan: FlashPlan,
+  plan: EsptoolPlan,
   port: string,
   override = 'Re-run with --force to flash anyway.',
 ): Promise<void> {
@@ -887,6 +1183,13 @@ export async function assertFilesystemKept(
   )
 }
 
+function ownFirmwareError(board: string): UserError {
+  return new UserError(
+    `${board} ships firmware of its own, so it is not flashed automatically. ` +
+      `Flash it with:\n  mikro flash --board ${board}`,
+  )
+}
+
 /**
  * Resolve and flash firmware to completion, headlessly. Resolves on success,
  * rejects with the esptool failure on error. The serial port must be free
@@ -899,7 +1202,8 @@ export async function assertFilesystemKept(
  * package's image (whose version is not checked) is left to `mikro flash`,
  * which shows what it will flash and asks. It runs because the device has
  * another version, so it writes the whole app; only the bootloader and
- * partition table can be left as they are.
+ * partition table can be left as they are. An RP2 board's image is written as
+ * a UF2 (flashUf2).
  */
 export async function flashFirmware(
   opts: FlashPlanOptions & {baudRate?: number; signal?: AbortSignal},
@@ -909,14 +1213,15 @@ export async function flashFirmware(
   const plan = await resolveFlashPlan({...opts, reflash: true})
   // Headless (no pickBoard): several boards for the chip already stopped the plan.
   if ('choose' in plan) throw new UserError(chooseMessage(plan.choose))
+  if (plan.kind === 'uf2') {
+    if (plan.image === 'board') throw ownFirmwareError(plan.board!.name)
+    onProgress?.(`Flashing ${plan.board?.name ?? 'RP2'} firmware…`)
+    await flashUf2({uf2: plan.uf2, port: plan.port, signal, onProgress})
+    return
+  }
   const {esptoolPath, flasherArgs, image, board} = plan
   // A board on the generic firmware flashes this CLI's own image
-  if (image === 'board' && board?.firmware === undefined) {
-    throw new UserError(
-      `${board!.name} ships firmware of its own, so it is not flashed automatically. ` +
-        `Flash it with:\n  mikro flash --board ${board!.name}`,
-    )
-  }
+  if (image === 'board' && board?.firmware === undefined) throw ownFirmwareError(board!.name)
   await assertFilesystemKept(plan, port, 'Run `mikro flash --force` to flash anyway.')
 
   onProgress?.(`Flashing ${flasherArgs.chip} firmware…`)

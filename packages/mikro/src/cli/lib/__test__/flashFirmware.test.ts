@@ -8,8 +8,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {UserError} from '../errorMessage.ts'
 import {
   assertFilesystemKept,
+  type EsptoolPlan,
   flashFirmware,
-  type FlashPlan,
   resolveFlashPlan,
 } from '../flashFirmware.ts'
 import {growFilesystemToFlash, parsePartitionTable} from '../partitionTable.ts'
@@ -74,10 +74,11 @@ describe('assertFilesystemKept', () => {
     await fs.rm(dir, {recursive: true, force: true})
   })
 
-  async function plan(device: Uint8Array, next: Uint8Array): Promise<FlashPlan> {
+  async function plan(device: Uint8Array, next: Uint8Array): Promise<EsptoolPlan> {
     const filename = path.join(dir, 'partition-table.bin')
     await fs.writeFile(filename, next)
     return {
+      kind: 'esptool',
       esptoolPath: '/fixture/esptool',
       flasherArgs: {
         chip: 'esp32c6',
@@ -86,7 +87,7 @@ describe('assertFilesystemKept', () => {
           {address: 0x8000, filename},
           {address: 0x10000, filename: path.join(dir, 'mikrojs.bin')},
         ],
-      } as FlashPlan['flasherArgs'],
+      } as EsptoolPlan['flasherArgs'],
       image: 'bundled',
       warnings: [],
       devicePartitionTable: device,
@@ -202,13 +203,14 @@ describe('resolveFlashPlan', () => {
     )
   }
 
-  async function planFor(opts: Parameters<typeof resolveFlashPlan>[0]): Promise<FlashPlan> {
+  async function planFor(opts: Parameters<typeof resolveFlashPlan>[0]): Promise<EsptoolPlan> {
     const plan = await resolveFlashPlan(opts)
     if ('choose' in plan) throw new Error('expected a plan, got a choice of boards')
+    if (plan.kind !== 'esptool') throw new Error('expected an esptool plan')
     return plan
   }
 
-  async function userSizeIn(plan: FlashPlan): Promise<number | undefined> {
+  async function userSizeIn(plan: EsptoolPlan): Promise<number | undefined> {
     const table = plan.flasherArgs.files.find((f) => f.address === 0x8000)!
     return parsePartitionTable(await fs.readFile(table.filename)).at(-1)?.size
   }

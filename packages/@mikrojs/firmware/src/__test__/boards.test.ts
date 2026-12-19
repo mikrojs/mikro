@@ -15,7 +15,7 @@ import {
   readFirmwareJson,
   sortImageName,
 } from '../boards.ts'
-import {chips} from '../index.ts'
+import {ALL_CHIPS, UF2_FILE} from '../index.ts'
 
 const fixtureDir = mkdtempSync(join(tmpdir(), 'mik-fw-boards-'))
 
@@ -147,14 +147,29 @@ test('a firmware export that is not a board is a problem, not a board', () => {
 })
 
 test('a chip the firmware does not support is rejected', () => {
-  const dir = boardPackage('rp', {
+  const dir = boardPackage('stm', {
     files: ['dist-fw'],
     exports: {'.': {firmware: './dist-fw/firmware.json'}},
   })
-  writeImage(join(dir, 'dist-fw'), {name: 'rp', chip: 'rp2350', version: '0.21.0'})
+  writeImage(join(dir, 'dist-fw'), {name: 'stm', chip: 'stm32', version: '0.21.0'})
   expect(loadBoards(dir).problems).toEqual([
-    {specifier: 'rp', message: expect.stringContaining('(chip)')},
+    {specifier: 'stm', message: expect.stringContaining('(chip)')},
   ])
+})
+
+test('an RP2 image is its firmware.json and a UF2, without flasher_args.json', () => {
+  const dir = boardPackage('pico', {
+    files: ['dist-fw'],
+    exports: {'.': {firmware: './dist-fw/full/firmware.json'}},
+  })
+  const image = join(dir, 'dist-fw/full')
+  write(join(image, 'firmware.json'), JSON.stringify({name: 'pico', chip: 'rp2350', version: '1'}))
+  expect(loadBoards(dir)).toMatchObject({boards: [{name: 'pico', chip: 'rp2350'}], problems: []})
+  expect(checkBoardPackage(dir)).toEqual([
+    {specifier: 'pico', message: `${join(image, UF2_FILE)} does not exist`},
+  ])
+  write(join(image, UF2_FILE), '')
+  expect(checkBoardPackage(dir)).toEqual([])
 })
 
 test('the check reports an image that would not publish or flash', () => {
@@ -442,7 +457,7 @@ test('boards.config.ts problems name the board and the field', () => {
   expect(bad.problems.map((p) => `${p.specifier}: ${p.message}`)).toEqual([
     'bad: boards.config.ts: unknown field "extra"',
     'bad/a: boards.config.ts, board "./a": unknown field "typo"',
-    `bad/a: boards.config.ts, board "./a": "chip" must be one of ${chips.join(', ')}`,
+    `bad/a: boards.config.ts, board "./a": "chip" must be one of ${ALL_CHIPS.join(', ')}`,
     'bad/B: boards.config.ts, board "./B": a board is "." or "./<board>", lowercase letters, digits, "." and "-"',
     'bad/c: boards.config.ts, board "./c": a board with "project" takes its settings, partition table and native modules from that project; leave out "sdkconfig", "partitions" and "nativeModules"',
     'bad/c: boards.config.ts, board "./c": x.defaults does not exist',
@@ -450,6 +465,56 @@ test('boards.config.ts problems name the board and the field', () => {
     'bad/c: "exports" has no "firmware" condition for "./c"',
     'bad/z: "./z" has a "firmware" condition in "exports", but boards.config.ts has no board "./z"',
     'bad: add these to "exports" in package.json (next to any other conditions of the same export):\n  "./c": {"firmware": "./dist-fw/c/full/firmware.json"}',
+  ])
+})
+
+test('an RP2 board names its Pico SDK board and takes none of the ESP-IDF fields', () => {
+  const exports = {
+    './pico': {firmware: './dist-fw/pico/full/firmware.json'},
+    './bare': {firmware: './dist-fw/bare/full/firmware.json'},
+    './esp': {firmware: './dist-fw/esp/full/firmware.json'},
+  }
+  const {dir, boards, problems} = configured(
+    'mikro',
+    {exports},
+    {
+      boards: {
+        './pico': {chip: 'rp2350', picoBoard: 'pico2_w', description: 'Pico 2 W'},
+        './bare': {chip: 'rp2350', sdkconfig: 'x.defaults', images: [{ble: false}]},
+        './esp': {chip: 'esp32', picoBoard: 'pico2'},
+      },
+    },
+  )
+  expect(problems.map((p) => `${p.specifier}: ${p.message}`)).toEqual([
+    'mikro/bare: boards.config.ts, board "./bare": an rp2350 board needs "picoBoard", the Pico SDK board (PICO_BOARD), like "pico2"',
+    'mikro/bare: boards.config.ts, board "./bare": an rp2350 board builds with the Pico SDK, not ESP-IDF; leave out "sdkconfig"',
+    'mikro/bare: boards.config.ts, board "./bare": an rp2350 board builds with the Pico SDK, not ESP-IDF; leave out "images"',
+    'mikro/esp: boards.config.ts, board "./esp": "picoBoard" is for RP2 boards; leave it out for esp32',
+  ])
+  expect(boards[0]).toEqual({
+    key: './pico',
+    specifier: 'mikro/pico',
+    name: 'mikro/pico',
+    description: 'Pico 2 W',
+    chip: 'rp2350',
+    picoBoard: 'pico2_w',
+    sdkconfig: [],
+    nativeModules: [],
+    target: './dist-fw/pico/full/firmware.json',
+    boardDir: join(dir, 'dist-fw/pico'),
+    images: [],
+  })
+})
+
+test('only mikro declares RP2 boards', () => {
+  const {boards, problems} = configured(
+    '@acme/boards',
+    {exports: {'./pico': {firmware: './dist-fw/pico/full/firmware.json'}}},
+    {boards: {'./pico': {chip: 'rp2350', picoBoard: 'pico2'}}},
+  )
+  expect(boards).toEqual([])
+  expect(problems.map((p) => p.message)).toEqual([
+    'boards.config.ts, board "./pico": an rp2350 board builds only from the Mikro.js repository; board packages are ESP32 only',
   ])
 })
 

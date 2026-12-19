@@ -173,6 +173,8 @@ export async function run(
         configBoard: artifact.configBoard,
         deviceFeatures: err.features,
         deviceBoard: err.deviceBoard,
+        deviceChip: err.device.chip,
+        deviceFw: err.device.fw,
         onProgress: (m) => log(m),
       })
       const pm = await detectPreferredPm()

@@ -2,8 +2,9 @@ name: Build firmware
 description: Build one image of one of mikro's generic boards and upload it as
   an artifact
 # NOTE: Caller must:
-#   1. Set `runs-on: ubuntu-latest` and `container: espressif/idf:v6.1`
-#      (composite actions cannot set these themselves).
+#   1. Set `runs-on: ubuntu-latest`, and for an ESP board
+#      `container: espressif/idf:v6.1` (composite actions cannot set these
+#      themselves). An RP2 board builds on the runner, without the container.
 #   2. Run `actions/checkout` before invoking this action so that the
 #      relative `uses: ./.github/actions/firmware-build` path resolves.
 inputs:
@@ -18,6 +19,12 @@ inputs:
       job builds one, so the images build in parallel.
     required: false
     default: full
+  chip-family:
+    description: |
+      How the board builds: esp (ESP-IDF, in the container) or rp2 (the Pico
+      SDK, on the runner).
+    required: false
+    default: esp
   pack-format:
     description: 'How to lay out the uploaded artifact: tarball | unpacked'
     required: true
@@ -48,10 +55,14 @@ runs:
             ;;
         esac
 
-    - uses: ./.github/actions/firmware-setup
+    - if: inputs.chip-family == 'esp'
+      uses: ./.github/actions/firmware-setup
       with:
         board: ${{ inputs.board }}
         image: ${{ inputs.image }}
+
+    - if: inputs.chip-family == 'rp2'
+      uses: ./.github/actions/firmware-setup-rp2
 
     # Apply the planned version BEFORE idf.py builds, so sys.version
     # embedded in the firmware matches the version that gets published.
@@ -68,7 +79,8 @@ runs:
     # images) and writes it to dist-fw/<board>/<image>, firmware.json included
     # (name, chip, version, features). MIKROJS_WORKSPACE runs the CLI from its
     # TypeScript source, as in a checkout, so it needs no build.
-    - shell: bash
+    - if: inputs.chip-family == 'esp'
+      shell: bash
       working-directory: packages/mikro
       env:
         IDF_CCACHE_ENABLE: '1'
@@ -84,7 +96,22 @@ runs:
         # the size of one build instead of growing towards max_size.
         ccache --evict-older-than "$(( $(date +%s) - start + 1 ))s"
 
-    - shell: bash
+    # An RP2 board builds ports/rp2 with cmake into .mikro/build-fw-<board>
+    # and writes firmware.json, mikrojs.uf2 and licenses/ to dist-fw/<board>/full.
+    - if: inputs.chip-family == 'rp2'
+      shell: bash
+      working-directory: packages/mikro
+      env:
+        MIKROJS_WORKSPACE: '1'
+        BOARD: ${{ inputs.board }}
+        IMAGE: ${{ inputs.image }}
+      run: |
+        # The SDK checkout firmware-setup-rp2 restores
+        PICO_SDK_PATH="$HOME/pico-sdk" node bin/mikrojs.js fw build --board "$BOARD" --image "$IMAGE"
+        arm-none-eabi-size ".mikro/build-fw-$BOARD/mikrojs_rp2.elf"
+
+    - if: inputs.chip-family == 'esp'
+      shell: bash
       working-directory: packages/mikro
       env:
         MIKROJS_WORKSPACE: '1'

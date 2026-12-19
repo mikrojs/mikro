@@ -8,7 +8,7 @@ import {
   forwardSessionToAgent,
   type NextAction,
 } from '../agent.ts'
-import {FirmwareIncompatibleError} from '../firmwareCompat.ts'
+import {customFirmwareFix, FirmwareIncompatibleError} from '../firmwareCompat.ts'
 import {flashFirmware} from '../flashFirmware.ts'
 import {detectPreferredPm, rerunCommand} from '../pkgManager.ts'
 import {openSession, type SessionHandles} from './openSession.ts'
@@ -92,9 +92,7 @@ export async function runAgentRepl<T extends {port?: string; recover?: boolean; 
       // even with --yes: that silently reverts its sdkconfig and drops its
       // native modules. The error message already carries the rebuild hint.
       if (err.customFw !== undefined) {
-        agentError(hooks.command, err.message, {
-          fix: 'Rebuild the firmware project and flash it (mikro idf build flash, or mikro flash --build-dir)',
-        })
+        agentError(hooks.command, err.message, {fix: customFirmwareFix(err.device.chip)})
         process.exit(1)
       }
       agentEmit({
@@ -106,6 +104,8 @@ export async function runAgentRepl<T extends {port?: string; recover?: boolean; 
           port: handles.devicePath,
           deviceFeatures: err.features,
           deviceBoard: err.deviceBoard,
+          deviceChip: err.device.chip,
+          deviceFw: err.device.fw,
           onProgress: (m) => agentEmit({type: 'raw', text: m + '\n'}),
         })
       } catch (flashErr) {

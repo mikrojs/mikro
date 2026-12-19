@@ -235,7 +235,7 @@ export async function buildBoardImages(
       if (jsonOutput) {
         agentError(
           commandName,
-          `idf.py build of ${buildLabel(failed.board, failed.image)} exited with code ` +
+          `the build of ${buildLabel(failed.board, failed.image)} exited with code ` +
             `${failed.code}, see ${failed.log}`,
         )
       }

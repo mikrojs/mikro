@@ -767,7 +767,7 @@ export function connectRepl(
         const customFw = customFirmwareOf(event)
         const incompatible =
           customFw !== undefined
-            ? formatCustomIncompatibleError(compat, customFw, pm)
+            ? formatCustomIncompatibleError(compat, customFw, pm, event.chip ?? undefined)
             : formatIncompatibleError(compat, pm)
         if (compatPolicy === 'enforce') {
           throw new FirmwareIncompatibleError(
@@ -775,6 +775,7 @@ export function connectRepl(
             customFw,
             event.features,
             genericBoardOf(event),
+            {chip: event.chip ?? undefined, fw: event.fw},
           )
         }
         // best-effort: warn once and proceed. report: stay silent (the
