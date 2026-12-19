@@ -15,3 +15,6 @@
 [submodule "ports/rp2/deps/littlefs"]
 	path = ports/rp2/deps/littlefs
 	url = https://github.com/littlefs-project/littlefs
+[submodule "ports/rp2/deps/mynewt-nimble"]
+	path = ports/rp2/deps/mynewt-nimble
+	url = https://github.com/apache/mynewt-nimble.git

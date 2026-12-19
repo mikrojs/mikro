@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "gpio/rp2_gpio.h"
 #include "hardware/clocks.h"
 #include "hardware/gpio.h"
 #include "hardware/i2c.h"
@@ -62,9 +63,8 @@ static void mik__i2c_clear_pending(MIKI2CState* s) {
  * InvalidGpio Result unless `gpio` exists and has that role, else JS_UNDEFINED. */
 static JSValue mik__i2c_check_gpio(JSContext* ctx, int gpio, int port, bool is_sda) {
     const char* chip = MIK_GetPlatform()->get_chip_name();
-    if (gpio < 0 || gpio >= static_cast<int>(NUM_BANK0_GPIOS))
-        return mik__result_err_named(ctx, "InvalidGpio", "GPIO %d does not exist on %s", gpio,
-                                     chip);
+    JSValue bad_gpio = mik__gpio_rp2_check(ctx, gpio);
+    if (!JS_IsUndefined(bad_gpio)) return bad_gpio;
     const int gpio_port = (gpio >> 1) & 1;
     const bool gpio_sda = (gpio & 1) == 0;
     if (gpio_port != port || gpio_sda != is_sda)

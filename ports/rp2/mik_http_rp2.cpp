@@ -1,24 +1,17 @@
-/* native:mikro/http, reduced to what mikro/test imports: it counts requests
- * still in flight after a test file. There is no HTTP on this port yet, so
- * the count is always zero. */
+/* The native HTTP hooks the OTA client links against, on boards without a
+ * network stack: native requests never start. native:mikro/http is not
+ * registered, so mikro/http/request is not available. */
 
+#include "mikrojs/http_native.h"
 #include "mikrojs/mikrojs.h"
 
-static JSValue mik__http_pending_count(JSContext* ctx, JSValue this_val, int argc, JSValue* argv) {
-    return JS_NewInt32(ctx, 0);
+bool mik__http_ensure_native(JSContext* ctx) {
+    return true;
 }
 
-static int mik__http_module_init(JSContext* ctx, JSModuleDef* m) {
-    JS_SetModuleExport(ctx, m, "pendingCount",
-                       JS_NewCFunction(ctx, mik__http_pending_count, "pendingCount", 0));
+uint32_t mik__http_start_native(MIKRuntime* rt, const MIKHttpNativeRequest* req,
+                                const MIKHttpNativeSink* sink) {
     return 0;
 }
 
-static JSModuleDef* mik__http_init(JSContext* ctx) {
-    JSModuleDef* m = JS_NewCModule(ctx, "native:mikro/http", mik__http_module_init);
-    if (!m) return nullptr;
-    JS_AddModuleExport(ctx, m, "pendingCount");
-    return m;
-}
-
-MIK_REGISTER_MODULE(http, "native:mikro/http", mik__http_init, nullptr, nullptr)
+void mik__http_cancel_native(MIKRuntime* rt, uint32_t id) {}

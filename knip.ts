@@ -75,6 +75,10 @@ const config = {
       // The C++ uses it through the firmware build, not a JS import.
       ignoreDependencies: ['@mikrojs/firmware'],
     },
+    'ports/rp2': {
+      // gen-ca-roots.js regenerates http/ca_roots.c by hand; nothing imports it.
+      entry: ['http/gen-ca-roots.js'],
+    },
     'packages/@mikrojs/native': {
       // bundle-runtime.js + generate-symbol-map.js are invoked by CMake during
       // the firmware build (see @mikrojs/firmware/components/mikrojs/CMakeLists.txt

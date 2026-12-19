@@ -216,7 +216,8 @@ const MIKPlatform* MIK_DefaultPOSIXPlatform(void) {
     return &pico_platform;
 }
 
-/* mik_udp.cpp needs BSD sockets and is left out of this build. */
+#if !CYW43_LWIP
+/* mik_udp.cpp needs BSD sockets, which come with lwIP on boards with WiFi. */
 JSModuleDef* mik__udp_init(JSContext* ctx) {
     (void)ctx;
     return nullptr;
@@ -226,3 +227,4 @@ bool mik__udp_has_open_sockets(JSContext* ctx) {
     (void)ctx;
     return false;
 }
+#endif
