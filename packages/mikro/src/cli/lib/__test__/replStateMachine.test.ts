@@ -398,6 +398,35 @@ describe('replStateMachine', () => {
       expect(next.events.at(-1)).toEqual({type: 'input', code: '/name set kitchen-sensor'})
     })
 
+    test('/matter <sub> emits a matter effect, not a directive', () => {
+      const state = createInitialState()
+      const [ready] = reduce(
+        state,
+        deviceEvent({type: 'ready', chip: 'ESP32', id: null, version: null}),
+      )
+      const [next, effects] = submit(typeChars(ready, '/matter provision'))
+      expect(effects).toContainEqual({type: 'matter', command: 'provision'})
+      expect(effects.find((e) => e.type === 'directive')).toBeUndefined()
+      expect(next.events.at(-1)).toEqual({type: 'input', code: '/matter provision'})
+    })
+
+    test('a bare /matter asks for the status, an unknown one prints the usage', () => {
+      const [ready] = reduce(
+        createInitialState(),
+        deviceEvent({type: 'ready', chip: 'ESP32', id: null, version: null}),
+      )
+      expect(submit(typeChars(ready, '/matter'))[1]).toContainEqual({
+        type: 'matter',
+        command: 'status',
+      })
+      const [next, effects] = submit(typeChars(ready, '/matter provision now'))
+      expect(effects.find((e) => e.type === 'matter')).toBeUndefined()
+      expect(next.events.at(-1)).toEqual({
+        type: 'error',
+        text: 'Usage: /matter code | provision | rotate | decommission',
+      })
+    })
+
     test('/name unset emits an unsetName effect', () => {
       const state = createInitialState()
       const [ready] = reduce(
@@ -753,6 +782,12 @@ describe('replStateMachine', () => {
       expect(next.connection).toEqual({type: 'connecting', message: 'Restarting…'})
       expect(effects).toContainEqual({type: 'restart'})
       expect(next.events.at(-1)).toEqual({type: 'restarting'})
+    })
+
+    test('a device-initiated restart awaits ready without sending a restart command', () => {
+      const [next, effects] = reduce(createInitialState(), {type: 'deviceRestarting', send: false})
+      expect(next.connection).toEqual({type: 'connecting', message: 'Restarting…'})
+      expect(effects).toEqual([{type: 'awaitRestart'}])
     })
   })
 

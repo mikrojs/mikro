@@ -17,9 +17,9 @@ export type MatterError =
   /** The endpoint could not be added, e.g. out of memory. */
   | {name: 'CreateFailed'; message: string}
   | {name: 'InvalidValue'; message: string}
-  /** The stack did not start, or it runs but an unpaired device has no pairing
-   *  code to show, e.g. because the stored one cannot be read. In that case
-   *  decommission() makes a new one. */
+  /** The stack did not start, or an unpaired device has no readable pairing code.
+   *  Call decommission() to generate a new code, or run `mikro matter provision`
+   *  to rewrite a provisioned code. */
   | {name: 'StartFailed'; message: string}
   | {name: 'UpdateFailed'; message: string}
   | {name: 'DecommissionFailed'; message: string}
@@ -64,10 +64,10 @@ export interface Matter {
   start(): Promise<Result<MatterInfo, MatterError>>
   /**
    * Removes the device from every home, forgets the WiFi credentials a controller
-   * delivered, creates a new pairing code and restarts the device, so the promise
-   * resolves only with an error. The app keeps running until the restart. The
-   * Matter specification calls this a factory reset; app files, env and kv data
-   * are kept.
+   * delivered, creates a new pairing code (or keeps the code from
+   * `mikro matter provision`) and restarts the device, so the promise resolves
+   * only with an error. The app keeps running until the restart. The Matter
+   * specification calls this a factory reset; app files, env and kv data are kept.
    */
   decommission(): Promise<Result<never, MatterError>>
   /** Whether the device belongs to at least one home. */

@@ -425,8 +425,9 @@ void mik__repl_set_paused(bool paused);
  * knows which commands the device answers. Absent means 0.
  * 1: MIK_CMD_DEPLOY_CHECKSUM_LIST and MIK_CMD_DEPLOY_KEEP_MANY.
  * 2: MIK_CMD_DEPLOY_ERASE_ALL, and the app in /build: deploy names are relative to it.
+ * 3: MIK_CMD_MATTER_DECOMMISSION, and Matter reads the mik.sys "matter_code" key.
  * The CLI refuses to deploy to an older device. */
-#define MIK_PROTO_REV 2
+#define MIK_PROTO_REV 3
 
 /* Device → CLI message types */
 #define MIK_MSG_READY 0x01
@@ -518,6 +519,10 @@ void mik__repl_set_paused(bool paused);
  * env config it is never synced or cleared by deploys. */
 #define MIK_CMD_KV_SET 0x43
 #define MIK_CMD_KV_DELETE 0x44
+/* Matter images only, no payload: runs matter.decommission() once Matter has started.
+ * Replies MIK_MSG_OK (restarts seconds later), MIK_MSG_ERR "NotStarted", or MIK_MSG_ERR with
+ * why the provisioned code could not be erased; other images do not answer. */
+#define MIK_CMD_MATTER_DECOMMISSION 0x50
 
 /* Env entry flags */
 #define MIK_ENV_FLAG_SECRET 0x01

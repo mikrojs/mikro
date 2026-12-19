@@ -278,6 +278,9 @@ export function createSupervisedSession(
     logsReset() {
       return current().logsReset()
     },
+    matterDecommission() {
+      return current().matterDecommission()
+    },
     restart() {
       current().restart()
     },

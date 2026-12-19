@@ -485,7 +485,7 @@ describe('mikro shell init', () => {
 // changes, this fails: bump SHIM_VERSION and put the new hash here.
 it('SHIM_VERSION covers the current script', () => {
   const hash = createHash('sha256').update(shimScript()).digest('hex').slice(0, 12)
-  expect({version: SHIM_VERSION, hash}).toEqual({version: 1, hash: '657e8a7af854'})
+  expect({version: SHIM_VERSION, hash}).toEqual({version: 2, hash: '533357f25681'})
 })
 
 describe('noticeOutdatedShim', () => {

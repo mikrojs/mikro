@@ -21,6 +21,15 @@ import {encodeDeviceName, NAME_KV, validateDeviceName} from '../deviceName.ts'
 import {describeError} from '../errorMessage.ts'
 import {FirmwareIncompatibleError} from '../firmwareCompat.ts'
 import {isExitKey, isKey, replKeysHelp} from '../keys.ts'
+import {
+  decommissionDevice,
+  deviceIdOf,
+  formatCodeInfo,
+  type MatterResult,
+  matterStatus,
+  provisionDevice,
+  provisionedCode,
+} from '../matterOps.ts'
 import {getMikroDir} from '../projectRoot.ts'
 import {isIncomplete} from '../protocol.ts'
 import type {ReplEvent, ReplSession} from '../session.ts'
@@ -108,16 +117,26 @@ export type ReplAction =
   | {type: 'returnResolve'}
   | {type: 'closeOverlay'}
   | {type: 'printed'; upTo: number}
+  /** The host restarted the device (`send`) or the device restarts by itself. */
+  | {type: 'deviceRestarting'; send: boolean}
 
 // ── Effects ────────────────────────────────────────────────
+
+const MATTER_COMMANDS = ['code', 'provision', 'rotate', 'decommission'] as const
+const MATTER_USAGE = '/matter code | provision | rotate | decommission'
+/** `status` is a bare `/matter`. */
+type MatterCommand = 'status' | (typeof MATTER_COMMANDS)[number]
 
 export type ReplEffect =
   | {type: 'eval'; code: string}
   | {type: 'directive'; code: string}
   | {type: 'setName'; name: string}
   | {type: 'unsetName'}
+  | {type: 'matter'; command: MatterCommand}
   | {type: 'exit'}
   | {type: 'restart'}
+  /** Re-handshake after a restart the host did not send. */
+  | {type: 'awaitRestart'}
   | {type: 'end'}
   | {type: 'deploy'; force: boolean}
   | {type: 'appendHistory'; entry: string}
@@ -130,6 +149,7 @@ export type ReplEffect =
 const SLASH_COMMANDS = [
   '/help',
   '/name',
+  '/matter',
   '/env',
   '/clear',
   '/mem',
@@ -155,6 +175,10 @@ const HOST_COMMANDS_HELP = (
     ['/env', "Edit the device's environment variables"],
     ['/clear', 'Clear the console'],
     ['/time', 'Toggle eval timing'],
+    [
+      '/matter',
+      'Show the Matter pairing code this computer gave the device; also code, provision, rotate, decommission',
+    ],
     ['/name', 'Name this device: /name set NAME, or /name unset'],
   ] as const
 )
@@ -349,7 +373,27 @@ function reduceAction(
       return [{...state, overlay: null}, []]
     case 'printed':
       return [{...state, printedUpTo: Math.max(state.printedUpTo, action.upTo)}, []]
+    case 'deviceRestarting':
+      return restarting(state, action.send ? {type: 'restart'} : {type: 'awaitRestart'})
   }
+}
+
+function restarting(state: ReplMachineState, effect: ReplEffect): [ReplMachineState, ReplEffect[]] {
+  const connection: ConnectionState = {type: 'connecting', message: 'Restarting…'}
+  const event: ReplLogEvent = {type: 'restarting'}
+  // The restart takes any eval in flight down with it. Drop the spinner
+  // now, rather than running it under "Restarting…" and then explaining
+  // the loss of a result the user just asked for.
+  return [
+    {
+      ...state,
+      connection,
+      evaluating: false,
+      pendingTiming: null,
+      events: [...state.events, event],
+    },
+    [effect],
+  ]
 }
 
 // ── Session event handling ─────────────────────────────────
@@ -470,23 +514,7 @@ function reduceKey(
   // ── Control sequences ──────────────────────────────────
   if (isKey('quit', ch, key)) return [state, [{type: 'exit'}, {type: 'end'}]]
 
-  if (isKey('restart', ch, key)) {
-    const connection: ConnectionState = {type: 'connecting', message: 'Restarting…'}
-    const event: ReplLogEvent = {type: 'restarting'}
-    // The restart takes any eval in flight down with it. Drop the spinner
-    // now, rather than running it under "Restarting…" and then explaining
-    // the loss of a result the user just asked for.
-    return [
-      {
-        ...state,
-        connection,
-        evaluating: false,
-        pendingTiming: null,
-        events: [...state.events, event],
-      },
-      [{type: 'restart'}],
-    ]
-  }
+  if (isKey('restart', ch, key)) return restarting(state, {type: 'restart'})
 
   if (isKey('exit', ch, key) && state.input === '') {
     return [state, [{type: 'exit'}, {type: 'end'}]]
@@ -792,6 +820,19 @@ function reduceSubmit(state: ReplMachineState): [ReplMachineState, ReplEffect[]]
     return [next, [...effects, {type: 'setName', name}]]
   }
 
+  // `/matter` is host-side too: the code comes from the secret on this computer.
+  if (code === '/matter' || code.startsWith('/matter ')) {
+    const rest = code.slice('/matter'.length).trim()
+    const inputEvent: ReplLogEvent = {type: 'input', code}
+    const command = rest === '' ? 'status' : MATTER_COMMANDS.find((c) => c === rest)
+    if (command === undefined) {
+      const usage: ReplLogEvent = {type: 'error', text: `Usage: ${MATTER_USAGE}`}
+      return [{...resetState, events: [...resetState.events, inputEvent, usage]}, effects]
+    }
+    const next = {...resetState, events: [...resetState.events, inputEvent]}
+    return [next, [...effects, {type: 'matter', command}]]
+  }
+
   if (!code.includes('\n') && /^\/[a-z]+(\s|$)/i.test(code)) {
     const inputEvent: ReplLogEvent = {type: 'input', code}
     const next = {...resetState, events: [...resetState.events, inputEvent]}
@@ -983,11 +1024,17 @@ export function createRepl(options: {
       case 'unsetName':
         void applyUnname()
         break
+      case 'matter':
+        void applyMatter(effect.command)
+        break
       case 'exit':
         session.exit()
         break
       case 'restart':
         session.restart()
+        restarts$.next()
+        break
+      case 'awaitRestart':
         restarts$.next()
         break
       case 'end':
@@ -1011,10 +1058,10 @@ export function createRepl(options: {
     }
   }
 
-  // /name feedback shows up inline as a normal log line. Deferred to a
+  // /name and /matter feedback shows up inline as a normal log line. Deferred to a
   // microtask so synchronous callers (the empty-name usage message) don't
   // re-enter the scan reducer mid-action, which would drop the event.
-  function emitName(type: 'info' | 'error', text: string) {
+  function emitLine(type: 'info' | 'error', text: string) {
     queueMicrotask(() => actions$.next({type: 'deviceEvent', event: {type, text}}))
   }
 
@@ -1036,24 +1083,24 @@ export function createRepl(options: {
       nameRev = Math.max(nameRev, fresh.nameRev ?? 0)
       await session.kv.set(NAME_KV, encodeDeviceName({rev: nameRev + 1, name}), 'sys')
     } catch (err) {
-      emitName('error', `Could not write the name: ${describeError(err)}`)
+      emitLine('error', `Could not write the name: ${describeError(err)}`)
       return
     }
     nameRev += 1
     deviceName = name
     void rememberDeviceForPort(port, {name: name ?? null})
-    emitName('info', done)
+    emitLine('info', done)
   }
 
   async function applyName(rawName: string) {
     const name = rawName.trim()
     if (!name) {
-      emitName('error', 'Usage: /name set <name> | /name unset')
+      emitLine('error', 'Usage: /name set <name> | /name unset')
       return
     }
     const check = validateDeviceName(name)
     if (!check.ok) {
-      emitName('error', check.error)
+      emitLine('error', check.error)
       return
     }
     await writeName(name, `Named this device "${name}"`)
@@ -1061,10 +1108,51 @@ export function createRepl(options: {
 
   async function applyUnname() {
     if (deviceName === undefined) {
-      emitName('info', 'This device has no name set')
+      emitLine('info', 'This device has no name set')
       return
     }
     await writeName(undefined, 'Cleared the name')
+  }
+
+  async function applyMatter(command: MatterCommand) {
+    const report = (result: MatterResult<string>) => {
+      if (result.ok) emitLine('info', result.value)
+      else
+        emitLine(
+          'error',
+          result.fix === undefined ? result.error : `${result.error}\n${result.fix}`,
+        )
+    }
+    try {
+      const ready = await firstValueFrom(session.awaitReady$())
+      if (command === 'status') {
+        emitLine('info', `${matterStatus(ready)}\n\n${MATTER_USAGE}`)
+        return
+      }
+      if (command === 'code') {
+        const id = deviceIdOf(ready)
+        if (!id.ok) return report(id)
+        const info = provisionedCode(id.value)
+        return report(info.ok ? {ok: true, value: formatCodeInfo(info.value)} : info)
+      }
+      if (command === 'decommission') {
+        const result = await decommissionDevice(session, ready)
+        if (!result.ok) return report(result)
+        report({
+          ok: true,
+          value: 'The device is leaving every home and will restart in a few seconds',
+        })
+        // After the line above, which emitLine queues as a microtask too.
+        queueMicrotask(() => actions$.next({type: 'deviceRestarting', send: false}))
+        return
+      }
+      const result = await provisionDevice(session, ready, command === 'rotate', () =>
+        actions$.next({type: 'deviceRestarting', send: true}),
+      )
+      report(result.ok ? {ok: true, value: formatCodeInfo(result.value)} : result)
+    } catch (err) {
+      emitLine('error', describeError(err))
+    }
   }
 
   return {

@@ -66,6 +66,7 @@ import {
   CMD_KV_DELETE,
   CMD_KV_SET,
   CMD_LOG_RESET,
+  CMD_MATTER_DECOMMISSION,
   CMD_RESTART,
   CMD_RUNTIME_PAUSE,
   CMD_RUNTIME_RESUME,
@@ -1261,6 +1262,10 @@ async function handleFrame(frame: Frame): Promise<void> {
       // File logging isn't wired into the simulator yet, so there's nothing
       // to clear. Surface a clear error instead of timing out.
       sendErr('log reset: not supported in simulator')
+      break
+    case CMD_MATTER_DECOMMISSION:
+      // The simulator has no Matter, so the CLI never sends this; answer anyway.
+      sendErr('matter decommission: not supported in simulator')
       break
     case CMD_DEPLOY_CHECKSUM_LIST:
       handleDeployChecksumList()

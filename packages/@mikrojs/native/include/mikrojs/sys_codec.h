@@ -59,6 +59,18 @@ MIK_NODISCARD bool mik__device_name_parse(const char* json, int* out_rev, char* 
  * Returns the length the text needs, which may exceed out_len. */
 size_t mik__device_name_format(int rev, const char* name, char* out, size_t out_len);
 
+/**
+ * The Matter pairing code `mikro matter provision` stores under "matter_code":
+ * the text "<passcode> <discriminator>". Text after a second space is ignored,
+ * so a newer CLI can append fields.
+ */
+
+/* Parse the code. False when the text does not parse, the passcode is outside
+ * 1..99999998 or the discriminator does not fit in 12 bits. Matter's list of
+ * weak passcodes is the caller's to check. */
+MIK_NODISCARD bool mik__matter_code_parse(const char* text, uint32_t* passcode,
+                                          uint16_t* discriminator);
+
 #ifdef __cplusplus
 }
 #endif

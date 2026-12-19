@@ -79,6 +79,7 @@ import {
   buildKvDeleteCommand,
   buildKvSetCommand,
   buildLogResetCommand,
+  buildMatterDecommissionCommand,
   buildRestartCommand,
   buildRuntimePauseCommand,
   buildRuntimeResumeCommand,
@@ -402,6 +403,10 @@ export interface ReplSession {
   /** Clear the on-device log files. The device deletes log.txt + log.txt.1
    * and reopens a fresh log without restarting. Resolves once acknowledged. */
   logsReset(): Promise<void>
+
+  /** Runs matter.decommission() on the device; resolves 'not-started' if Matter is not running.
+   *  Rejects with DeviceTimeoutError on firmware that does not implement the command. */
+  matterDecommission(): Promise<'done' | 'not-started'>
 
   /** Send restart command */
   restart(): void
@@ -1270,6 +1275,23 @@ export function connectRepl(
     await sendExpectOk(buildLogResetCommand(), 'log reset')
   }
 
+  async function matterDecommission(): Promise<'done' | 'not-started'> {
+    await awaitReady()
+    const context = 'matter decommission'
+    const resp = await sendAndWait(buildMatterDecommissionCommand(), context)
+    if (resp.type === 'err') {
+      if (resp.message === 'NotStarted') return 'not-started'
+      throw new UserError(`${context}: ${resp.message}`)
+    }
+    if (resp.type !== 'ok') {
+      throw new Error(`${context}: unexpected response type '${resp.type}'`)
+    }
+    // The device restarts by itself; skip the ready it sent before the reset.
+    lastSeenRestartSeq = readySeq
+    lastRestartAt = Date.now()
+    return 'done'
+  }
+
   /** Send a command nothing waits on. A failed write means the link is gone,
    * which messages$ reports as a disconnect, so the rejection adds nothing. */
   function send(frame: Buffer): void {
@@ -1307,6 +1329,7 @@ export function connectRepl(
     kv,
     fsGet,
     logsReset,
+    matterDecommission,
 
     restart(): void {
       // Mark the current ready cache as stale so the next awaitReady$

@@ -21,7 +21,13 @@ The ESP32-C5, ESP32-C6 and ESP32-S3 have a Matter image. Flash it with:
 mikro flash --features matter
 ```
 
-A reflash keeps it, until `--features full`. A device on it is commissioned over BLE: the controller sends the WiFi credentials while pairing, so the app needs no network code. For controllers without Bluetooth, such as Home Assistant on a server, set the WiFi credentials ahead of time: an app that joins WiFi with [`mikro/wifi`](/api/wifi) before `matter.start()` is paired over the network instead, and `matter.start()` then frees BLE at once. Matter owns the BLE stack and frees it once the device is paired, which returns about 40 KB of heap, so the image has no [`mikro/ble`](/api/ble). Its partition table makes room for the stack, which leaves the app filesystem about 1.1 MB of 4 MB flash instead of 1.4 MB. The filesystem moves too, so switching a device to or from the Matter image erases the app's files: `mikro flash` asks for `--force`, and the app needs deploying again. NVS grows from 24 KB to 64 KB, so the switch also resets the device's settings: env, kv data, WiFi and its name.
+The controller pairs with the device over Bluetooth and gives it the WiFi credentials, so the app needs no WiFi code. If your controller has no Bluetooth, such as Home Assistant on a server, connect to WiFi with [`mikro/wifi`](/api/wifi) before `matter.start()`, and the device pairs over the network instead.
+
+Matter uses Bluetooth itself, so the image has no [`mikro/ble`](/api/ble). It also leaves less room for app files: about 1.1 MB instead of 1.4 MB on a 4 MB chip.
+
+::: warning Switching erases the device
+Switching a device to or from the Matter image erases its app files and settings: env, kv data, WiFi and its name. `mikro flash` asks for `--force`. Deploy the app again afterwards.
+:::
 
 To keep `mikro/ble`, build a variant that pairs over IP only from `esp32/` in the Mikro.js repository, as described in [Variant builds](/develop/building-firmware#variant-builds): `sdkconfig.matter-c6` for the ESP32-C6, or `sdkconfig.matter` for an ESP32-S3 with 8 MB flash. The app then connects to WiFi with [`mikro/wifi`](/api/wifi) before `matter.start()`.
 
@@ -52,7 +58,11 @@ The stack runs until the device restarts. `mikro test` runs each file in a fresh
 
 An unpaired device gets its pairing code from `start()`. Log `manualCode`, or show `qrCode` as a QR code on a display. In Apple Home, Google Home or Home Assistant, add an accessory and enter the 11 digits. The controller warns that the accessory is not certified; add it anyway.
 
-With chip-tool, use `pairing code-wifi` for the Matter image, which sends the WiFi credentials over BLE, and `pairing code` for a variant that commissions over IP:
+By default each device makes a random pairing code, and `decommission()` replaces that code. For a code that stays the same, for example on a printed label, run [`mikro matter provision`](/cli#mikro-matter) with the device connected. The CLI derives the code from the device ID and a secret in `matter.json` (`~/.config/mikro/` on Linux, `~/Library/Preferences/mikro/` on macOS, mode `0600`), and `mikro matter code --device <ID>` shows the code again without a connection for any device in `matter.json`. `decommission()` keeps a provisioned code; `nvsStorage.clear({full: true})`, `mikro erase` and switching to or from the Matter image erase it. `mikro matter rotate` gives the device a new code for the next pairing; homes the device already belongs to stay paired.
+
+[chip-tool](https://project-chip.github.io/connectedhomeip-doc/development_controllers/chip-tool/chip_tool_guide.html) is the Matter SDK's command-line controller. It pairs and controls a device from a computer, with no phone or home hub, and prints each step of pairing. Use it when a controller app only reports that pairing failed.
+
+For the Matter image, pair with `pairing code-wifi`, which sends the WiFi credentials over BLE. For a variant that pairs over IP, use `pairing code`. `0x11` is the node ID you give the device, and `onoff toggle 0x11 1` switches the light on endpoint 1:
 
 ```sh
 chip-tool pairing code-wifi 0x11 <ssid> <passphrase> <11-digit code>
@@ -70,9 +80,9 @@ chip-tool onoff toggle 0x11 1
 matter.start(): Promise<Result<MatterInfo, MatterError>>
 ```
 
-Starts the stack. The result holds `commissioned`, `ble` (whether a controller can pair over BLE), the 11-digit `manualCode` and the `qrCode` payload (`MT:...`). Each device generates its own code on first start and keeps it in flash.
+Starts the stack. The result holds `commissioned`, `ble` (whether a controller can pair over BLE), the 11-digit `manualCode` and the `qrCode` payload (`MT:...`). Each device generates a random pairing code on first start and keeps that code in flash, unless `mikro matter provision` already set a pairing code.
 
-A new code is made only when none is stored, so a code printed on a device stays valid. If the stored code can't be read, an unpaired device gets `StartFailed`; call `decommission()` to make a new one. A paired device keeps working, with empty `manualCode` and `qrCode`.
+If the stored code can't be read, an unpaired device gets `StartFailed`: call `decommission()` to make a new code, or run `mikro matter provision` to write a provisioned code again. A paired device keeps working, with empty `manualCode` and `qrCode`.
 
 `start()` brings up BLE, which holds a large block of internal RAM until BLE shuts down: shortly after `start()` returns for a paired device or one already on WiFi, otherwise once the device is paired. Large DMA buffers, such as an [I2S](/api/i2s) ring, take internal RAM too, so call `start()` before you create them. If BLE can't start, `start()` still succeeds with `ble: false`, and the device pairs over the network once it is on WiFi.
 
@@ -82,9 +92,9 @@ A new code is made only when none is stored, so a code printed on a device stays
 matter.decommission(): Promise<Result<never, MatterError>>
 ```
 
-Removes the device from every home, forgets the WiFi credentials a controller delivered, creates a new pairing code and restarts. The promise resolves only with an error; on success the app keeps running for the few seconds until the restart. App files, env and kv data are kept.
+Removes the device from every home, forgets the WiFi credentials a controller delivered, creates a new pairing code (or keeps the code from `mikro matter provision`) and restarts. The promise resolves only with an error; on success the app keeps running for the few seconds until the restart. App files, env and kv data are kept.
 
-Removing the accessory in a controller app drops only that controller. Use `decommission()` to make the device pairable again.
+Removing the accessory in a controller app drops only that controller. Use `decommission()` to make the device pairable again, or [`mikro matter decommission`](/cli#mikro-matter) with the device connected while Matter is running.
 
 ### matter.commissioned
 
