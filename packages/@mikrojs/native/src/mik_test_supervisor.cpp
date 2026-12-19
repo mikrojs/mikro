@@ -111,7 +111,8 @@ static int mik__json_escape(char* dst, size_t dst_size, const char* src) {
 
 void MIK_RunTestManifest(MIKReplTransport* transport, char** paths, size_t count,
                          MIKRuntime* (*create)(void* opaque), void* opaque) {
-    for (size_t i = 0; i < count; i++) {
+    /* A host that ends the session (a restart done in place) stops the run. */
+    for (size_t i = 0; i < count && !mik__proto_stop_requested(); i++) {
         mik__sup_announce(transport, i, count, paths[i]);
         MIKRuntime* rt = create(opaque);
         MIK_EnableTestHelpers(rt);
@@ -144,6 +145,10 @@ void MIK_RunTestManifest(MIKReplTransport* transport, char** paths, size_t count
         MIK_ProtocolDetach();
         MIK_FreeRuntime(rt);
     }
+
+    /* That host is no longer waiting for results, and a later run must not
+     * take this end for its own. */
+    if (mik__proto_stop_requested()) return;
 
     /* Signal end-of-manifest so the CLI can finalize its report
      * without waiting on a silent stream. */
