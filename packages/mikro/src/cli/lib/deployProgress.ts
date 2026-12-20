@@ -13,6 +13,8 @@ export function formatDeployEvent(event: DeployEvent): string | null {
       return null
     case 'uploading':
       return `Uploading [${event.index + 1}/${event.total}] ${event.file}`
+    case 'uploading_build':
+      return 'Uploading tarball…'
     case 'env_changed': {
       const parts: string[] = []
       for (const k of event.changed) parts.push(`+${k}`)

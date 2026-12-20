@@ -303,6 +303,8 @@ export type DeployEvent =
   | {type: 'connecting'}
   | {type: 'checking'; file: string; index: number; total: number}
   | {type: 'uploading'; file: string; index: number; total: number}
+  /** Build-deploy only: the packed .tgz is streaming to the device. */
+  | {type: 'uploading_build'}
   | {type: 'env_changed'; changed: string[]; removed: string[]}
   | {type: 'restarting'}
   /** Build-deploy only: the device is rebooting and installing the staged
@@ -363,7 +365,8 @@ export interface ReplSession {
    *  next boot is. `timeout` bounds the initial connect handshake only; the
    *  post-restart install window is fixed. Used by `mikro deploy`; `mikro
    *  dev` keeps the per-file {@link deploy} path. Emits the same DeployEvent
-   *  progress contract. */
+   *  progress contract, with `uploading_build` and `installing` in place of
+   *  the per-file events. */
   deployBuild(
     tgzPath: string,
     checksum: string,
@@ -1096,7 +1099,7 @@ export function connectRepl(
       // Stream the .tgz as a single staged file, then verify + stage it for
       // install at the next boot. A checksum mismatch surfaces here, on the
       // wire; install failures surface after the restart below.
-      yield {type: 'uploading', file: DEVICE_BUILD_UPLOAD, index: 0, total: 1}
+      yield {type: 'uploading_build'}
       await streamPutFile(DEVICE_BUILD_UPLOAD, data)
       await sendExpectOk(buildDeployBuildCommand(checksum), 'deploy build')
 

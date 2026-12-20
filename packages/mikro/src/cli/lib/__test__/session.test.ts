@@ -740,12 +740,18 @@ describe('session', () => {
           }
         }, 5)
 
-        const last = await lastValueFrom(
-          session.deployBuild(tgzPath, 'a'.repeat(64), {restart: false}),
+        const events = await lastValueFrom(
+          session.deployBuild(tgzPath, 'a'.repeat(64), {restart: false}).pipe(toArray()),
         )
 
         clearInterval(autoRespond)
-        expect(last.type).to.equal('complete')
+        // One build upload, never a per-file event naming the staging path.
+        expect(events.map((e) => e.type)).to.deep.equal([
+          'connecting',
+          'uploading_build',
+          'complete',
+        ])
+        const last = events.at(-1)!
         if (last.type === 'complete') expect(last.deployed).to.be.true
 
         const types = written.map(parseWrittenType)

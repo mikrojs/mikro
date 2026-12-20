@@ -6,7 +6,7 @@ import {promisify} from 'node:util'
 
 import type {DuplicatePackage} from '@mikrojs/analyze-imports'
 import {createReadStream} from 'fs'
-import {readdir, readFile, rm, stat, writeFile} from 'fs/promises'
+import {lstat, readdir, readFile, rm, stat, writeFile} from 'fs/promises'
 import {create as tarCreate} from 'tar'
 
 import type {BuildFeatures} from './build.ts'
@@ -200,13 +200,18 @@ async function walkSorted(root: string, rel = ''): Promise<string[]> {
  * travel inside the artifact to survive a `pack` and `push --tarball` in
  * separate CI stages — but it means re-pushing one version from a moved HEAD is
  * a checksum conflict, not an idempotent no-op.
+ *
+ * Returns the total size of the packed files before compression.
  */
-export async function createTarball(buildDir: string, outPath: string): Promise<void> {
+export async function createTarball(buildDir: string, outPath: string): Promise<number> {
   await pruneMacSidecars(buildDir)
   const entries = await walkSorted(buildDir)
   if (entries.length === 0) {
     throw new UserError(`Nothing to pack: ${buildDir} is empty`)
   }
+  // lstat: tar packs a symlink as a link entry, not its target.
+  const stats = await Promise.all(entries.map((e) => lstat(pathlib.join(buildDir, e))))
+  const unpackedSize = stats.reduce((sum, s) => (s.isFile() ? sum + s.size : sum), 0)
   await tarCreate(
     {
       file: outPath,
@@ -218,6 +223,7 @@ export async function createTarball(buildDir: string, outPath: string): Promise<
     },
     entries,
   )
+  return unpackedSize
 }
 
 /** Read and parse the `mikro.app.json` manifest from a packed `.tgz`. */
@@ -427,6 +433,8 @@ export interface PackArtifact {
   checksum: string
   /** Size of the `.tgz` in bytes. */
   size: number
+  /** Total size of the files in the `.tgz` before compression, in bytes. */
+  unpackedSize: number
   manifest: OtaManifest
   /** Packages the build deploys more than once (from the `duplicatePackages`
    * BuildEvent). Set by packProject; absent when every package deploys once. */
@@ -451,7 +459,7 @@ export async function finalizeBuild(
   manifest: OtaManifest,
 ): Promise<PackArtifact> {
   await writeManifest(buildDir, manifest)
-  await createTarball(buildDir, outPath)
+  const unpackedSize = await createTarball(buildDir, outPath)
   const [checksum, info] = await Promise.all([sha256File(outPath), stat(outPath)])
-  return {outPath, checksum, size: info.size, manifest}
+  return {outPath, checksum, size: info.size, unpackedSize, manifest}
 }

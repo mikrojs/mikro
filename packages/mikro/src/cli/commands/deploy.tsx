@@ -81,7 +81,7 @@ export async function run(
     minifyLevel: parseMinifyLevel(config.minifyLevel),
     logLevel: parseLogLevel(config.logLevel),
   })
-  log(`Packed build: ${formatSize(artifact.size)}`)
+  log(`Packed build: ${formatSize(artifact.size)} (${formatSize(artifact.unpackedSize)} unpacked)`)
 
   // Load env vars
   const envVars = [
@@ -138,13 +138,10 @@ export async function run(
         .pipe(
           tap((event) => {
             if (jsonOutput) {
-              if (event.type === 'uploading') {
-                agentEmit({
-                  type: `deploy_${event.type}`,
-                  file: event.file,
-                  index: event.index,
-                  total: event.total,
-                })
+              // Same event as the per-file deploys, naming the local tarball
+              // (the result's build.path) rather than the device staging path.
+              if (event.type === 'uploading_build') {
+                agentEmit({type: 'deploy_uploading', file: artifact.outPath, index: 0, total: 1})
               }
               return
             }
@@ -210,9 +207,9 @@ export async function run(
       ],
     )
   } else if (doRestart) {
-    log(`Deployed build (${artifact.size} bytes) to ${devicePath}`)
+    log(`Deployed build to ${devicePath}`)
   } else {
-    log(`Staged build (${artifact.size} bytes) on ${devicePath}; installs at the next device boot`)
+    log(`Staged build on ${devicePath}; installs at the next device boot`)
   }
 
   if (config.console) {

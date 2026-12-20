@@ -233,6 +233,9 @@ describe('finalizeBuild + readManifestFromTarball', () => {
       expect(artifact.checksum).toMatch(/^[0-9a-f]{64}$/)
       expect(artifact.size).toBeGreaterThan(0)
       expect(artifact.checksum).toBe(await sha256File(out))
+      // main.bjs plus the manifest finalizeBuild writes beside it
+      const manifestBytes = await readFile(join(dir, MANIFEST_NAME))
+      expect(artifact.unpackedSize).toBe(4 + manifestBytes.length)
 
       const manifest = await readManifestFromTarball(out)
       expect(manifest).toEqual({
