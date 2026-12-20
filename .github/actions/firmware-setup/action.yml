@@ -27,9 +27,11 @@ runs:
       with:
         path: ~/.cache/ccache
         key: ccache-firmware-${{ inputs.board }}-${{ inputs.image }}-${{ github.sha }}
+        # The image only, never the board: another image's sdkconfig misses
+        # nearly every object, and a sibling job's entry in this run's scope
+        # would be restored before main's entry for this image.
         restore-keys: |
           ccache-firmware-${{ inputs.board }}-${{ inputs.image }}-
-          ccache-firmware-${{ inputs.board }}-
 
     - shell: bash
       run: |
