@@ -370,5 +370,4 @@ jobs:
         run: |
           pnpm --silent releaser comment-pr \
             --pr ${{ needs.plan.outputs.pr }} \
-            --version ${{ needs.plan.outputs.version }} \
-            --tag ${{ needs.plan.outputs.npm_tag }}
+            --version ${{ needs.plan.outputs.version }}

@@ -14,7 +14,7 @@ import {firmwareCmakeLists, firmwareGitignore} from './templates/_common/firmwar
 import {gitignore} from './templates/_common/gitignore.ts'
 import {mikroConfig} from './templates/_common/mikro-config.ts'
 import {packageJson} from './templates/_common/package-json.ts'
-import {pnpmWorkspace} from './templates/_common/pnpm-workspace.ts'
+import {pnpmWorkspace, pnpmWorkspacePreview} from './templates/_common/pnpm-workspace.ts'
 import {prettierConfig} from './templates/_common/prettier-config.ts'
 import {readme} from './templates/_common/readme.ts'
 import {tsconfigJson} from './templates/_common/tsconfig.ts'
@@ -243,7 +243,10 @@ export function scaffold(options: ScaffoldOptions) {
   // Not inside a pnpm workspace: the file would make the project a workspace
   // of its own, cut off from that one's lockfile, catalog and packages.
   if (pkgManager === 'pnpm' && !inPnpmWorkspace(targetDir)) {
-    fs.writeFileSync(path.join(targetDir, 'pnpm-workspace.yaml'), pnpmWorkspace)
+    fs.writeFileSync(
+      path.join(targetDir, 'pnpm-workspace.yaml'),
+      pnpmWorkspace + (mikroVersion.includes('-') ? pnpmWorkspacePreview : ''),
+    )
   }
   const templateMeta = TEMPLATES.find((t) => t.name === template)
   const envFileContent = envExample(templateMeta?.envVars)

@@ -17,25 +17,30 @@ export const args = command(
     version: option('--version', string({metavar: 'VERSION'}), {
       description: message`Published version (e.g. 0.2.0-pr-121.20260426T120000+abc1234)`,
     }),
-    tag: option('--tag', string({metavar: 'DIST_TAG'}), {
-      description: message`npm dist-tag the version was published under (e.g. pr-121)`,
-    }),
   }),
   {description: message`Upsert a sticky preview-published comment on a PR`},
 )
 
 type CommentArgs = InferValue<typeof args>
 
-function body(version: string, tag: string): string {
+// Exact versions, not the dist-tag: pnpm caches `dlx` installs by spec for a day, and
+// pnpm 11 resolves a tag younger than minimumReleaseAge to an older version.
+function body(version: string): string {
   return [
     MARKER,
     '',
     `🚀 Preview published: \`v${version}\``,
     '',
-    'Install with:',
+    'Create a new project:',
     '',
     '```sh',
-    `pnpm add mikro@${tag}`,
+    `pnpm create mikro@${version}`,
+    '```',
+    '',
+    'Upgrade an existing project:',
+    '',
+    '```sh',
+    `pnpm add mikro@${version}`,
     '```',
   ].join('\n')
 }
@@ -52,7 +57,7 @@ export async function run(opts: CommentArgs): Promise<void> {
   })
   const existing = comments.find((c) => c.body?.startsWith(MARKER))
 
-  const text = body(opts.version, opts.tag)
+  const text = body(opts.version)
   if (existing) {
     if (existing.body === text) {
       console.error(`Sticky preview comment already up to date on PR #${opts.pr}`)
