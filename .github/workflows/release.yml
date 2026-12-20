@@ -314,7 +314,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
 
   # Moves npm_tag once every package is installable (npm scans each new
-  # version first). If it fails, re-run this job; it skips what is done.
+  # version first), and on a release moves next too, unless a newer preview
+  # holds it. If it fails, re-run this job; it skips what is done.
   promote:
     needs: [plan, publish]
     if: inputs.dry_run != true
