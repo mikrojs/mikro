@@ -238,13 +238,13 @@ describe('pnpm project', () => {
     rmSync(tempDir, {recursive: true, force: true})
   })
 
-  const workspaceFile = (pkgManager: 'pnpm' | 'npm') => {
-    const targetDir = path.join(tempDir, pkgManager)
+  const workspaceFile = (pkgManager: 'pnpm' | 'npm', mikroVersion = '0.0.0') => {
+    const targetDir = path.join(tempDir, `${pkgManager}-${mikroVersion}`)
     scaffold({
       targetDir,
       template: 'blank',
       projectName: 'test-project',
-      mikroVersion: '0.0.0',
+      mikroVersion,
       templatesDir,
       pkgManager,
     })
@@ -253,6 +253,12 @@ describe('pnpm project', () => {
 
   it('skips install scripts, so pnpm does not stop over the ones it has no decision for', () => {
     expect(readFileSync(workspaceFile('pnpm'), 'utf-8')).toContain('\nignoreScripts: true\n')
+  })
+
+  it('exempts Mikro.js packages from minimumReleaseAge for a preview', () => {
+    const preview = readFileSync(workspaceFile('pnpm', '0.24.2-pr-613.20261220000505'), 'utf-8')
+    expect(preview).toContain("\nminimumReleaseAgeExclude:\n  - mikro\n  - '@mikrojs/*'\n")
+    expect(readFileSync(workspaceFile('pnpm'), 'utf-8')).not.toContain('minimumReleaseAge')
   })
 
   it('is written for pnpm only', () => {
