@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.25.0 (2026-12-20)
+
+### Features
+
+- **rp2:** make the Pico 2 and Pico 2 W installable with mikro flash ([55802239](https://github.com/mikrojs/mikro/commit/558022393c844aae17fa4345e554eaa9124e510f))
+
+  Mikro.js now runs on the Raspberry Pi Pico 2 and Pico 2 W (RP2350), as an experimental target. `mikro` ships an image for each board: `pico2` for the Pico 2 and other RP2350 boards without a radio, and `pico2w` for the Pico 2 W. To install it on a new board, hold the BOOTSEL button while you plug it in, then run:
+
+  ```sh
+  mikro flash --board pico2w
+  ```
+
+  After that, `mikro flash` with no `--board` flashes the same board the device runs, and `mikro dev`, `mikro deploy`, `mikro test` and the other device commands work as on an ESP32. When picotool is installed, `mikro flash` uses it to reboot a running board; without picotool it reboots the board over USB and copies the image to its `RP2350` drive. `mikro erase` on a Pico needs picotool.
+
+  Both boards have GPIO, I2C, SPI, PWM, UART, NeoPixel, I2S, the filesystem, kv and sleep. The Pico 2 W adds WiFi, UDP, SNTP, HTTP, BLE and over-the-air app updates. The Pico 2 has no network stack, so a deploy of an app that imports `mikro/udp`, `mikro/sntp`, `mikro/http/request` or `mikro/http/server` to it is refused. Board packages of your own are still ESP32 only.
+- **rp2:** add WiFi, networking, OTA and BLE on the Pico 2 W ([535adc82](https://github.com/mikrojs/mikro/commit/535adc82ec7813525d0000b844b45390864c366f))
+- **rp2:** run Mikro.js on the RP2350 ([622891c7](https://github.com/mikrojs/mikro/commit/622891c74de912b2b764a802193c3315a85d2783))
+- **repl:** let an in-place restart end tests and wait for the host ([#614](https://github.com/mikrojs/mikro/pull/614))
+- **firmware:** report ip and neopixel as features ([#611](https://github.com/mikrojs/mikro/pull/611))
+
+  Firmware features are now `ip`, `ble`, `i2s`, `matter`, `neopixel` and `wifi`, the names `features` in `mikro.config.ts` and `mikro flash --features` take. The CLI assumes `ip` and `neopixel` for firmware flashed before this release, which doesn't report them.
+
+  `mikro/http/server` needs the `ip` feature rather than `wifi`, and its types resolve under the `mikro:ip` condition. The presets grant it. If your `tsconfig.json` sets its own `customConditions`, add `mikro:ip`.
+
+  `mikro test` skips a test file that imports a module the firmware lacks and reports it as skipped. Features listed under `features` in `mikro.config.ts` still stop the run.
+- **module:** add available() and remove sys.board.features ([#610](https://github.com/mikrojs/mikro/pull/610))
+
+  `sys.board.features` and the `BoardFeature` type are gone. An app that reads `board.features` no longer type-checks, and on the device the property is `undefined`. To check whether the firmware has an optional module, use `available()` from `mikro/module`:
+
+  ```ts
+  import {available} from 'mikro/module'
+
+  if (available('mikro/ble')) {
+    const {ble} = await import('mikro/ble')
+  }
+  ```
+- **matter:** make pairing simpler with codes and QR from the CLI ([#607](https://github.com/mikrojs/mikro/pull/607))
+
+### Bug fixes
+
+- **create-mikro:** stop pnpm swapping preview builds for older ones ([#616](https://github.com/mikrojs/mikro/pull/616))
+- **ble:** stop the port when service registration fails ([#608](https://github.com/mikrojs/mikro/pull/608))
+
+### Other
+
+- **quickjs:** build QuickJS on the Pico SDK ([c32e359d](https://github.com/mikrojs/mikro/commit/c32e359de77c93ad989150225638b24cf57b3aac))
+- **cache:** warm firmware ccache nightly on main ([#615](https://github.com/mikrojs/mikro/pull/615))
+- **deps:** update dependency vue to v3.5.48 ([#605](https://github.com/mikrojs/mikro/pull/605))
+
 ## 0.24.1 (2026-12-18)
 
 ### Features
