@@ -369,6 +369,8 @@ jobs:
         with:
           ignore-scripts: 'true'
 
+      # Refused if main got a workflow change after the release commit (no
+      # `workflows` permission): push the tag by hand, then re-run this job.
       - name: Tag (release mode only)
         if: needs.plan.outputs.mode == 'release'
         env:
