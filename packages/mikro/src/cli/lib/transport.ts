@@ -75,6 +75,13 @@ export function serialOpenError(path: string, err: Error): UserError {
  */
 export function createSerialTransport(serialPort: SerialPort): Transport {
   const debugBytes = process.env.MIKRO_DEBUG_SERIAL === '1'
+  // Workaround: since Node 26.4, a promise that serialport resolves from its
+  // native poller callback doesn't continue until something else enters JS,
+  // so reads and drains stall. A timer tick is such an entry. Remove once
+  // https://github.com/serialport/bindings-cpp/pull/239 ships.
+  const keepAlive = setInterval(() => {}, 10).unref()
+  const stopKeepAlive = () => clearInterval(keepAlive)
+  serialPort.once('close', stopKeepAlive)
   const data = new Observable<Uint8Array>((observer) => {
     const onData = (chunk: Buffer) => {
       if (debugBytes) {
@@ -145,6 +152,7 @@ export function createSerialTransport(serialPort: SerialPort): Transport {
 
     close(): void {
       // Remove all our listeners but don't close the port
+      stopKeepAlive()
       serialPort.removeAllListeners('data')
       serialPort.removeAllListeners('error')
       serialPort.removeAllListeners('close')

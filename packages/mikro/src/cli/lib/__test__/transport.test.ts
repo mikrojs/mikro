@@ -60,6 +60,7 @@ describe('createSerialTransport', () => {
       write: vi.fn(),
       drain: (cb: (err?: Error) => void) => cb(drainError),
       on: vi.fn(),
+      once: vi.fn(),
       off: vi.fn(),
     }
     const transport = createSerialTransport(port as unknown as SerialPort)
