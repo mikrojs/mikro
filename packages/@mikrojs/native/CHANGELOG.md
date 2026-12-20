@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.25.2 (2026-12-20)
+
+### Bug fixes
+
+- **cli:** prevent serial reads stalling on Node 26.4 and later ([#624](https://github.com/mikrojs/mikro/pull/624))
+- **deploy:** show the unpacked size and hide the device staging path ([#623](https://github.com/mikrojs/mikro/pull/623))
+
+### Other
+
+- **cache:** stop firmware jobs restoring another image's ccache ([#627](https://github.com/mikrojs/mikro/pull/627))
+- **releaser:** move the next tag along with latest on release ([#625](https://github.com/mikrojs/mikro/pull/625))
+- **deps:** update dependency knip to v6.57.0 ([#621](https://github.com/mikrojs/mikro/pull/621))
+
 ## 0.25.1 (2026-12-20)
 
 ### Features
