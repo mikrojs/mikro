@@ -1,7 +1,7 @@
 import {describe, expect, test} from 'vitest'
 
 import {holdingTagFor} from '../util/constants.ts'
-import {moveTags, newerTagged, waitUntilInstallable} from './promote.ts'
+import {moveNextToRelease, moveTags, newerTagged, waitUntilInstallable} from './promote.ts'
 
 describe('newerTagged', () => {
   test('flags a tag that points at a newer version', () => {
@@ -147,6 +147,27 @@ describe('moveTags', () => {
     const specs = SPECS.map((s) => ({...s, version: '0.25.1-pr-12.20261214110000'}))
     await moveTags(specs, 'pr-12', reg)
     expect(reg.tags.mikro?.['pr-12']).toBe('0.25.1-pr-12.20261214110000')
+  })
+})
+
+describe('moveNextToRelease', () => {
+  test('moves next from an older preview or release, and sets a missing one', async () => {
+    const reg = fakeRegistry({
+      mikro: {latest: '0.25.0', next: '0.25.0-next.20261214100000'},
+      '@mikrojs/quickjs': {latest: '0.25.0'},
+    })
+    await moveNextToRelease(SPECS, reg)
+    expect(reg.tags.mikro?.next).toBe('0.25.0')
+    expect(reg.tags['@mikrojs/quickjs']?.next).toBe('0.25.0')
+  })
+
+  test('leaves next on the release or on a newer preview', async () => {
+    const reg = fakeRegistry({
+      mikro: {next: '0.25.0'},
+      '@mikrojs/quickjs': {next: '0.26.0-next.20261214100000'},
+    })
+    await moveNextToRelease(SPECS, reg)
+    expect(reg.calls).toEqual([])
   })
 })
 

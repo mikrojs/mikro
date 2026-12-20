@@ -30,7 +30,7 @@ export const args = command(
     }),
   }),
   {
-    description: message`Wait until every package at <version> is installable and installs together, then move <tag> to them and drop pending-<tag>`,
+    description: message`Wait until every package at <version> is installable and installs together, then move <tag> to them and drop pending-<tag>; a release moves next too`,
   },
 )
 
@@ -199,6 +199,22 @@ export async function moveTags(
   }
 }
 
+// A release moves `next` too, so it never trails `latest`. A preview newer than
+// the release (the next release's) keeps it.
+export async function moveNextToRelease(
+  specs: Spec[],
+  reg: Pick<Registry, 'readDistTags' | 'npm'> = registry,
+): Promise<void> {
+  for (const {name, version} of specs) {
+    const current = (await reg.readDistTags(name)).next
+    if (current !== undefined && semver.gte(current, version)) {
+      console.error(`[releaser] ${name}: next is ${current}, leaving it`)
+      continue
+    }
+    reg.npm(['dist-tag', 'add', `${name}@${version}`, 'next'])
+  }
+}
+
 export async function run(opts: PromoteArgs): Promise<void> {
   holdingTagFor(opts.tag) // fail fast on a holding tag
   const version = stripBuildMetadata(opts.version)
@@ -212,4 +228,5 @@ export async function run(opts: PromoteArgs): Promise<void> {
   await waitUntilInstallsCleanly(specs, deadline)
   await moveTags(specs, opts.tag)
   console.error(`[releaser] ${opts.tag} is on ${version}`)
+  if (opts.tag === 'latest') await moveNextToRelease(specs)
 }
