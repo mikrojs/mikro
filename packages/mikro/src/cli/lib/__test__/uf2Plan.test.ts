@@ -18,10 +18,10 @@ function rp2Image(name: string): string {
   return dir
 }
 
-const bundled = vi.hoisted(() => ({boards: [] as BoardInfo[]}))
+const bundled = vi.hoisted(() => ({boards: [] as BoardInfo[], installed: [] as BoardInfo[]}))
 vi.mock('../boards.ts', () => ({
   bundledBoards: () => bundled.boards,
-  discoverBoards: async () => ({boards: [], problems: []}),
+  discoverBoards: async () => ({boards: bundled.installed, problems: []}),
   onGenericImage: () => undefined,
   staleImage: () => undefined,
 }))
@@ -60,6 +60,7 @@ const features = ['wifi', 'ble']
 beforeEach(() => {
   esptool.resolved = 0
   uf2Flash.calls = []
+  bundled.installed = []
   bundled.boards = [
     {name: 'esp32c6-generic', chip: 'esp32c6', bundled: true},
     {name: 'pico2', chip: 'rp2350', bundled: true, dir: rp2Image('pico2')},
@@ -106,6 +107,18 @@ describe('resolveFlashPlan for an RP2 device', () => {
     await expect(plan).rejects.toThrow(
       /Cannot tell which rp2350 board .*firmware-rp2-dev.*--board pico2.*--board pico2w +Raspberry Pi Pico 2 W/s,
     )
+  })
+
+  it('lists the RP2 boards, not a generic one, when no installed board is for it', async () => {
+    bundled.installed = [
+      {name: '@acme/c6', chip: 'esp32c6', specifier: '@acme/c6'},
+      {name: '@acme/s3', chip: 'esp32s3', specifier: '@acme/s3'},
+    ]
+    const error = (await resolveFlashPlan(rp2Device).catch((err: unknown) => err)) as Error
+    expect(error.message).toMatch(
+      /None of the installed boards is for the rp2350.*--board pico2\b/s,
+    )
+    expect(error.message).not.toContain('rp2350-generic')
   })
 
   it('refuses an ESP32 board for it', async () => {

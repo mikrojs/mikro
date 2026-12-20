@@ -330,7 +330,10 @@ function boardForChip(
     throw new UserError(
       `None of the installed boards is for the ${chip}${port === undefined ? '' : ` on ${port}`}:\n` +
         boards.map((b) => `  ${b.name} (${b.chip})`).join('\n') +
-        `\nPass --board ${chip}-generic to flash the generic firmware.`,
+        // RP2 images are per board, so there is no generic one to fall back on
+        (isRp2(chip)
+          ? `\nFlash it with one of:\n${rp2BoardHint()}`
+          : `\nPass --board ${chip}-generic to flash the generic firmware.`),
     )
   }
   if (pickBoard) return {choose: matches}
