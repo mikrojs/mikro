@@ -215,6 +215,41 @@ describe('resolveUf2Plan without a serial port', () => {
   })
 })
 
+describe('resolveUf2Plan with a BOOTSEL drive and no serial port', () => {
+  const bootselDrives = ['/Volumes/RP2350']
+
+  it('offers the bundled RP2 boards to an interactive run', async () => {
+    const choice = await resolveUf2Plan({bootselDrives, pickBoard: true})
+    expect(choice).toMatchObject({
+      choose: [{name: 'pico2'}, {name: 'pico2w'}],
+      drive: '/Volumes/RP2350',
+    })
+  })
+
+  it('plans the board picked without a port', async () => {
+    const plan = uf2(await resolveUf2Plan({bootselDrives, board: 'pico2w', boardSource: 'picked'}))
+    expect(plan.board).toEqual({name: 'pico2w', source: 'picked'})
+    expect(plan.port).toBeUndefined()
+  })
+
+  it('asks a headless run to name the board, listing them', async () => {
+    await expect(resolveUf2Plan({bootselDrives})).rejects.toThrow(
+      /^The RP2350 in BOOTSEL mode at \/Volumes\/RP2350 cannot say which board it is\. Name it with one of:\n.*--board pico2\b.*--board pico2w +Raspberry Pi Pico 2 W/s,
+    )
+  })
+
+  it('refuses several drives before asking or flashing', async () => {
+    const two = ['/Volumes/RP2350', '/Volumes/RP2350 1']
+    const refusal = /^Several RP2350 drives are mounted \(\/Volumes\/RP2350, \/Volumes\/RP2350 1\)/
+    await expect(resolveUf2Plan({bootselDrives: two, pickBoard: true})).rejects.toThrow(refusal)
+    await expect(resolveUf2Plan({bootselDrives: two, board: 'pico2w'})).rejects.toThrow(refusal)
+  })
+
+  it('is no plan for an ESP32 board: the drive is not the device it names', async () => {
+    expect(await resolveUf2Plan({bootselDrives, board: 'esp32c6-generic'})).toBeUndefined()
+  })
+})
+
 describe('flashFirmware on an RP2 board', () => {
   it('writes the UF2 of the board the device runs', async () => {
     await flashFirmware({...rp2Device, deviceFw: 'pico2w', deviceFeatures: features})

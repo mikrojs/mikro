@@ -82,6 +82,9 @@ export interface FlashPlanOptions {
   /** The firmware identity the device reports (`fw`): for an RP2 board, the
    *  bundled board it runs, which a reflash keeps. */
   deviceFw?: string
+  /** Mounted RP2350 BOOTSEL drives. Without a port, the board to flash is in
+   *  one, and it cannot say which board it is. */
+  bootselDrives?: string[]
   /** esptool-only flags given (`--baud`), which a UF2 flash refuses. */
   esptoolOnly?: string[]
   /** An automatic reflash after a version mismatch: it keeps the device's
@@ -153,6 +156,8 @@ export interface ImageChoice {
  *  between them: the interactive `mikro flash` offers a picker. */
 export interface BoardChoice {
   choose: BoardInfo[]
+  /** The BOOTSEL drive the board to choose is in, when it is in one. */
+  drive?: string
 }
 
 /** The outcome of looking for the board to flash. `warnings` name the
@@ -694,26 +699,37 @@ function rp2BoardHint(): string {
 /**
  * The plan for an RP2 board, or undefined when the flash is an ESP32 one. It is
  * an RP2 flash when the board found is for an RP2 chip, or when the device
- * reports one (`deviceChip`, or `--chip`). Without a board named, a device that
- * reports a bundled RP2 board as its firmware keeps it; a dev build or other
- * firmware names no board, so `--board` must.
+ * reports one (`deviceChip`, or `--chip`), or when there is no port and a
+ * BOOTSEL drive is mounted. Without a board named, a device that reports a
+ * bundled RP2 board as its firmware keeps it; a dev build, other firmware or a
+ * BOOTSEL drive names no board, so `--board` or the picker must.
  */
 function uf2BoardPlan(
   found: BoardDiscovery,
   opts: Uf2PlanOptions,
 ): Uf2Plan | BoardChoice | undefined {
   const {port} = opts
-  const chip = deviceChipOf(opts)
+  const drives = port === undefined ? (opts.bootselDrives ?? []) : []
+  const reported = deviceChipOf(opts)
+  const chip = reported ?? (drives.length > 0 ? 'rp2350' : undefined)
   const rp2Device = isRp2(chip)
+  if (found.kind === 'board' && !isRp2(found.board.chip)) {
+    // A BOOTSEL drive alone does not make an ESP32 board's flash an RP2 one
+    if (!isRp2(reported)) return undefined
+    throw new UserError(
+      `${found.board.name} is an ${found.board.chip} board; ${deviceOn(port)} is an ${chip}. ` +
+        `Flash it with one of:\n${rp2BoardHint()}`,
+    )
+  }
+  // flashUf2 copies to one drive, so several would only refuse after the prompt
+  if (drives.length > 1) {
+    throw new UserError(
+      `Several RP2350 drives are mounted (${drives.join(', ')}). Unplug all but the board to flash.`,
+    )
+  }
+  const drive = drives[0]
   let resolved: {board: BoardInfo; source: BoardSource}
   if (found.kind === 'board') {
-    if (!isRp2(found.board.chip)) {
-      if (!rp2Device) return undefined
-      throw new UserError(
-        `${found.board.name} is an ${found.board.chip} board; ${deviceOn(port)} is an ${chip}. ` +
-          `Flash it with one of:\n${rp2BoardHint()}`,
-      )
-    }
     resolved = {board: found.board, source: found.source}
   } else if (!rp2Device) {
     return undefined
@@ -725,6 +741,13 @@ function uf2BoardPlan(
     resolved = chosen
   } else {
     const board = bundledBoards().find((b) => b.name === opts.deviceFw && b.chip === chip)
+    if (board === undefined && drive !== undefined) {
+      if (opts.pickBoard) return {choose: bundledBoards().filter((b) => b.chip === chip), drive}
+      throw new UserError(
+        `The RP2350 in BOOTSEL mode at ${drive} cannot say which board it is. ` +
+          `Name it with one of:\n${rp2BoardHint()}\nor set board: '<name>' in mikro.config.ts.`,
+      )
+    }
     if (board === undefined) {
       throw new UserError(
         `Cannot tell which ${chip} board ${deviceOn(port)} is` +
