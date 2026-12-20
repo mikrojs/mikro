@@ -42,6 +42,7 @@ jobs:
         with:
           runtime: node@24
           cache: true # zizmor: ignore[cache-poisoning] caches are branch-scoped, so only a run on the deploying ref can write this one
+          save-cache: false # pnpm-cache.yml saves the store
           require-lockfile: true
 
       - name: Checkout bench-data

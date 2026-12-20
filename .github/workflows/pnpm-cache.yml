@@ -1,0 +1,41 @@
+name: pnpm cache
+
+# Saves the pnpm store that every other job restores (they pass
+# `save-cache: false`). Saved from main, so every branch and PR can read it;
+# saving from each job filled the cache quota. The action skips the upload
+# when the store is unchanged, so most runs only restore and install.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pnpm-cache
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The OS and arch of every job that restores the store: the cache key
+        # includes both.
+        os: [ubuntu-26.04, ubuntu-24.04-arm, macos-26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
+        with:
+          runtime: node@24
+          cache: true
+          install: false
+          require-lockfile: true
+
+      # Only the packages matter here, not what their scripts build.
+      - run: pnpm install --frozen-lockfile --ignore-scripts

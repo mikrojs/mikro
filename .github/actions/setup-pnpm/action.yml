@@ -17,6 +17,7 @@ runs:
       with:
         runtime: node@${{ inputs.node-version }}
         cache: true
+        save-cache: false # pnpm-cache.yml saves the store
         install: ${{ inputs.ignore-scripts != 'true' }}
         require-lockfile: true
 

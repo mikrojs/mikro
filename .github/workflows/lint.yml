@@ -16,6 +16,7 @@ jobs:
         with:
           runtime: node@24
           cache: true
+          save-cache: false # pnpm-cache.yml saves the store
           require-lockfile: true
 
       - run: pnpm build:ts
