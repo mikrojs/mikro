@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.25.1 (2026-12-20)
+
+### Features
+
+- **flash:** offer the Pico boards for a board in BOOTSEL mode ([#618](https://github.com/mikrojs/mikro/pull/618))
+
+### Bug fixes
+
+- **deps:** update dependency pretty-ms to v10 ([#604](https://github.com/mikrojs/mikro/pull/604))
+
+### Other
+
+- **boards:** document the Raspberry Pi Pico 2 and Pico 2 W ([#620](https://github.com/mikrojs/mikro/pull/620))
+- **releaser:** skip tagging when the tag already exists on HEAD ([#619](https://github.com/mikrojs/mikro/pull/619))
+- **deps:** update actions/download-artifact digest to 9000827 ([#530](https://github.com/mikrojs/mikro/pull/530))
+- **deps:** update dependency tar to v8.1.10 ([#612](https://github.com/mikrojs/mikro/pull/612))
+
 ## 0.25.0 (2026-12-20)
 
 ### Features
