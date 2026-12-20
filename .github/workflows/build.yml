@@ -16,6 +16,7 @@ jobs:
         with:
           runtime: node@24
           cache: true
+          save-cache: false # pnpm-cache.yml saves the store
           require-lockfile: true
 
       - run: pnpm build:ts
@@ -29,6 +30,7 @@ jobs:
         with:
           runtime: node@24
           cache: true
+          save-cache: false # pnpm-cache.yml saves the store
           require-lockfile: true
 
       - run: pnpm build:docs
@@ -46,6 +48,7 @@ jobs:
         with:
           runtime: node@24
           cache: true
+          save-cache: false # pnpm-cache.yml saves the store
           require-lockfile: true
 
       # The test build generates check-in wire fixtures from
@@ -70,6 +73,7 @@ jobs:
         with:
           runtime: node@24
           cache: true
+          save-cache: false # pnpm-cache.yml saves the store
           require-lockfile: true
 
       # The test build generates check-in wire fixtures from
@@ -103,6 +107,7 @@ jobs:
         with:
           runtime: node@24
           cache: true
+          save-cache: false # pnpm-cache.yml saves the store
           require-lockfile: true
 
       # Pinned: .clang-tidy enables check groups by wildcard as errors, so a
@@ -130,6 +135,7 @@ jobs:
         with:
           runtime: node@24
           cache: true
+          save-cache: false # pnpm-cache.yml saves the store
           require-lockfile: true
 
       # The test build generates check-in wire fixtures from

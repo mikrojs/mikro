@@ -3,6 +3,10 @@ name: Build Firmware
 on:
   pull_request:
     types: [labeled, synchronize]
+  # Builds on main save ccaches that every PR and release can restore; caches
+  # saved by a PR are visible to that PR only, so its first build is cold.
+  schedule:
+    - cron: '17 3 * * *'
   workflow_dispatch:
     # The chips and images of packages/mikro/boards.config.ts: keep in step.
     inputs:
@@ -23,8 +27,9 @@ concurrency:
 
 # Tagged releases are handled by release.yml, which uses the same firmware-build
 # composite action and bundles the binaries into the published mikro
-# npm package. This workflow only produces artifacts for ad-hoc / PR / dispatch
-# builds. An artifact holds an image folder in a .tar.gz: extract it and flash
+# npm package. This workflow only produces artifacts for ad-hoc, PR and
+# dispatch builds, and for the nightly build, which also keeps main's ccaches
+# warm. An artifact holds an image folder in a .tar.gz: extract it and flash
 # the folder with `mikro flash --build-dir <folder>`.
 #
 # The boards and their images come from packages/mikro/boards.config.ts
