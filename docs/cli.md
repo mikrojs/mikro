@@ -147,7 +147,7 @@ A Raspberry Pi Pico 2 or Pico 2 W takes a UF2 image, and the two boards need dif
 
 A board that is already in BOOTSEL mode gets the image copied to its `RP2350` drive. For a running board, `mikro flash` uses [picotool](https://github.com/raspberrypi/picotool) when it is installed, and picotool reboots the board into BOOTSEL mode by itself. Without picotool, or when picotool fails, `mikro flash` reboots the board into BOOTSEL mode over USB and copies the image to the drive that the board mounts. A UF2 flash keeps the app's files and stored settings. `--from` takes an RP2 archive from `mikro fw pack` too. `--baud` is for ESP32 boards only.
 
-A new board has no Mikro.js to reboot it. Hold the BOOTSEL button while you plug it in, then name its board:
+A new board has no Mikro.js to reboot it. Hold the BOOTSEL button while you plug it in, then run `mikro flash`. In a terminal it asks which board it is. With `--yes` or without a terminal, name the board:
 
 ```sh
 mikro flash --board pico2w

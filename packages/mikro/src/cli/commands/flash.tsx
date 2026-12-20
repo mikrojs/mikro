@@ -34,7 +34,6 @@ import {INITIAL_SPAWN_STATE, ospawn, spawnErrorMessage, type SpawnState} from '.
 import {detectPreferredPm, mikroCommand, type PkgManager} from '../lib/pkgManager.ts'
 import {type PostFlashResult, runPostFlash} from '../lib/postFlash.ts'
 import {RenderAndExit} from '../lib/RenderAndExit.tsx'
-import {Rp2FlashCommands} from '../lib/Rp2FlashCommands.tsx'
 import {openSession} from '../lib/serial/openSession.ts'
 import {Spinner} from '../lib/Spinner.tsx'
 import {TroubleshootingHint} from '../lib/troubleshooting.tsx'
@@ -55,7 +54,8 @@ type Props = {
 
 type InitState =
   | {status: 'loading'; message: string}
-  | {status: 'choose'; boards: BoardInfo[]}
+  // `drive`: the BOOTSEL drive the board to choose is in
+  | {status: 'choose'; boards: BoardInfo[]; drive?: string}
   | {
       status: 'ready'
       flasherArgs: FlasherArgs
@@ -67,8 +67,8 @@ type InitState =
       filesystemSize?: number
     }
   | {status: 'uf2'; plan: Uf2Plan}
-  // No serial port and no RP2 flash; `drives` are mounted RP2350 BOOTSEL drives
-  | {status: 'no-device'; drives: string[]}
+  // No serial port and no RP2 flash
+  | {status: 'no-device'}
   | {status: 'error'; error: Error}
 
 const BOARD_SOURCE_LABELS: Record<BoardSource, string> = {
@@ -206,6 +206,7 @@ export default function FlashCmd(props: Props) {
   // No serial port to flash through: a blank RP2 board, or one in BOOTSEL
   // mode, has none, and several ports need --port unless the flash is an RP2 one
   const portless = deviceDiscovery.status === 'success' && !port && !device
+  const noPorts = deviceDiscovery.status === 'success' && devices.length === 0
 
   useEffect(() => {
     if (mutuallyExclusive) return
@@ -234,7 +235,9 @@ export default function FlashCmd(props: Props) {
       }
       const fromDevice = {deviceFeatures, deviceBoard, deviceFirmware, deviceChip, deviceFw}
       if (!devicePath) {
-        let uf2 = await resolveUf2Plan(options)
+        // With no serial port at all, a mounted BOOTSEL drive is the board to flash
+        const bootselDrives = noPorts ? await findBootselDrives() : []
+        let uf2 = await resolveUf2Plan({...options, bootselDrives})
         // An RP2 flash goes to the one RP2 port: a board's image is planned
         // again as for a lone device, so its firmware is checked
         if (uf2 !== undefined && !('choose' in uf2) && rp2Port !== undefined) {
@@ -244,9 +247,9 @@ export default function FlashCmd(props: Props) {
               : await resolveUf2Plan({...options, ...fromDevice, port: rp2Port})
         }
         if (uf2 === undefined) {
-          setInitState({status: 'no-device', drives: await findBootselDrives()})
+          setInitState({status: 'no-device'})
         } else if ('choose' in uf2) {
-          setInitState({status: 'choose', boards: uf2.choose})
+          setInitState({status: 'choose', boards: uf2.choose, drive: uf2.drive})
         } else {
           setInitState({status: 'uf2', plan: uf2})
         }
@@ -295,6 +298,7 @@ export default function FlashCmd(props: Props) {
     deviceFw,
     baud,
     portless,
+    noPorts,
     rp2Port,
   ])
 
@@ -382,11 +386,9 @@ export default function FlashCmd(props: Props) {
       )
     }
     if (devices.length === 0) {
-      const drives = initState.status === 'no-device' ? initState.drives : []
       return (
         <RenderAndExit exitCode={1}>
           <Text color="red">{figures.cross} No devices found. Connect a device and try again.</Text>
-          {drives.length > 0 ? <BootselHint drives={drives} /> : null}
           <TroubleshootingHint />
         </RenderAndExit>
       )
@@ -425,7 +427,11 @@ export default function FlashCmd(props: Props) {
     return (
       <Box flexDirection="column">
         <ExitKeys />
-        <Text>Several board packages are installed. Flash firmware for:</Text>
+        <Text>
+          {initState.drive
+            ? `Which board is the RP2350 in BOOTSEL mode at ${initState.drive}?`
+            : 'Several board packages are installed. Flash firmware for:'}
+        </Text>
         <SelectInput
           items={initState.boards.map((b) => ({
             label: `${b.name} (${b.chip})${b.description ? `  ${b.description}` : ''}`,
@@ -518,20 +524,6 @@ function Warnings(props: {warnings: string[]}) {
         </Text>
       ))}
     </>
-  )
-}
-
-/** A mounted BOOTSEL drive needs its board named: RP2 images are per board. */
-function BootselHint(props: {drives: string[]}) {
-  return (
-    <Box flexDirection="column" paddingTop={1}>
-      <Text>
-        An RP2350 in BOOTSEL mode is mounted at {props.drives.join(', ')}. Flash it with one of:
-      </Text>
-      <Box flexDirection="column" paddingLeft={2}>
-        <Rp2FlashCommands />
-      </Box>
-    </Box>
   )
 }
 

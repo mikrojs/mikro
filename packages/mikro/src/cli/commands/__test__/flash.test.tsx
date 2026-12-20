@@ -9,15 +9,15 @@ import Flash from '../flash.tsx'
 
 const PORT = '/dev/tty.fixture'
 
-const {resolveFlashPlan, resolveUf2Plan, assertFilesystemKept, openSession, devices} = vi.hoisted(
-  () => ({
+const {resolveFlashPlan, resolveUf2Plan, assertFilesystemKept, openSession, devices, drives} =
+  vi.hoisted(() => ({
     resolveFlashPlan: vi.fn(),
     resolveUf2Plan: vi.fn(),
     assertFilesystemKept: vi.fn(),
     openSession: vi.fn(),
     devices: {value: [] as {path: string; vendorId?: string; productId?: string}[]},
-  }),
-)
+    drives: {value: [] as string[]},
+  }))
 
 const ONE_DEVICE = [{path: '/dev/tty.fixture'}]
 vi.mock('../../hooks/useDevices.ts', () => ({
@@ -27,6 +27,10 @@ vi.mock('../../lib/flashFirmware.ts', () => ({
   resolveFlashPlan,
   resolveUf2Plan,
   assertFilesystemKept,
+}))
+vi.mock('../../lib/uf2Flash.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/uf2Flash.ts')>()),
+  findBootselDrives: async () => drives.value,
 }))
 // The device probe: a device running custom firmware.
 vi.mock('../../lib/serial/openSession.ts', () => ({openSession}))
@@ -46,6 +50,7 @@ function screen() {
 describe('mikro flash confirmation', () => {
   beforeEach(() => {
     devices.value = ONE_DEVICE
+    drives.value = []
   })
   afterEach(() => {
     cleanup()
@@ -296,5 +301,66 @@ describe('mikro flash confirmation', () => {
       expect(stripVTControlCharacters(lastFrame() ?? '')).toContain('Continue? (y/N)'),
     )
     expect(assertFilesystemKept).not.toHaveBeenCalled()
+  })
+
+  it('offers the RP2 boards for a BOOTSEL drive and flashes the one picked', async () => {
+    devices.value = []
+    drives.value = ['/Volumes/RP2350']
+    const boards = [
+      {name: 'pico2', chip: 'rp2350', bundled: true, description: 'Raspberry Pi Pico 2'},
+      {name: 'pico2w', chip: 'rp2350', bundled: true, description: 'Raspberry Pi Pico 2 W'},
+    ]
+    resolveUf2Plan.mockImplementation(async (opts: {board?: string}) =>
+      opts.board === undefined
+        ? {choose: boards, drive: drives.value[0]}
+        : {
+            kind: 'uf2',
+            uf2: `/mikro/dist-fw/${opts.board}/full/mikrojs.uf2`,
+            image: 'bundled',
+            board: {name: opts.board, source: 'picked'},
+            warnings: [],
+          },
+    )
+
+    const {lastFrame, stdin} = render(<Flash args={{} as never} />)
+
+    await vi.waitFor(() => {
+      const frame = stripVTControlCharacters(lastFrame() ?? '')
+      expect(frame).toContain('Which board is the RP2350 in BOOTSEL mode at /Volumes/RP2350?')
+      expect(frame).toContain('pico2w (rp2350)  Raspberry Pi Pico 2 W')
+    })
+    expect(resolveUf2Plan).toHaveBeenCalledWith(
+      expect.objectContaining({bootselDrives: ['/Volumes/RP2350']}),
+    )
+    stdin.write('\u001B[B') // down to pico2w
+    await vi.waitFor(() => expect(lastFrame()).toMatch(/❯ .*pico2w/))
+    stdin.write('\r')
+    await vi.waitFor(() => {
+      const frame = stripVTControlCharacters(lastFrame() ?? '').replaceAll(/\s+/g, ' ')
+      expect(frame).toContain('This will flash new firmware to the RP2350 board')
+      expect(frame).toContain('Continue? (y/N)')
+    })
+    expect(resolveUf2Plan).toHaveBeenLastCalledWith(
+      expect.objectContaining({board: 'pico2w', boardSource: 'picked'}),
+    )
+  })
+
+  it('names the BOOTSEL drive, not a missing device, when a headless run must name the board', async () => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
+    devices.value = []
+    drives.value = ['/Volumes/RP2350']
+    resolveUf2Plan.mockRejectedValue(
+      new Error('The RP2350 in BOOTSEL mode at /Volumes/RP2350 cannot say which board it is.'),
+    )
+
+    const {lastFrame} = render(<Flash args={{yes: true} as never} />)
+
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1))
+    const frame = stripVTControlCharacters(lastFrame() ?? '')
+    expect(frame).toContain('cannot say which board it is')
+    expect(frame).not.toContain('No devices found')
+    expect(resolveUf2Plan).toHaveBeenCalledWith(
+      expect.objectContaining({bootselDrives: ['/Volumes/RP2350']}),
+    )
   })
 })
