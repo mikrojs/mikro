@@ -126,13 +126,13 @@ When `--board` is omitted, `mikro flash` picks the board in this order:
 
 When `--features` is omitted, a reflash keeps the image variant that the device already runs (except with `--force`, which flashes `full`).
 
-The generic boards include leaner and specialized images:
+The generic ESP32 boards include leaner and specialized images:
 
 | `--features` value | Image flashed    | Chips                        | Purpose                                   |
 | ------------------ | ---------------- | ---------------------------- | ----------------------------------------- |
-| `wifi`             | `no-ble`         | All supported chips          | Apps with `mikro/wifi` and no `mikro/ble` |
+| `wifi`             | `no-ble`         | All ESP32 chips              | Apps with `mikro/wifi` and no `mikro/ble` |
 | `ble`              | `no-wifi`        | ESP32                        | Apps with `mikro/ble` and no `mikro/wifi` |
-| `min`              | `no-ble+no-wifi` | All supported chips          | Apps that use neither radio               |
+| `min`              | `no-ble+no-wifi` | All ESP32 chips              | Apps that use neither radio               |
 | `matter`           | `matter`         | ESP32-C5, ESP32-C6, ESP32-S3 | Apps with `mikro/matter` (no `mikro/ble`) |
 
 If an app needs a feature that the device firmware lacks, `mikro dev` and `mikro deploy` stop and print the `--features` command to flash. `mikro test` skips the test files that need it and reports them as skipped. It stops only for a feature listed in [`features`](/config#features) in `mikro.config.ts`.
@@ -147,13 +147,13 @@ A Raspberry Pi Pico 2 or Pico 2 W takes a UF2 image, and the two boards need dif
 
 A board that is already in BOOTSEL mode gets the image copied to its `RP2350` drive. For a running board, `mikro flash` uses [picotool](https://github.com/raspberrypi/picotool) when it is installed, and picotool reboots the board into BOOTSEL mode by itself. Without picotool, or when picotool fails, `mikro flash` reboots the board into BOOTSEL mode over USB and copies the image to the drive that the board mounts. A UF2 flash keeps the app's files and stored settings. `--from` takes an RP2 archive from `mikro fw pack` too. `--baud` is for ESP32 boards only.
 
-A new board has no Mikro.js to reboot it. Hold the BOOTSEL button while you plug it in, then run `mikro flash`. In a terminal it asks which board it is. With `--yes` or without a terminal, name the board:
+A new board has no Mikro.js to reboot it. Hold the BOOTSEL button while you plug it in, then run `mikro flash`. If no other serial device is connected and no board is configured, `mikro flash` asks which board to flash. With `--yes`, without a terminal, or with another serial device connected, pass `--board` (or set `board` in `mikro.config.ts`):
 
 ```sh
 mikro flash --board pico2w
 ```
 
-`mikro erase` on an RP2350 board needs picotool. After an erase, the board waits in BOOTSEL mode, so name its board when you flash it again.
+`mikro erase` on an RP2350 board needs picotool. After an erase, the board stays in BOOTSEL mode. Unless `--board` or `mikro.config.ts` sets the board, `mikro flash` asks which board to flash again.
 
 ::: tip
 `--build-dir` and `--from` are mutually exclusive. Use `--build-dir` for firmware you built from source, and `--from` for a shared archive. To flash firmware from another Mikro.js version, install that version of `mikro` and run `mikro flash`.
@@ -676,7 +676,7 @@ With `--full`, all user-created files and environment variables are also removed
 Erase all flash on the device, performing a full factory reset. On an RP2350 board, `mikro erase` runs `picotool erase`, so picotool must be installed.
 
 ::: danger Data loss
-Back up any data you need before you run `mikro erase`. This command erases the firmware, your app, environment variables, and all stored files. After erasing, run `mikro flash` and deploy your app again. An RP2350 board needs its board named: `mikro flash --board <board>`.
+Back up any data you need before you run `mikro erase`. This command erases the firmware, your app, environment variables, and all stored files. After erasing, run `mikro flash` and deploy your app again. On an RP2350 board, `mikro flash` asks which board to flash unless `--board <board>` or `mikro.config.ts` sets it.
 :::
 
 ```sh
@@ -686,7 +686,7 @@ mikro erase
 | Option            | Description                                                            |
 | ----------------- | ---------------------------------------------------------------------- |
 | `-p, --port PORT` | Serial port path (auto-detected if omitted; accepts device paths only) |
-| `--baud BAUD`     | Baud rate (default: `460800`)                                          |
+| `--baud BAUD`     | Baud rate for erasing with esptool (default: `460800`; ESP32 only)     |
 | `-y, --yes`       | Skip confirmation prompt                                               |
 
 ## mikro shell

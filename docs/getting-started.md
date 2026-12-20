@@ -17,13 +17,15 @@ This guide walks you through creating a Mikro.js project, flashing firmware to a
 
 - [Node.js](https://nodejs.org/) >= 24
 - [pnpm](https://pnpm.io/installation) recommended, but npm, yarn, and bun work too
-- An ESP32 development board
-- A USB cable matching your board's port (for example USB-C)
+- An ESP32 development board, a Raspberry Pi Pico 2, or a Raspberry Pi Pico 2 W
+- A USB data cable matching your board's port (for example USB-C, or micro-USB for a Pico 2)
 
 ::: tip Which board to use
 Any ESP32, ESP32-S3, ESP32-C5, or ESP32-C6 board works with the default setup. We recommend the [Seeed Studio XIAO ESP32C6](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C6-p-5884.html) as the default: it is small, costs about $5, uses USB-C, and is the primary board used to develop and test Mikro.js.
 
 For network-heavy or memory-heavy apps, choose the [Seeed Studio XIAO ESP32C5](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html). Its 8 MB of PSRAM provides space for display framebuffers, audio buffers, larger HTTP payloads, and large in-memory state.
+
+Mikro.js also supports the Raspberry Pi Pico 2 and Pico 2 W as experimental targets (the original RP2040 Pico is not supported). Choose the Pico 2 W if your app needs WiFi, BLE, or networking. See [Compatible Boards](/compatible-boards).
 :::
 
 ## Create a project
@@ -80,7 +82,9 @@ allowBuilds:
 
 ## Plug in your board
 
-Connect your ESP32 board to your computer with a USB cable.
+Connect your board to your computer with a USB cable.
+
+On a Raspberry Pi Pico 2 or Pico 2 W without Mikro.js installed, start it in BOOTSEL mode. Hold the BOOTSEL button while you plug the board in, then release it. The board appears as a drive named `RP2350`.
 
 ## Flash the firmware
 
@@ -105,6 +109,8 @@ bunx mikro flash
 :::
 
 This writes the Mikro.js runtime firmware into the board's flash memory. The firmware is the environment your TypeScript code runs in. You only need to do this once per board (or when updating Mikro.js).
+
+In BOOTSEL mode, the board reports only the RP2350 chip, so `mikro flash` asks which board to flash: `pico2` (Pico 2) or `pico2w` (Pico 2 W).
 
 ## Develop
 
@@ -136,7 +142,8 @@ This connects to your board, deploys your code, and watches for changes. Now ope
 import {DigitalOut} from 'mikro/gpio'
 import {sleep} from 'mikro/sleep'
 
-// GPIO 15 is the built-in LED on XIAO ESP32C6. Replace with your board's LED pin.
+// Built-in LED: GPIO 15 on XIAO ESP32C6, 25 on Pico 2, and 64 on Pico 2 W.
+// Replace 15 with your board's LED pin.
 const led = DigitalOut(15).orPanic('Failed to configure LED pin')
 
 while (true) {
