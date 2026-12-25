@@ -3,7 +3,9 @@ dependencies:
   ## Required IDF version
   idf:
     version: '>=5.5.3'
-  joltwallet/littlefs: '>=1.19.1'
+  # Compatible releases only: dependencies.lock is not committed, so a fresh
+  # checkout gets the newest. 1.23.x fixes VFS file descriptor handling.
+  joltwallet/littlefs: '^1.23.4'
   # Matter SDK for mikro/matter, fetched only for builds with
   # CONFIG_MIKROJS_MATTER. An exact version: mik_matter.cpp uses CHIP headers
   # that change between releases.
