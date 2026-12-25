@@ -8,27 +8,19 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 
 - [Node.js](https://nodejs.org/) >= 24
 - [pnpm](https://pnpm.io/) 10.30.1+
-- [EIM](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/index.html) (Espressif IDE Manager) with ESP-IDF >= 6.1 (for firmware builds)
+- [CMake](https://cmake.org/) and a C++23 compiler (for the host build and its tests)
+
+Firmware builds need more tools, which depend on the chip: see [ESP-IDF firmware](#esp-idf-firmware) and [RP2350 firmware](#rp2350-firmware).
 
 ## Getting started
 
 ```sh
-git clone --recurse-submodules https://github.com/mikrojs/mikro
+git clone https://github.com/mikrojs/mikro
 cd mikro
 pnpm install
 ```
 
-If you already cloned without `--recurse-submodules`:
-
-```sh
-git submodule update --init --recursive
-```
-
-For firmware builds, install ESP-IDF >= 6.1 via [EIM](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/index.html) before proceeding:
-
-```sh
-eim install -i v6.1 -t all -n true
-```
+`pnpm install` also checks out the submodules that the host build and the ESP32 firmware need.
 
 ## Node.js / TypeScript
 
@@ -65,7 +57,13 @@ ctest --test-dir build --output-on-failure
 
 ### One-time setup
 
-Make sure ESP-IDF >= 6.1 is installed (see [Prerequisites](#prerequisites)), then:
+Install ESP-IDF >= 6.1 via [EIM](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/index.html):
+
+```sh
+eim install -i v6.1 -t all -n true
+```
+
+Then set the target:
 
 ```sh
 cd esp32
@@ -82,6 +80,16 @@ pn mikro idf build flash monitor
 ```
 
 > **Note:** `sdkconfig.defaults` is only applied when `sdkconfig` does not exist. To apply changes from `sdkconfig.defaults`, delete `sdkconfig` and re-run `pn mikro idf set-target <target>` (the target must be re-set since it's stored in `sdkconfig`).
+
+## RP2350 firmware
+
+The port is experimental. Check out its submodules and see which tools are missing:
+
+```sh
+pn setup:rp2
+```
+
+[ports/rp2/README.md](ports/rp2/README.md) covers building and flashing.
 
 ## Testing
 

@@ -9,12 +9,18 @@
 [submodule "packages/@mikrojs/native/deps/nanocbor"]
 	path = packages/@mikrojs/native/deps/nanocbor
 	url = https://github.com/bergzand/nanocbor.git
+# The RP2 port's dependencies: `update = none` keeps `clone --recurse-submodules`
+# and `submodule update --init --recursive` from fetching them. Run
+# `pn setup:rp2` instead (it passes --checkout).
 [submodule "ports/rp2/deps/FreeRTOS-Kernel"]
 	path = ports/rp2/deps/FreeRTOS-Kernel
 	url = https://github.com/FreeRTOS/FreeRTOS-Kernel
+	update = none
 [submodule "ports/rp2/deps/littlefs"]
 	path = ports/rp2/deps/littlefs
 	url = https://github.com/littlefs-project/littlefs
+	update = none
 [submodule "ports/rp2/deps/mynewt-nimble"]
 	path = ports/rp2/deps/mynewt-nimble
 	url = https://github.com/apache/mynewt-nimble.git
+	update = none

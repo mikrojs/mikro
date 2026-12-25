@@ -5,7 +5,7 @@
 # here instead, but not both.
 set(_MIK_NIMBLE_DIR "${CMAKE_CURRENT_LIST_DIR}/../deps/mynewt-nimble")
 if(NOT EXISTS "${_MIK_NIMBLE_DIR}/nimble/host/src/ble_hs.c")
-    message(FATAL_ERROR "NimBLE not found. Run: git submodule update --init ports/rp2/deps/mynewt-nimble")
+    message(FATAL_ERROR "NimBLE not found. Run: pn setup:rp2 (in the repository root)")
 endif()
 
 file(GLOB _MIK_NIMBLE_HOST_SRCS "${_MIK_NIMBLE_DIR}/nimble/host/src/*.c")

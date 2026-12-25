@@ -23,7 +23,7 @@ set(FREERTOS_KERNEL_PATH "${CMAKE_CURRENT_SOURCE_DIR}/deps/FreeRTOS-Kernel")
 set(_MIK_FREERTOS_PORT
     "${FREERTOS_KERNEL_PATH}/portable/ThirdParty/Community-Supported-Ports/GCC/RP2350_ARM_NTZ")
 if(NOT EXISTS "${_MIK_FREERTOS_PORT}/FreeRTOS_Kernel_import.cmake")
-    message(FATAL_ERROR "FreeRTOS RP2350 port not found. Run: git submodule update --init --recursive ports/rp2/deps/FreeRTOS-Kernel")
+    message(FATAL_ERROR "FreeRTOS RP2350 port not found. Run: pn setup:rp2 (in the repository root)")
 endif()
 include("${_MIK_FREERTOS_PORT}/FreeRTOS_Kernel_import.cmake")
 

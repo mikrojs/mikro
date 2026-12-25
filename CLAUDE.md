@@ -102,9 +102,9 @@ The project is a pnpm workspace (pnpm 10.30.1, Node >= 24). Key areas:
 - **`packages/create-mikrojs/`** — Project scaffolding tool (`npm create mikrojs`)
 - **`examples/`** — Example projects (`blank`, `blinky`, `neopixel`, `pwm-led`, `schema`, `sntp`, `uart`, `wifi-fetch`, `wifi-access-point`, and more)
 
-Git submodule: `packages/@mikrojs/quickjs/deps/quickjs` (QuickJS-NG). Clone with `--recurse-submodules` or run `git submodule update --init --recursive`.
+Git submodules: `packages/@mikrojs/quickjs/deps/quickjs` (QuickJS-NG) and `packages/@mikrojs/native/deps/nanocbor`, which the root `postinstall` checks out, so `pnpm install` fetches everything the host build, the ESP32 firmware and `pnpm check` need. The RP2 port's submodules (`ports/rp2/deps/`) are `update = none` in `.gitmodules`, so recursive clones skip them; `pn setup:rp2` fetches them and reports missing tools (Pico SDK, Arm toolchain).
 
-ESP-IDF (>= 6.1) is a prerequisite for firmware builds. Install via [EIM](https://docs.espressif.com/projects/idf-im-ui/en/latest/): `eim install -i v6.1 -t all -n true`. `pn mikro idf <args>` runs `idf.py` through `eim run` when ESP-IDF is not active in the shell (no manual activation needed).
+ESP-IDF (>= 6.1) is a prerequisite for ESP32 firmware builds. Install via [EIM](https://docs.espressif.com/projects/idf-im-ui/en/latest/): `eim install -i v6.1 -t all -n true`. `pn mikro idf <args>` runs `idf.py` through `eim run` when ESP-IDF is not active in the shell (no manual activation needed).
 
 ## Build & Development Commands
 
@@ -130,7 +130,7 @@ ctest --test-dir build --output-on-failure
 ### Node.js / TypeScript side
 
 ```sh
-pnpm install                    # Install all workspace dependencies (root postinstall syncs and patches QuickJS)
+pnpm install                    # Install all workspace dependencies (root postinstall syncs nanocbor and QuickJS, and patches QuickJS)
 pnpm dev                        # Watch mode: recompile TS, rebuild native addon, serve docs
 pnpm build                      # Build everything (C++ + TypeScript + docs)
 pnpm build:cpp                  # Build C++ only (libmikrojs.a + native addon)

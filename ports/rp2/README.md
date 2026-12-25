@@ -18,35 +18,39 @@ The RP2040 is not a target: it has too little RAM (about 72 KB of JS memory was 
 
 ## Prerequisites
 
-The [Pico SDK](https://github.com/raspberrypi/pico-sdk) 2.2.0 or later. `PICO_SDK_PATH` points to it, and `.envrc` defaults it to `~/pico-sdk`.
-
-The Arm GNU toolchain:
-
-```bash
-brew install --cask gcc-arm-embedded
-```
-
-picotool, which the SDK uses to write the UF2:
-
-```bash
-brew install picotool
-```
-
-Workspace dependencies, from the repo root:
+From the repo root:
 
 ```bash
 pn install
 ```
 
-The port's submodules (FreeRTOS keeps its RP2350 port in a nested one):
+```bash
+pn setup:rp2
+```
+
+`setup:rp2` checks out the port's submodules (FreeRTOS, LittleFS and NimBLE), then checks for the tools below and prints how to install the ones that are missing. It installs nothing itself.
+
+- The [Pico SDK](https://github.com/raspberrypi/pico-sdk) 2.2.0 or later, with its TinyUSB, cyw43-driver, lwIP and Mbed TLS submodules. `PICO_SDK_PATH` has to point to it. With direnv, `.envrc` sets it to `~/pico-sdk` in this folder unless it is already set.
+- The Arm GNU toolchain: `brew install --cask gcc-arm-embedded` on macOS, [Arm's own build](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) on Linux.
+- Optional: [picotool](https://github.com/raspberrypi/picotool) (`brew install picotool` on macOS), which `mikro erase` needs and `mikro flash` uses when it is installed. The SDK builds its own copy to write the UF2.
+
+Recursive clones and `git submodule update` skip the port's submodules, so run `pn setup:rp2` again after you switch to a branch that pins other commits.
+
+To update one, check out its new release tag and stage it, from `ports/rp2/`. For LittleFS, with the release's tag in place of `vX.Y.Z`:
 
 ```bash
-git submodule update --init ports/rp2/deps
+git -C deps/littlefs fetch --depth 1 origin tag vX.Y.Z
 ```
 
 ```bash
-git -C ports/rp2/deps/FreeRTOS-Kernel submodule update --init portable/ThirdParty/Community-Supported-Ports
+git -C deps/littlefs checkout vX.Y.Z
 ```
+
+```bash
+git add deps/littlefs
+```
+
+After a FreeRTOS update, run `pn setup:rp2` again: the new kernel can pin another commit of its RP2350 port.
 
 ## Build
 
