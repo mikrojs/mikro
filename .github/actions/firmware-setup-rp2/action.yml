@@ -6,12 +6,8 @@ description: Fetch the submodules, the Arm toolchain and the Pico SDK, and set u
 runs:
   using: composite
   steps:
-    # FreeRTOS keeps its RP2350 port in a nested submodule.
     - shell: bash
-      run: |
-        git submodule update --init packages/@mikrojs/quickjs/deps/quickjs packages/@mikrojs/native/deps/nanocbor
-        git submodule update --init --depth 1 ports/rp2/deps
-        git -C ports/rp2/deps/FreeRTOS-Kernel submodule update --init --depth 1 portable/ThirdParty/Community-Supported-Ports
+      run: git submodule update --init packages/@mikrojs/quickjs/deps/quickjs packages/@mikrojs/native/deps/nanocbor
 
     - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
       with:
@@ -48,9 +44,15 @@ runs:
         key: pico-sdk-2.2.0-usb-wifi
 
     # TinyUSB backs the device protocol; the Pico 2 W also needs the WiFi
-    # driver, lwIP and Mbed TLS. BTstack is unused.
+    # driver, lwIP and Mbed TLS. BTstack is unused. Keep the list the same as
+    # SDK_LIBS in scripts/setup-rp2.ts.
     - if: steps.pico-sdk.outputs.cache-hit != 'true'
       shell: bash
       run: |
         git clone --depth 1 --branch 2.2.0 https://github.com/raspberrypi/pico-sdk ~/pico-sdk
         git -C ~/pico-sdk submodule update --init --depth 1 lib/tinyusb lib/cyw43-driver lib/lwip lib/mbedtls
+
+    # What `pn setup:rp2` runs: fetches the port's submodules and checks for
+    # the SDK and toolchain set up above.
+    - shell: bash
+      run: node scripts/setup-rp2.ts

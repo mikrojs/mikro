@@ -1,11 +1,13 @@
 ---
 title: Building from Source
-description: Build Mikro.js firmware from the monorepo using ESP-IDF
+description: Build Mikro.js firmware for ESP32 chips from the monorepo using ESP-IDF
 ---
 
 # Building from Source
 
-This page covers building firmware from the Mikro.js monorepo. You need this if you are contributing to the core runtime or working with native (C/C++) drivers.
+This page covers building ESP32 firmware from the Mikro.js monorepo. You need this to test changes to the firmware or to native (C/C++) drivers on an ESP32 board. The host build and its tests do not need ESP-IDF.
+
+For the RP2350, see the [port's README](https://github.com/mikrojs/mikro/blob/main/ports/rp2/README.md).
 
 For building custom firmware from npm packages without cloning the monorepo, see [Custom Firmware](./custom-firmware).
 
