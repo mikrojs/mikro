@@ -26,6 +26,8 @@ on:
 permissions:
   contents: read
 
+# Jobs here install without the pnpm cache (`cache: 'false'`): any job on main
+# could write it, and these jobs build and publish the npm packages.
 jobs:
   plan:
     runs-on: ubuntu-26.04
@@ -47,6 +49,8 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-pnpm
+        with:
+          cache: 'false'
 
       - id: plan
         env:
@@ -122,6 +126,8 @@ jobs:
           packages/@mikrojs/native/deps/nanocbor
 
       - uses: ./.github/actions/setup-pnpm
+        with:
+          cache: 'false'
 
       - name: Build native addon
         run: pnpm -C packages/@mikrojs/native build:native
@@ -222,6 +228,7 @@ jobs:
 
       - uses: ./.github/actions/setup-pnpm
         with:
+          cache: 'false'
           ignore-scripts: 'true' # no C++ toolchain on this runner; pure-TS dists only
 
       # ignore-scripts skips the root postinstall that applies the
@@ -336,6 +343,7 @@ jobs:
 
       - uses: ./.github/actions/setup-pnpm
         with:
+          cache: 'false'
           ignore-scripts: 'true'
 
       # Needs "manage dist-tags" on each package's trusted publisher (npmjs.com).
@@ -368,6 +376,7 @@ jobs:
 
       - uses: ./.github/actions/setup-pnpm
         with:
+          cache: 'false'
           ignore-scripts: 'true'
 
       # Refused if main got a workflow change after the release commit (no
