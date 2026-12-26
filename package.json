@@ -80,7 +80,7 @@
     "lefthook": "^2.3.3",
     "mikro": "workspace:*",
     "npm-run-all2": "^9.1.0",
-    "oxfmt": "^0.83.0",
+    "oxfmt": "^0.84.0",
     "publint": "^0.3.25",
     "taze": "^21.3.0",
     "typescript": "catalog:",
