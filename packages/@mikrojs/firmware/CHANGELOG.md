@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.26.0 (2026-12-26)
+
+### Breaking changes
+
+- **quickjs:** upgrade quickjs-ng to v0.19.0 ([#641](https://github.com/mikrojs/mikro/pull/641))
+
+  Mikro.js now runs on QuickJS-NG v0.19.0, which uses a new bytecode version. An app already on a device will not load on the new firmware. Flash the firmware, then deploy the app again:
+
+  sh
+  mikro flash
+  mikro deploy
+
+  performance.timeOrigin is now the wall-clock time when the runtime started, instead of time since boot. If the clock is not set at startup, performance.timeOrigin is near 1970 and does not change after the clock syncs.
+
+### Bug fixes
+
+- **native:** keep modules loaded while a live module imports them ([#642](https://github.com/mikrojs/mikro/pull/642))
+
+  `withUnload()` now keeps a module loaded while another loaded module still has a static import of it, as the docs describe. It also keeps the imports of a module that is still evaluating. Before, both were unloaded, and a later failed import could crash the runtime.
+
+### Other
+
+- **rp2:** use the quickjs freertos option instead of a patch ([#644](https://github.com/mikrojs/mikro/pull/644))
+- **release:** keep the shared pnpm cache out of published builds ([#643](https://github.com/mikrojs/mikro/pull/643))
+- **deps:** update dependency tar to v8.2.0 ([#632](https://github.com/mikrojs/mikro/pull/632))
+- **repo:** fetch port dependencies only when needed ([#638](https://github.com/mikrojs/mikro/pull/638))
+- **deps:** update dependency @shikijs/vitepress-twoslash to v4.7.0 ([#633](https://github.com/mikrojs/mikro/pull/633))
+- **deps:** update dependency @swc/core to v1.16.32 ([#630](https://github.com/mikrojs/mikro/pull/630))
+
 ## 0.25.2 (2026-12-20)
 
 ### Bug fixes

@@ -1,6 +1,6 @@
 {
   "name": "mikrojs",
-  "version": "0.25.2",
+  "version": "0.26.0",
   "description": "Deprecated: the mikrojs package was renamed to mikro. Install and use \"mikro\" instead.",
   "keywords": [
     "embedded",
