@@ -283,8 +283,8 @@ char* mik_module_normalizer(JSContext* ctx, const char* base_name, const char* n
  * whose importer set becomes empty (builtin prefixes native:, mikrojs/,
  * @mikrojs/ are anchored and skipped). Safe to call only on
  * modules in JS_MODULE_STATUS_EVALUATED state; returns the number of
- * modules actually freed, or -1 with a JS exception on invalid,
- * mid-evaluation, or unknown modules. */
+ * modules actually freed, 0 if another live module statically imports it,
+ * or -1 with a JS exception on invalid, mid-evaluation, or unknown modules. */
 [[nodiscard]] int mik__unload_module(JSContext* ctx, const char* normalized_name);
 
 /* Unload the module whose namespace object is `ns` (reverse lookup via

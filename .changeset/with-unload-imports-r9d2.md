@@ -1,0 +1,1 @@
+`withUnload()` now keeps a module loaded while another loaded module still has a static import of it, as the docs describe. It also keeps the imports of a module that is still evaluating. Before, both were unloaded, and a later failed import could crash the runtime.

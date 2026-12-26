@@ -2,15 +2,15 @@ diff --git a/quickjs.c b/quickjs.c
 index 9d0d9ef..d35348c 100644
 --- a/quickjs.c
 +++ b/quickjs.c
-@@ -30825,6 +30825,48 @@ static void js_free_module_def(JSContext *ctx, JSModuleDef *m)
+@@ -30825,6 +30825,67 @@ static void js_free_module_def(JSContext *ctx, JSModuleDef *m)
          js_free(ctx, m);
  }
  
 +/* mikrojs patch: public wrapper to free a single module (remove it from
 + * the context's loaded-modules cache and release all its resources).
 + * Callers must ensure the module is not mid-linking or mid-evaluating and
-+ * that no other modules hold live import bindings to its exports (or accept
-+ * that such bindings remain valid via refcounted JSVarRefs). */
++ * that every module that statically imports it is freed too: importers keep a
++ * pointer to it (see JS_GetModuleImporter). */
 +void JS_FreeModule(JSContext *ctx, JSModuleDef *m)
 +{
 +    js_free_module_def(ctx, m);
@@ -48,6 +48,25 @@ index 9d0d9ef..d35348c 100644
 +    return NULL;
 +}
 +
++/* mikrojs patch: return the idx-th loaded module that statically imports `m`,
++ * or NULL when there are no more. Such a module holds a pointer to `m`, so it
++ * has to be freed with it. */
++JSModuleDef *JS_GetModuleImporter(JSContext *ctx, JSModuleDef *m, int idx)
++{
++    struct list_head *el;
++    list_for_each(el, &ctx->loaded_modules) {
++        JSModuleDef *importer = list_entry(el, JSModuleDef, link);
++        for(int i = 0; i < importer->req_module_entries_count; i++) {
++            if (importer->req_module_entries[i].module == m) {
++                if (idx-- == 0)
++                    return importer;
++                break;
++            }
++        }
++    }
++    return NULL;
++}
++
  #ifndef QJS_DISABLE_PARSER
  
  static int add_req_module_entry(JSContext *ctx, JSModuleDef *m,
@@ -55,7 +74,7 @@ diff --git a/quickjs.h b/quickjs.h
 index 9320d22..1a30b6b 100644
 --- a/quickjs.h
 +++ b/quickjs.h
-@@ -1344,6 +1344,26 @@ JS_EXTERN JSValue JS_GetImportMeta(JSContext *ctx, JSModuleDef *m);
+@@ -1344,6 +1344,30 @@ JS_EXTERN JSValue JS_GetImportMeta(JSContext *ctx, JSModuleDef *m);
  JS_EXTERN JSAtom JS_GetModuleName(JSContext *ctx, JSModuleDef *m);
  JS_EXTERN JSValue JS_GetModuleNamespace(JSContext *ctx, JSModuleDef *m);
  
@@ -78,6 +97,10 @@ index 9320d22..1a30b6b 100644
 + * (reverse of JS_GetModuleNamespace). Returns NULL if `ns` is not a loaded
 + * module's namespace. */
 +JS_EXTERN JSModuleDef *JS_FindModuleByNamespace(JSContext *ctx, JSValueConst ns);
++
++/* mikrojs patch: return the idx-th loaded module that statically imports `m`,
++ * or NULL when there are no more. */
++JS_EXTERN JSModuleDef *JS_GetModuleImporter(JSContext *ctx, JSModuleDef *m, int idx);
 +
  /* associate a JSValue to a C module */
  JS_EXTERN int JS_SetModulePrivateValue(JSContext *ctx, JSModuleDef *m, JSValue val);

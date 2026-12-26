@@ -983,6 +983,33 @@ char* mik_module_normalizer(JSContext* ctx, const char* base_name, const char* n
  * so we re-declare the one status value we care about. */
 #define MIK__MODULE_STATUS_EVALUATED 5
 
+/* The loaded module with this name, if it has finished evaluating. */
+static JSModuleDef* mik__find_evaluated_module(JSContext* ctx, const char* name) {
+    JSAtom atom = JS_NewAtom(ctx, name);
+    JSModuleDef* m = JS_FindLoadedModule(ctx, atom);
+    JS_FreeAtom(ctx, atom);
+    return m && JS_GetModuleStatus(ctx, m) == MIK__MODULE_STATUS_EVALUATED ? m : nullptr;
+}
+
+/* True if a module outside `scheduled` statically imports `m`. Unlike
+ * module_importers, this leaves out dynamic imports. */
+static bool mik__has_live_importer(JSContext* ctx, JSModuleDef* m,
+                                   const std::unordered_set<std::string>& scheduled) {
+    for (int i = 0; JSModuleDef* importer = JS_GetModuleImporter(ctx, m, i); i++) {
+        JSAtom atom = JS_GetModuleName(ctx, importer);
+        const char* name = JS_AtomToCString(ctx, atom);
+        JS_FreeAtom(ctx, atom);
+        if (!name) {
+            JS_FreeValue(ctx, JS_GetException(ctx));
+            return true;
+        }
+        bool live = scheduled.count(name) == 0;
+        JS_FreeCString(ctx, name);
+        if (live) return true;
+    }
+    return false;
+}
+
 int mik__unload_module(JSContext* ctx, const char* normalized_name) {
     MIKRuntime* mik_rt = MIK_GetRuntime(ctx);
     if (!mik_rt) {
@@ -1012,7 +1039,8 @@ int mik__unload_module(JSContext* ctx, const char* normalized_name) {
 
     /* BFS through the import graph, collecting modules to unload.
      * A dep is scheduled only if every one of its importers is itself
-     * being unloaded in this pass (i.e. it becomes an orphan). */
+     * being unloaded in this pass (i.e. it becomes an orphan). One that is
+     * still evaluating stays, and so do its own deps. */
     std::unordered_set<std::string> scheduled;
     std::vector<std::string> order;
     scheduled.insert(normalized_name);
@@ -1036,23 +1064,20 @@ int mik__unload_module(JSContext* ctx, const char* normalized_name) {
                     break;
                 }
             }
-            if (becomes_orphan) {
+            if (becomes_orphan && mik__find_evaluated_module(ctx, dep.c_str())) {
                 scheduled.insert(dep);
                 order.emplace_back(dep);
             }
         }
     }
 
-    /* Free each scheduled module. Skip any that are gone or aren't in a
-     * freeable state. */
+    /* A live module still imports the root: keep the whole tree. */
+    if (mik__has_live_importer(ctx, root_m, scheduled)) return 0;
+
     int freed_count = 0;
     for (const std::string& name : order) {
-        JSAtom atom = JS_NewAtom(ctx, name.c_str());
-        JSModuleDef* m = JS_FindLoadedModule(ctx, atom);
-        JS_FreeAtom(ctx, atom);
+        JSModuleDef* m = mik__find_evaluated_module(ctx, name.c_str());
         if (!m) continue;
-        int status = JS_GetModuleStatus(ctx, m);
-        if (status != MIK__MODULE_STATUS_EVALUATED) continue;
         JS_FreeModule(ctx, m);
         freed_count++;
     }

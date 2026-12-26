@@ -354,6 +354,90 @@ TEST_CASE("unload: leaves shared deps alone" * doctest::test_suite("modules")) {
     unlink(b.c_str());
 }
 
+/* A failed import makes the engine follow every loaded module's pointers to the
+ * modules it imports, so a dangling one shows up here under ASan. */
+static void import_broken(JSContext* ctx, TmpDir& dir) {
+    std::string broken = dir.write("broken.js", "import './missing.js';\n");
+    dyn_import(ctx, broken, "__broken");
+    unlink(broken.c_str());
+}
+
+TEST_CASE("unload: keeps a module that a live module imports" * doctest::test_suite("modules")) {
+    TmpDir dir;
+    std::string shared = dir.write("shared.js", "export const v = 7;\n");
+    std::string holder_src = "import {v} from '" + shared + "'; export const hv = v;\n";
+    std::string holder = dir.write("holder.js", holder_src.c_str());
+
+    MIKRuntime* rt = MIK_NewRuntime();
+    MIK_SetFSBasePath(rt, "");
+    JSContext* ctx = MIK_GetJSContext(rt);
+
+    dyn_import(ctx, holder, "__holder");
+    dyn_import(ctx, shared, "__shared");
+    REQUIRE(is_loaded(ctx, shared));
+
+    CHECK_EQ(0, mik__unload_module(ctx, shared.c_str()));
+    CHECK(is_loaded(ctx, shared));
+    import_broken(ctx, dir);
+    CHECK(is_loaded(ctx, holder));
+
+    /* Once the importer is gone, it can be unloaded. */
+    CHECK_EQ(1, mik__unload_module(ctx, holder.c_str()));
+    CHECK_EQ(1, mik__unload_module(ctx, shared.c_str()));
+
+    MIK_FreeRuntime(rt);
+    unlink(shared.c_str());
+    unlink(holder.c_str());
+}
+
+TEST_CASE("unload: frees an import cycle" * doctest::test_suite("modules")) {
+    TmpDir dir;
+    std::string a = dir.path + "/a.js";
+    std::string b_src = "import '" + a + "'; export const bv = 1;\n";
+    std::string b = dir.write("b.js", b_src.c_str());
+    std::string a_src = "import '" + b + "'; export const av = 1;\n";
+    dir.write("a.js", a_src.c_str());
+
+    MIKRuntime* rt = MIK_NewRuntime();
+    MIK_SetFSBasePath(rt, "");
+    JSContext* ctx = MIK_GetJSContext(rt);
+
+    dyn_import(ctx, a, "__a");
+    REQUIRE(is_loaded(ctx, b));
+    CHECK_EQ(2, mik__unload_module(ctx, a.c_str()));
+    import_broken(ctx, dir);
+
+    MIK_FreeRuntime(rt);
+    unlink(a.c_str());
+    unlink(b.c_str());
+}
+
+TEST_CASE("unload: keeps the imports of a module that is still evaluating"
+          * doctest::test_suite("modules")) {
+    TmpDir dir;
+    std::string dep = dir.write("dep.js", "export const x = 1;\n");
+    std::string pending_src = "import '" + dep + "'; await new Promise(() => {});\n";
+    std::string pending = dir.write("pending.js", pending_src.c_str());
+    std::string root_src = "import('" + pending + "'); export const y = 1;\n";
+    std::string root = dir.write("root.js", root_src.c_str());
+
+    MIKRuntime* rt = MIK_NewRuntime();
+    MIK_SetFSBasePath(rt, "");
+    JSContext* ctx = MIK_GetJSContext(rt);
+
+    dyn_import(ctx, root, "__root");
+    REQUIRE(is_loaded(ctx, dep));
+    CHECK_EQ(1, mik__unload_module(ctx, root.c_str()));
+    CHECK(is_loaded(ctx, pending));
+    CHECK(is_loaded(ctx, dep));
+    import_broken(ctx, dir);
+
+    MIK_FreeRuntime(rt);
+    unlink(dep.c_str());
+    unlink(pending.c_str());
+    unlink(root.c_str());
+}
+
 TEST_CASE("unload: rejects builtin prefixes" * doctest::test_suite("modules")) {
     MIKRuntime* rt = MIK_NewRuntime();
     JSContext* ctx = MIK_GetJSContext(rt);
