@@ -14,7 +14,7 @@ static void assert_normalizes_to(JSContext* ctx, const char* base, const char* n
 }
 
 TEST_CASE("Bare module names pass through unchanged", "[modules]") {
-    JSRuntime* rt = JS_NewRuntime();
+    JSRuntime* rt = mik__new_js_runtime(nullptr);
     JSContext* ctx = JS_NewContext(rt);
 
     assert_normalizes_to(ctx, "main.js", "mikro/fs", "mikro/fs");
@@ -25,7 +25,7 @@ TEST_CASE("Bare module names pass through unchanged", "[modules]") {
 }
 
 TEST_CASE("Relative ./import resolves against base dirname", "[modules]") {
-    JSRuntime* rt = JS_NewRuntime();
+    JSRuntime* rt = mik__new_js_runtime(nullptr);
     JSContext* ctx = JS_NewContext(rt);
 
     assert_normalizes_to(ctx, "lib/foo.js", "./bar.js", "lib/bar.js");
@@ -35,7 +35,7 @@ TEST_CASE("Relative ./import resolves against base dirname", "[modules]") {
 }
 
 TEST_CASE("Parent ../traversal resolves correctly", "[modules]") {
-    JSRuntime* rt = JS_NewRuntime();
+    JSRuntime* rt = mik__new_js_runtime(nullptr);
     JSContext* ctx = JS_NewContext(rt);
 
     assert_normalizes_to(ctx, "lib/sub/foo.js", "../bar.js", "lib/bar.js");
@@ -45,7 +45,7 @@ TEST_CASE("Parent ../traversal resolves correctly", "[modules]") {
 }
 
 TEST_CASE("Multiple ../traversals resolve correctly", "[modules]") {
-    JSRuntime* rt = JS_NewRuntime();
+    JSRuntime* rt = mik__new_js_runtime(nullptr);
     JSContext* ctx = JS_NewContext(rt);
 
     assert_normalizes_to(ctx, "a/b/c/foo.js", "../../bar.js", "a/bar.js");
@@ -55,7 +55,7 @@ TEST_CASE("Multiple ../traversals resolve correctly", "[modules]") {
 }
 
 TEST_CASE("Root-level relative import", "[modules]") {
-    JSRuntime* rt = JS_NewRuntime();
+    JSRuntime* rt = mik__new_js_runtime(nullptr);
     JSContext* ctx = JS_NewContext(rt);
 
     assert_normalizes_to(ctx, "foo.js", "./bar.js", "bar.js");
@@ -145,7 +145,7 @@ TEST_CASE("withUnload() unloads a module after the callback returns", "[modules]
 }
 
 TEST_CASE("Bytecode roundtrip: compile then load", "[modules]") {
-    JSRuntime* rt = JS_NewRuntime();
+    JSRuntime* rt = mik__new_js_runtime(nullptr);
     JSContext* ctx = JS_NewContext(rt);
 
     const char* code = "var x = 40 + 2;";

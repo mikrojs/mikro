@@ -56,8 +56,8 @@ MIKRuntime* MIK_NewRuntimeOptions(MIKRunOptions* options);
 
 `MIK_NewRuntimeOptions` accepts memory limit and stack size. Both call `MIK_NewRuntimeInternal()` which initializes everything in this order:
 
-1. Creates a `JSRuntime` with custom malloc functions for memory tracking
-2. Creates a `JSContext`, seeded with the platform's hardware RNG for `Math.random()`
+1. Creates a `JSRuntime` with custom malloc functions for memory tracking, and with the platform's `random()` and `get_boot_us()` as its entropy source and monotonic clock
+2. Creates a `JSContext`
 3. Sets memory limit and stack size
 4. Registers the module loader and promise rejection tracker
 5. Registers core C modules (`native:sys`, `native:cbor`, `native:fs`, inspect)

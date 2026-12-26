@@ -9,7 +9,7 @@ JSValue __timer_test__noop(JSContext* ctx, JSValue new_target, int argc, JSValue
 }
 
 TEST_CASE("init and destroy", "[timers]") {
-    JSRuntime* rt = JS_NewRuntime();
+    JSRuntime* rt = mik__new_js_runtime(nullptr);
     JSContext* ctx = JS_NewContext(rt);
     MIKTimerRegistry* timers = MIK_NewTimerRegistry();
 
@@ -31,7 +31,7 @@ TEST_CASE("init and destroy", "[timers]") {
 }
 
 TEST_CASE("Supports removing existing timers", "[timers]") {
-    JSRuntime* rt = JS_NewRuntime();
+    JSRuntime* rt = mik__new_js_runtime(nullptr);
     JSContext* ctx = JS_NewContext(rt);
     MIKTimerRegistry* timers = MIK_NewTimerRegistry();
 
@@ -54,7 +54,7 @@ TEST_CASE("Supports removing existing timers", "[timers]") {
 }
 
 TEST_CASE("Supports getting due deadline from timers", "[timers]") {
-    JSRuntime* rt = JS_NewRuntime();
+    JSRuntime* rt = mik__new_js_runtime(nullptr);
     JSContext* ctx = JS_NewContext(rt);
     MIKTimerRegistry* timers = MIK_NewTimerRegistry();
 

@@ -100,7 +100,7 @@ TEST_CASE("import.meta.url has file:// prefix", "[modules]") {
 }
 
 TEST_CASE("native:* internal import blocked from user code", "[modules]") {
-    JSRuntime* rt = JS_NewRuntime();
+    JSRuntime* rt = mik__new_js_runtime(nullptr);
     JSContext* ctx = JS_NewContext(rt);
 
     // User code at "/appfs/main.js" should NOT be able to import native:mikro/sys
@@ -123,7 +123,7 @@ TEST_CASE("native:* internal import blocked from user code", "[modules]") {
 }
 
 TEST_CASE("Module normalization: root file with no dir", "[modules]") {
-    JSRuntime* rt = JS_NewRuntime();
+    JSRuntime* rt = mik__new_js_runtime(nullptr);
     JSContext* ctx = JS_NewContext(rt);
 
     // Edge case: base has no directory component

@@ -21,7 +21,7 @@ void* mik__js_calloc(size_t count, size_t size);
 void* mik__js_realloc(void* ptr, size_t size);
 
 /* Toggle QuickJS heap allocations to PSRAM (no-op on platforms without
- * PSRAM). Set once before JS_NewRuntime2; do not change mid-run since
+ * PSRAM). Set once before mik__new_js_runtime; do not change mid-run since
  * mik__js_realloc relies on the flag staying consistent with the heap
  * the original pointer came from. */
 void mik__set_quickjs_heap_psram(bool enable);
