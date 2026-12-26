@@ -8,6 +8,9 @@ inputs:
     description: Pass --ignore-scripts to pnpm install (skips postinstall hooks like
       cmake-js)
     default: 'false'
+  cache:
+    description: Restore the pnpm store that pnpm-cache.yml saves
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -16,7 +19,7 @@ runs:
     - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
       with:
         runtime: node@${{ inputs.node-version }}
-        cache: true
+        cache: ${{ inputs.cache }}
         save-cache: false # pnpm-cache.yml saves the store
         install: ${{ inputs.ignore-scripts != 'true' }}
         require-lockfile: true
