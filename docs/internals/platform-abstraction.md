@@ -112,7 +112,7 @@ The standalone library tests use the POSIX platform. The Node.js addon has its o
 
 ### Random
 
-`random()` seeds QuickJS's `Math.random()` implementation. On microcontrollers, this should be a hardware RNG for cryptographic quality. On desktop, `arc4random()` suffices.
+`random()` seeds QuickJS's `Math.random()` and its hash tables. On microcontrollers, this should be a hardware RNG for cryptographic quality. On desktop, `arc4random()` suffices.
 
 ### Yield, wait and wake
 

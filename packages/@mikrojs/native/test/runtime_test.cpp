@@ -75,6 +75,45 @@ TEST_CASE("Defines setTimeout, clearTimeout, setInterval, clearInterval" * docte
     MIK_FreeRuntime(rt);
 }
 
+static uint32_t g_random_value;
+static int64_t g_boot_us;
+
+TEST_CASE("Math.random and performance.now come from the platform" *
+          doctest::test_suite("runtime")) {
+    MIKPlatform fake = *MIK_GetPlatform();
+    fake.random = [] { return g_random_value; };
+    fake.get_boot_us = [] { return g_boot_us; };
+    const MIKPlatform* orig = MIK_GetPlatform();
+    MIK_SetPlatform(&fake);
+
+    auto eval = [](MIKRuntime* rt, const char* code) {
+        JSContext* ctx = MIK_GetJSContext(rt);
+        double num = 0;
+        JSValue val = JS_Eval(ctx, code, strlen(code), "main.js", JS_EVAL_TYPE_GLOBAL);
+        CHECK_EQ(JS_ToFloat64(ctx, &num, val), 0);
+        JS_FreeValue(ctx, val);
+        return num;
+    };
+    auto first_random = [&](uint32_t value) {
+        g_random_value = value;
+        MIKRuntime* rt = MIK_NewRuntime();
+        double num = eval(rt, "Math.random()");
+        MIK_FreeRuntime(rt);
+        return num;
+    };
+    CHECK_EQ(first_random(1), first_random(1));
+    CHECK_NE(first_random(1), first_random(2));
+
+    g_boot_us = 5000000;
+    MIKRuntime* rt = MIK_NewRuntime();
+    g_boot_us += 1500;
+    CHECK_EQ(eval(rt, "performance.now()"), 1.5);
+    CHECK(eval(rt, "Math.abs(Date.now() - performance.timeOrigin)") < 60000);
+    MIK_FreeRuntime(rt);
+
+    MIK_SetPlatform(orig);
+}
+
 TEST_CASE("Unhandled rejection calls error handler exactly once" * doctest::test_suite("runtime")) {
     const auto rt = MIK_NewRuntime();
     const auto ctx = MIK_GetJSContext(rt);

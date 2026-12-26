@@ -1,9 +1,9 @@
 diff --git a/quickjs.c b/quickjs.c
-index 38a724f..8155888 100644
+index 9d0d9ef..d35348c 100644
 --- a/quickjs.c
 +++ b/quickjs.c
-@@ -29724,6 +29724,48 @@ static void js_free_module_def(JSContext *ctx, JSModuleDef *m)
-     js_free(ctx, m);
+@@ -30825,6 +30825,48 @@ static void js_free_module_def(JSContext *ctx, JSModuleDef *m)
+         js_free(ctx, m);
  }
  
 +/* mikrojs patch: public wrapper to free a single module (remove it from
@@ -52,10 +52,10 @@ index 38a724f..8155888 100644
  
  static int add_req_module_entry(JSContext *ctx, JSModuleDef *m,
 diff --git a/quickjs.h b/quickjs.h
-index b9ed275..116b439 100644
+index 9320d22..1a30b6b 100644
 --- a/quickjs.h
 +++ b/quickjs.h
-@@ -1190,6 +1190,26 @@ JS_EXTERN JSValue JS_GetImportMeta(JSContext *ctx, JSModuleDef *m);
+@@ -1344,6 +1344,26 @@ JS_EXTERN JSValue JS_GetImportMeta(JSContext *ctx, JSModuleDef *m);
  JS_EXTERN JSAtom JS_GetModuleName(JSContext *ctx, JSModuleDef *m);
  JS_EXTERN JSValue JS_GetModuleNamespace(JSContext *ctx, JSModuleDef *m);
  

@@ -7,7 +7,6 @@
 #include <cstdio>
 #include <fcntl.h>
 #include <sys/stat.h>
-#include <sys/time.h>
 #include <unistd.h>
 #include <vector>
 
@@ -59,6 +58,32 @@ static const JSMallocFunctions mik_mf = {
     .js_realloc = mik__mf_realloc,
     .js_malloc_usable_size = mik__malloc_usable_size,
 };
+
+static int mik__random_bytes(void* opaque, uint8_t* buf, size_t len) {
+    (void)opaque;
+    while (len > 0) {
+        uint32_t r = MIK_GetPlatform()->random();
+        size_t n = len < sizeof(r) ? len : sizeof(r);
+        memcpy(buf, &r, n);
+        buf += n;
+        len -= n;
+    }
+    return 0;
+}
+
+static int64_t mik__monotonic_ns(void* opaque) {
+    (void)opaque;
+    return MIK_GetPlatform()->get_boot_us() * 1000;
+}
+
+JSRuntime* mik__new_js_runtime(const JSMallocFunctions* mf) {
+    JSRuntimeOptions options = {};
+    options.version = JS_RUNTIME_OPTIONS_VERSION;
+    options.malloc_functions = mf;
+    options.random_bytes = mik__random_bytes;
+    options.monotonic_clock = mik__monotonic_ns;
+    return JS_NewRuntime3(&options);
+}
 
 /* Build a frozen object from stored env vars. */
 static JSValue mik__build_env_object(JSContext* ctx) {
@@ -246,7 +271,6 @@ MIKRuntime* MIK_NewRuntimeOptions(MIKRunOptions* options) {
 static void mik__check_module_collisions(void);
 
 MIKRuntime* MIK_NewRuntimeInternal(MIKRunOptions* options) {
-    const MIKPlatform* platform = MIK_GetPlatform();
     JSRuntime* rt = NULL;
     JSContext* ctx = NULL;
     MIKRuntime* mik_rt = static_cast<MIKRuntime*>(mik__mallocz(sizeof(*mik_rt)));
@@ -262,25 +286,14 @@ MIKRuntime* MIK_NewRuntimeInternal(MIKRunOptions* options) {
     mik__watchdog_arm(mik_rt);
 
     /* Switch the QuickJS heap to PSRAM before constructing the runtime,
-     * so JS_NewRuntime2 and every subsequent QuickJS allocation lands
+     * so mik__new_js_runtime and every subsequent QuickJS allocation lands
      * in PSRAM. The MIKRuntime struct itself stays in internal SRAM:
      * it was allocated before this point. */
     mik__set_quickjs_heap_psram(options->use_psram_heap);
 
-    rt = JS_NewRuntime2(&mik_mf, NULL);
+    rt = mik__new_js_runtime(&mik_mf);
     if (!rt) mik__panic_oom_boot("JS runtime");
     mik_rt->rt = rt;
-
-    /* Seed Math.random() with real entropy.
-     * On ESP32 the system clock starts near epoch 0 on every boot, producing
-     * the same seed. Use platform RNG to inject entropy. */
-    struct timeval tv_orig;
-    gettimeofday(&tv_orig, NULL);
-    struct timeval tv_rand = {
-        .tv_sec = tv_orig.tv_sec,
-        .tv_usec = static_cast<suseconds_t>(platform->random() % 1000000),
-    };
-    settimeofday(&tv_rand, NULL);
 
     /* Replacement for JS_NewContext that drops DOMException. Per-intrinsic
      * measurement showed DOMException alone costs ~4.3 KB heap per runtime,
@@ -298,7 +311,6 @@ MIKRuntime* MIK_NewRuntimeInternal(MIKRunOptions* options) {
         mik__panic_oom_boot("JS intrinsics");
     }
 
-    settimeofday(&tv_orig, NULL);
     mik_rt->ctx = ctx;
 
     JS_SetRuntimeOpaque(rt, mik_rt);

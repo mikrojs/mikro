@@ -1,0 +1,13 @@
+--- a/quickjs.c
++++ b/quickjs.c
+@@ -37702,6 +37702,10 @@
+ 
+         fd1 = list_entry(el, JSFunctionDef, link);
+         cpool_idx = fd1->parent_cpool_idx;
++        /* mikrojs patch: cpool_add fails under OOM, and only an assert, which
++           NDEBUG removes, keeps the store below from writing cpool[-1]. */
++        if (cpool_idx < 0)
++            goto fail;
+         func_obj = js_create_function(ctx, fd1);
+         if (JS_IsException(func_obj))
+             goto fail;

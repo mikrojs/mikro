@@ -8,6 +8,7 @@
 
 #include <mikrojs/mem.h>
 #include <mikrojs/mikrojs.h>
+#include <mikrojs/private.h>
 #include <quickjs.h>
 
 #include <doctest.h>
@@ -122,6 +123,65 @@ TEST_CASE("module eval fails cleanly at every JS-heap allocation point" *
               "for (let i = 0; i < 8; i++) parts.push(`chunk-${i}`.repeat(4));\n"
               "export const text = parts.join(',');\n",
               nullptr);
+}
+
+namespace {
+
+/* Fails only allocation number `g_fail_at`. The sweep above fails every one
+ * after it too, so the compiler never gets past its first failure. */
+int64_t g_alloc_count = 0;
+int64_t g_fail_at = 0;
+
+bool fail_this_one() {
+    return ++g_alloc_count == g_fail_at;
+}
+
+const JSMallocFunctions fail_once_mf = {
+    [](void*, size_t count, size_t size) { return fail_this_one() ? nullptr : calloc(count, size); },
+    [](void*, size_t size) { return fail_this_one() ? nullptr : malloc(size); },
+    [](void*, void* ptr) { free(ptr); },
+    [](void*, void* ptr, size_t size) { return fail_this_one() ? nullptr : realloc(ptr, size); },
+    nullptr,
+};
+
+}  // namespace
+
+/* A failed constant pool or closure variable allocation yields index -1, which
+ * the compiler must not use. Without QuickJS patch 0010 this aborts; the read
+ * that 0008 prevents shows only under AddressSanitizer. */
+TEST_CASE("compiling nested functions survives any single failed allocation" *
+          doctest::test_suite("oom")) {
+    /* Enough functions and captured variables for their arrays to outgrow the
+     * engine's small-block arenas, so that growing them reaches malloc. */
+    std::string decls;
+    std::string sum = "0";
+    for (int i = 0; i < 100; i++) {
+        std::string name = "f" + std::to_string(i);
+        decls += "const " + name + " = () => 1\n";
+        sum += "+" + name + "()";
+    }
+    const std::string src =
+        "(function () {\n" + decls + "return eval('(() => " + sum + ")')()\n})()\n";
+    bool failed_one = true;
+    for (int64_t n = 1; failed_one; n++) {
+        g_fail_at = 0;
+        JSRuntime* rt = mik__new_js_runtime(&fail_once_mf);
+        REQUIRE(rt != nullptr);
+        JSContext* ctx = JS_NewContext(rt);
+        REQUIRE(ctx != nullptr);
+
+        g_alloc_count = 0;
+        g_fail_at = n;
+        JSValue result = JS_Eval(ctx, src.c_str(), src.size(), "<oom-once>", JS_EVAL_TYPE_GLOBAL);
+        failed_one = g_alloc_count >= n;
+        g_fail_at = 0;
+
+        if (!failed_one) CHECK(JS_VALUE_GET_INT(result) == 100);
+        JS_FreeValue(ctx, result);
+        JS_FreeValue(ctx, JS_GetException(ctx));
+        JS_FreeContext(ctx);
+        JS_FreeRuntime(rt);
+    }
 }
 
 TEST_CASE("cbor encode/decode fails cleanly at every allocation point" *
