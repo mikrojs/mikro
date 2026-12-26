@@ -154,9 +154,19 @@ target_link_libraries(mikrojs_rp2 PRIVATE
     hardware_uart
 )
 
-# PICO_PLATFORM guards the bare-metal QuickJS patch. PUBLIC because our C++
-# includes cutils.h too (mikrojs/cutils_wrap.h). The Pico SDK defines no C macro of this name.
-target_compile_definitions(quickjs PUBLIC PICO_PLATFORM=1)
+# newlib here has no pthreads or CLOCK_MONOTONIC. PUBLIC because
+# cutils_compat.c includes cutils.h too.
+target_compile_definitions(quickjs PUBLIC QJS_FREERTOS=1)
+# Only the headers: linking FreeRTOS-Kernel would compile the kernel into
+# quickjs as well.
+target_include_directories(quickjs PRIVATE
+    # FreeRTOSConfig.h
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    $<TARGET_PROPERTY:FreeRTOS-Kernel,INTERFACE_INCLUDE_DIRECTORIES>
+)
+target_compile_definitions(quickjs PRIVATE
+    $<TARGET_PROPERTY:FreeRTOS-Kernel,INTERFACE_COMPILE_DEFINITIONS>
+)
 # NDEBUG: see the QuickJS note in @mikrojs/firmware's component CMakeLists.
 target_compile_definitions(quickjs PRIVATE NDEBUG)
 # pico_standard_link only passes these to targets that link the SDK.
