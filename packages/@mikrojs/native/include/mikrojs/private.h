@@ -438,8 +438,9 @@ void mik__repl_set_paused(bool paused);
  * 2: MIK_CMD_DEPLOY_ERASE_ALL, and the app in /build: deploy names are relative to it.
  * 3: MIK_CMD_MATTER_DECOMMISSION, and Matter reads the mik.sys "matter_code" key.
  * 4: MSG_READY's features name ip and neopixel; the host assumes both below 4.
+ * 5: MIK_CMD_CONFIG_COMPARE.
  * The CLI refuses to deploy to an older device. */
-#define MIK_PROTO_REV 4
+#define MIK_PROTO_REV 5
 
 /* Device → CLI message types */
 #define MIK_MSG_READY 0x01
@@ -527,10 +528,18 @@ void mik__repl_set_paused(bool paused);
 #define MIK_CMD_CONFIG_DELETE 0x42
 /* KV provisioning: write/delete a `mikro/kv/nvs` string value over serial
  * (stored as a CBOR text-string blob in the "mik.kv" namespace, the same
- * encoding the native kv module uses). Device provisioning state, unlike
- * env config it is never synced or cleared by deploys. */
+ * encoding the native kv module uses). Device provisioning state: deploys
+ * never sync or clear it. */
 #define MIK_CMD_KV_SET 0x43
 #define MIK_CMD_KV_DELETE 0x44
+/* Is the env var's stored value this one? Works for secrets, whose value is
+ * never sent back. Payload: u16le key_len | key | u16le val_len | value.
+ * Replies MIK_MSG_OK with u8 same; an absent variable is not the same. */
+#define MIK_CMD_CONFIG_COMPARE 0x45
+/* The commands MIK_HandleConfigCommand answers. */
+static inline bool mik__is_config_command(uint8_t cmd_type) {
+    return cmd_type >= MIK_CMD_CONFIG_LIST && cmd_type <= MIK_CMD_CONFIG_COMPARE;
+}
 /* Matter images only, no payload: runs matter.decommission() once Matter has started.
  * Replies MIK_MSG_OK (restarts seconds later), MIK_MSG_ERR "NotStarted", or MIK_MSG_ERR with
  * why the provisioned code could not be erased; other images do not answer. */

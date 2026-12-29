@@ -6,14 +6,20 @@ Covers: ES module imports (static + dynamic), JSON/text imports, filesystem acce
 
 ## Environment variables
 
-For local development, create a `.env` file:
+Create a `.env` file:
 
 ```
 WIFI_SSID=YourNetwork
 WIFI_PASSPHRASE=YourPassword
 ```
 
-To set env vars on the device (persisted in NVS):
+`--env-file` copies it to the device, and deletes the device's other variables:
+
+```sh
+pnpm mikro dev --env-file .env
+```
+
+Or set the variables one by one:
 
 ```sh
 pnpm mikro env set WIFI_SSID YourNetwork

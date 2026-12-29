@@ -8,7 +8,7 @@ import {mkdtemp, rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
-import {lastValueFrom} from 'rxjs'
+import {lastValueFrom, toArray} from 'rxjs'
 import {afterAll, beforeAll, describe, expect, it} from 'vitest'
 
 import {
@@ -94,5 +94,19 @@ describe('sim deploy round trips', () => {
     })
     expect(types.filter((t) => t === CMD_DEPLOY_KEEP_MANY)).toHaveLength(1)
     expect(types).not.toContain(CMD_DEPLOY_KEEP)
+  })
+
+  it('compares secrets without writing them', async () => {
+    const secret = (key: string, value: string) => ({key, value, secret: true})
+    const options = {files, restart: false}
+    await lastValueFrom(
+      session!.deploy({...options, envVars: [secret('SAME', 'a'), secret('OTHER', 'a')]}),
+    )
+    const compareEnv = [secret('SAME', 'a'), secret('OTHER', 'b')]
+    const events = await lastValueFrom(session!.deploy({...options, compareEnv}).pipe(toArray()))
+    expect(events).toContainEqual({
+      type: 'env_diff',
+      diff: {missing: [], different: ['OTHER'], unknown: [], extra: []},
+    })
   })
 })

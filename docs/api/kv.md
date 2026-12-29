@@ -39,11 +39,11 @@ NVS values are stored as plaintext in flash. Anyone with physical access to the 
 
 NVS flash is divided into namespaces with distinct owners:
 
-| Namespace           | Holds                                    | Owner       | Cleared by            |
-| ------------------- | ---------------------------------------- | ----------- | --------------------- |
-| `mik.env`/`mik.sec` | Environment variables (and secret flags) | the project | deploy sync           |
-| `mik.kv`            | App key-value data                       | your app    | `nvsStorage.clear()`  |
-| `mik.sys`           | Runtime-internal state                   | mikrojs     | `clear({full: true})` |
+| Namespace           | Holds                                    | Owner      | Cleared by                                             |
+| ------------------- | ---------------------------------------- | ---------- | ------------------------------------------------------ |
+| `mik.env`/`mik.sec` | Environment variables (and secret flags) | the device | `mikro env delete`, `--env-file`, `mikro clean --full` |
+| `mik.kv`            | App key-value data                       | your app   | `nvsStorage.clear()`                                   |
+| `mik.sys`           | Runtime-internal state                   | mikrojs    | `clear({full: true})`                                  |
 
 Everything you store through `nvsStorage` lives in `mik.kv`, fully separate from the runtime's namespaces. No key names are reserved: a key called `sys.foo` or `ota.url` is yours alone and collides with nothing. Nothing you write is affected by the runtime's own housekeeping in `mik.sys`, such as the OTA config-pairing keys a `mikro deploy` resets.
 

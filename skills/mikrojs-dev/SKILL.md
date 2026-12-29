@@ -221,8 +221,9 @@ if (!result.ok && result.error.name === 'Aborted') {
 const {WIFI_SSID, API_KEY} = import.meta.env
 
 // Set via CLI:
-// mikro env set WIFI_SSID MyNetwork
-// mikro env set API_KEY --secret
+// mikro env set WIFI_SSID MyNetwork --no-secret
+// mikro env set API_KEY          (prompts for the value)
+// mikro dev --env-file .env       (makes the device match .env; without the flag, deploys only report differences)
 ```
 
 Variable names are limited to 15 characters (NVS storage constraint on ESP32).

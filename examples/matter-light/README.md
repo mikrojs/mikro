@@ -54,6 +54,12 @@ WIFI_SSID=<ssid>
 WIFI_PASSPHRASE=<passphrase>
 ```
 
+`--env-file` copies it to the device, and deletes the device's other variables:
+
+```sh
+pn mikro dev --env-file .env
+```
+
 The app then joins WiFi before `matter.start()`, which switches BLE off,
 and controllers find the device on the network. Set `wifi.country` in
 `mikro.config.ts` to the country you are in.

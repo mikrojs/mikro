@@ -19,19 +19,18 @@ Start development mode with live reload. Builds your TypeScript, deploys it to t
 mikro dev [ENTRY]
 ```
 
-| Option             | Description                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------------- |
-| `ENTRY`            | Entry file (default: `main` field in `package.json`)                                                    |
-| `-p, --port PORT`  | Serial port (auto-detected if omitted)                                                                  |
-| `--env-file FILE`  | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence) |
-| `--no-auto-env`    | Skip auto-loading of `.env` and `.env.development`                                                      |
-| `--force-deploy`   | Force full deploy, ignoring cached checksums                                                            |
-| `--no-watch`       | Deploy once and stay attached without watching for file changes                                         |
-| `--no-hooks`       | Skip `mikro.predeploy` hooks from `package.json`                                                        |
-| `--no-minify`      | Skip minification                                                                                       |
-| `--no-bytecode`    | Skip bytecode compilation                                                                               |
-| `--loglevel LEVEL` | Log level: `none`, `error`, `warn`, `info`, `debug`. Default: `debug`                                   |
-| `-y, --yes`        | Skip confirmation prompts                                                                               |
+| Option             | Description                                                                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENTRY`            | Entry file (default: `main` field in `package.json`)                                                                                            |
+| `-p, --port PORT`  | Serial port (auto-detected if omitted)                                                                                                          |
+| `--env-file FILE`  | Make the device's variables match this file, deleting the others; can be repeated. See [Copying to the device](/environment-variables#env-file) |
+| `--force-deploy`   | Force full deploy, ignoring cached checksums                                                                                                    |
+| `--no-watch`       | Deploy once and stay attached without watching for file changes                                                                                 |
+| `--no-hooks`       | Skip `mikro.predeploy` hooks from `package.json`                                                                                                |
+| `--no-minify`      | Skip minification                                                                                                                               |
+| `--no-bytecode`    | Skip bytecode compilation                                                                                                                       |
+| `--loglevel LEVEL` | Log level: `none`, `error`, `warn`, `info`, `debug`. Default: `debug`                                                                           |
+| `-y, --yes`        | Skip confirmation prompts                                                                                                                       |
 
 See [Build options](#build-options) for details on `--no-minify`, `--loglevel`, and other build flags.
 
@@ -57,20 +56,19 @@ kept, and its version stamp decides whether the new build still reads it.
 mikro deploy [ENTRY]
 ```
 
-| Option             | Description                                                                                                      |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `ENTRY`            | Entry file (default: `main` field in `package.json`)                                                             |
-| `-p, --port PORT`  | Serial port (auto-detected if omitted)                                                                           |
-| `--env-file FILE`  | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence)          |
-| `--no-auto-env`    | Skip auto-loading of `.env` and `.env.production`                                                                |
-| `--console`        | Attach console after deploy and restart device                                                                   |
-| `--recover`        | Reset into safe mode before deploying. See [Troubleshooting](/troubleshooting#recovering-a-crash-looping-device) |
-| `--no-restart`     | Stage the build without restarting; it installs at the next device boot                                          |
-| `--no-hooks`       | Skip `mikro.predeploy` hooks from `package.json`                                                                 |
-| `--no-minify`      | Skip minification                                                                                                |
-| `--loglevel LEVEL` | Log level: `none`, `error`, `warn`, `info`, `debug`. Default: `info`                                             |
-| `-y, --yes`        | Skip confirmation prompts                                                                                        |
-| `--json`           | Output as JSON                                                                                                   |
+| Option             | Description                                                                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENTRY`            | Entry file (default: `main` field in `package.json`)                                                                                            |
+| `-p, --port PORT`  | Serial port (auto-detected if omitted)                                                                                                          |
+| `--env-file FILE`  | Make the device's variables match this file, deleting the others; can be repeated. See [Copying to the device](/environment-variables#env-file) |
+| `--console`        | Attach console after deploy and restart device                                                                                                  |
+| `--recover`        | Reset into safe mode before deploying. See [Troubleshooting](/troubleshooting#recovering-a-crash-looping-device)                                |
+| `--no-restart`     | Stage the build without restarting; it installs at the next device boot                                                                         |
+| `--no-hooks`       | Skip `mikro.predeploy` hooks from `package.json`                                                                                                |
+| `--no-minify`      | Skip minification                                                                                                                               |
+| `--loglevel LEVEL` | Log level: `none`, `error`, `warn`, `info`, `debug`. Default: `info`                                                                            |
+| `-y, --yes`        | Skip confirmation prompts                                                                                                                       |
+| `--json`           | Output as JSON                                                                                                                                  |
 
 See [Build options](#build-options) for details on `--no-minify`, `--loglevel`, and other build flags.
 
@@ -399,21 +397,20 @@ Run on-device tests. Discovers `*.test.ts` files, deploys them, and reports stru
 mikro test [PATH_OR_PATTERN...]
 ```
 
-| Option                  | Description                                                                                                                        |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `PATH_OR_PATTERN...`    | One or more test file paths or glob patterns (default: `**/*.test.ts`)                                                             |
-| `-p, --port PORT`       | Serial port (auto-detected if omitted)                                                                                             |
-| `--env-file FILE`       | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence)                            |
-| `--no-auto-env`         | Skip auto-loading of `.env` and `.env.test`                                                                                        |
-| `--no-minify`           | Skip minification                                                                                                                  |
-| `--no-bytecode`         | Skip bytecode compilation                                                                                                          |
-| `-t, --timeout MS`      | Per-file timeout in ms (default: `60000`)                                                                                          |
-| `-u, --update-heap`     | Overwrite committed heap snapshots with this run's measurements, boot figures included                                             |
-| `--heap-tolerance SIZE` | Heap drift below which a snapshot is neither flagged nor rewritten                                                                 |
-| `--diagnostics`         | Show per-test heap progress and supervisor announcements                                                                           |
-| `--isolate`             | Restart the device before every file so each starts from a fresh boot; slower, but run order cannot affect results or heap figures |
-| `-y, --yes`             | Skip confirmation prompt                                                                                                           |
-| `--json`                | Output as JSON                                                                                                                     |
+| Option                  | Description                                                                                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PATH_OR_PATTERN...`    | One or more test file paths or glob patterns (default: `**/*.test.ts`)                                                                          |
+| `-p, --port PORT`       | Serial port (auto-detected if omitted)                                                                                                          |
+| `--env-file FILE`       | Make the device's variables match this file, deleting the others; can be repeated. See [Copying to the device](/environment-variables#env-file) |
+| `--no-minify`           | Skip minification                                                                                                                               |
+| `--no-bytecode`         | Skip bytecode compilation                                                                                                                       |
+| `-t, --timeout MS`      | Per-file timeout in ms (default: `60000`)                                                                                                       |
+| `-u, --update-heap`     | Overwrite committed heap snapshots with this run's measurements, boot figures included                                                          |
+| `--heap-tolerance SIZE` | Heap drift below which a snapshot is neither flagged nor rewritten                                                                              |
+| `--diagnostics`         | Show per-test heap progress and supervisor announcements                                                                                        |
+| `--isolate`             | Restart the device before every file so each starts from a fresh boot; slower, but run order cannot affect results or heap figures              |
+| `-y, --yes`             | Skip confirmation prompt                                                                                                                        |
+| `--json`                | Output as JSON                                                                                                                                  |
 
 See [Build options](#build-options) for details on `--no-minify` and other build flags.
 
@@ -424,8 +421,8 @@ mikro test
 # Run a specific test file
 mikro test 'test/smoke.test.ts'
 
-# Run with env vars
-mikro test --env-file .env
+# Copy .env and .env.test to the device, then run
+mikro test --env-file .env --env-file .env.test
 ```
 
 Test files import from `mikro/test`:
@@ -776,17 +773,16 @@ Watch + build + deploy + REPL against the simulator. The sim equivalent of `mikr
 mikro sim dev [ENTRY]
 ```
 
-| Option             | Description                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------------- |
-| `ENTRY`            | Entry file (default: `main` field in `package.json`)                                                    |
-| `--env-file FILE`  | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence) |
-| `--no-auto-env`    | Skip auto-loading of `.env` and `.env.simulator`                                                        |
-| `--force-deploy`   | Force full deploy, ignoring cached checksums                                                            |
-| `--no-watch`       | Deploy once and stay attached without watching for file changes                                         |
-| `--no-hooks`       | Skip `mikro.predeploy` hooks from `package.json`                                                        |
-| `--no-minify`      | Skip minification                                                                                       |
-| `--no-bytecode`    | Skip bytecode compilation                                                                               |
-| `--loglevel LEVEL` | Log level: `none`, `error`, `warn`, `info`, `debug`. Default: `debug`                                   |
+| Option             | Description                                                                                                       |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `ENTRY`            | Entry file (default: `main` field in `package.json`)                                                              |
+| `--env-file FILE`  | Read this file instead of the project's own; can be repeated. See [precedence](/environment-variables#precedence) |
+| `--force-deploy`   | Force full deploy, ignoring cached checksums                                                                      |
+| `--no-watch`       | Deploy once and stay attached without watching for file changes                                                   |
+| `--no-hooks`       | Skip `mikro.predeploy` hooks from `package.json`                                                                  |
+| `--no-minify`      | Skip minification                                                                                                 |
+| `--no-bytecode`    | Skip bytecode compilation                                                                                         |
+| `--loglevel LEVEL` | Log level: `none`, `error`, `warn`, `info`, `debug`. Default: `debug`                                             |
 
 ### mikro sim deploy
 
@@ -796,16 +792,15 @@ One-shot build + deploy to the simulator (no watch). The sim equivalent of `mikr
 mikro sim deploy [ENTRY]
 ```
 
-| Option            | Description                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------- |
-| `ENTRY`           | Entry file (default: `main` field in `package.json`)                                                    |
-| `--env-file FILE` | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence) |
-| `--no-auto-env`   | Skip auto-loading of `.env` and `.env.simulator`                                                        |
-| `-e, --erase`     | Erase current app before uploading                                                                      |
-| `--no-restart`    | Do not restart sim after deploy                                                                         |
-| `--no-minify`     | Skip minification                                                                                       |
-| `--no-bytecode`   | Skip bytecode compilation                                                                               |
-| `--json`          | Output as JSON                                                                                          |
+| Option            | Description                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `ENTRY`           | Entry file (default: `main` field in `package.json`)                                                              |
+| `--env-file FILE` | Read this file instead of the project's own; can be repeated. See [precedence](/environment-variables#precedence) |
+| `-e, --erase`     | Erase current app before uploading                                                                                |
+| `--no-restart`    | Do not restart sim after deploy                                                                                   |
+| `--no-minify`     | Skip minification                                                                                                 |
+| `--no-bytecode`   | Skip bytecode compilation                                                                                         |
+| `--json`          | Output as JSON                                                                                                    |
 
 ### mikro sim repl
 
@@ -823,18 +818,17 @@ Discover and run `*.test.ts` files in the simulator. The sim equivalent of `mikr
 mikro sim test [PATH_OR_PATTERN...]
 ```
 
-| Option                  | Description                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------------- |
-| `PATH_OR_PATTERN...`    | One or more test file paths or glob patterns (default: `**/*.test.ts`)                                  |
-| `--env-file FILE`       | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence) |
-| `--no-auto-env`         | Skip auto-loading of `.env` and `.env.simulator`                                                        |
-| `--no-minify`           | Skip minification                                                                                       |
-| `--no-bytecode`         | Skip bytecode compilation                                                                               |
-| `-t, --timeout MS`      | Per-file timeout in ms (default: `60000`)                                                               |
-| `-u, --update-heap`     | Overwrite committed heap snapshots with this run's measurements                                         |
-| `--heap-tolerance SIZE` | Heap drift below which a snapshot is neither flagged nor rewritten                                      |
-| `--diagnostics`         | Show per-test heap progress and supervisor announcements                                                |
-| `--json`                | Output as JSON                                                                                          |
+| Option                  | Description                                                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `PATH_OR_PATTERN...`    | One or more test file paths or glob patterns (default: `**/*.test.ts`)                                            |
+| `--env-file FILE`       | Read this file instead of the project's own; can be repeated. See [precedence](/environment-variables#precedence) |
+| `--no-minify`           | Skip minification                                                                                                 |
+| `--no-bytecode`         | Skip bytecode compilation                                                                                         |
+| `-t, --timeout MS`      | Per-file timeout in ms (default: `60000`)                                                                         |
+| `-u, --update-heap`     | Overwrite committed heap snapshots with this run's measurements                                                   |
+| `--heap-tolerance SIZE` | Heap drift below which a snapshot is neither flagged nor rewritten                                                |
+| `--diagnostics`         | Show per-test heap progress and supervisor announcements                                                          |
+| `--json`                | Output as JSON                                                                                                    |
 
 ### mikro sim env
 
@@ -875,27 +869,26 @@ Run your app in the simulator and report per-module QuickJS heap usage, so you c
 mikro sim profile [ENTRY]
 ```
 
-| Option                 | Description                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| `ENTRY`                | Entry file (default: `main` field in `package.json`)                                                    |
-| `--mem-limit BYTES`    | QuickJS heap ceiling for the profile run (default: `32M`)                                               |
-| `--memory-budget KB`   | Highlight rows against an explicit budget in KB                                                         |
-| `--chip NAME`          | Preset budget for a chip (for example `esp32c6` or `esp32s3`)                                           |
-| `--top N`              | Show only the N largest modules                                                                         |
-| `--sort KEY`           | Sort by `size` (default) or `order` (load order)                                                        |
-| `--min-bytes N`        | Hide modules smaller than N bytes                                                                       |
-| `--include-native`     | Include `native:*` runtime modules (excluded by default)                                                |
-| `--include-builtins`   | Include `mikro/*` built-in modules (excluded by default)                                                |
-| `--only-native`        | Show only `native:*` modules                                                                            |
-| `--only-builtins`      | Show only `mikro/*` built-ins                                                                           |
-| `--json`               | Output as JSON                                                                                          |
-| `--bundle`             | Bundle user code into a single module via esbuild                                                       |
-| `--no-bundle`          | Disable bundling                                                                                        |
-| `--no-minify`          | Skip minification                                                                                       |
-| `--minifier MINIFIER`  | Minifier to use: `esbuild` (default), `terser`, or `swc`                                                |
-| `--minify-level LEVEL` | Minification aggressiveness: `default` or `max`                                                         |
-| `--env-file FILE`      | Extra `.env` file, applied last (highest priority); see [precedence](/environment-variables#precedence) |
-| `--no-auto-env`        | Skip auto-loading of `.env` and `.env.development`                                                      |
+| Option                 | Description                                                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `ENTRY`                | Entry file (default: `main` field in `package.json`)                                                              |
+| `--mem-limit BYTES`    | QuickJS heap ceiling for the profile run (default: `32M`)                                                         |
+| `--memory-budget KB`   | Highlight rows against an explicit budget in KB                                                                   |
+| `--chip NAME`          | Preset budget for a chip (for example `esp32c6` or `esp32s3`)                                                     |
+| `--top N`              | Show only the N largest modules                                                                                   |
+| `--sort KEY`           | Sort by `size` (default) or `order` (load order)                                                                  |
+| `--min-bytes N`        | Hide modules smaller than N bytes                                                                                 |
+| `--include-native`     | Include `native:*` runtime modules (excluded by default)                                                          |
+| `--include-builtins`   | Include `mikro/*` built-in modules (excluded by default)                                                          |
+| `--only-native`        | Show only `native:*` modules                                                                                      |
+| `--only-builtins`      | Show only `mikro/*` built-ins                                                                                     |
+| `--json`               | Output as JSON                                                                                                    |
+| `--bundle`             | Bundle user code into a single module via esbuild                                                                 |
+| `--no-bundle`          | Disable bundling                                                                                                  |
+| `--no-minify`          | Skip minification                                                                                                 |
+| `--minifier MINIFIER`  | Minifier to use: `esbuild` (default), `terser`, or `swc`                                                          |
+| `--minify-level LEVEL` | Minification aggressiveness: `default` or `max`                                                                   |
+| `--env-file FILE`      | Read this file instead of the project's own; can be repeated. See [precedence](/environment-variables#precedence) |
 
 By default, `native:*` runtime modules and `mikro/*` built-ins are hidden so you see only your own code's heap cost. Use `--include-native` / `--include-builtins` to add them back, or `--only-native` / `--only-builtins` for a focused view of just those categories.
 

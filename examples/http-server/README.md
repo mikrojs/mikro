@@ -15,6 +15,12 @@ WIFI_SSID=your-network
 WIFI_PASSPHRASE=your-password
 ```
 
+`--env-file` copies it to the device, and deletes the device's other variables:
+
+```sh
+npx mikro dev --env-file .env
+```
+
 The device prints its IP on boot. Open `http://<that-ip>/`.
 
 ## Endpoints

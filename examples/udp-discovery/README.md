@@ -10,14 +10,20 @@ npm create mikro -- --template udp-discovery
 
 This example reads `WIFI_SSID` and `WIFI_PASSPHRASE` using `env.require()` from `mikrojs/env`.
 
-For local development, create a `.env` file:
+Create a `.env` file:
 
 ```
 WIFI_SSID=YourNetwork
 WIFI_PASSPHRASE=YourPassword
 ```
 
-To set env vars on the device (persisted in NVS):
+`--env-file` copies it to the device, and deletes the device's other variables:
+
+```sh
+npx mikro dev --env-file .env
+```
+
+Or set the variables one by one:
 
 ```sh
 npx mikro env set WIFI_SSID YourNetwork --no-secret

@@ -32,9 +32,9 @@ The ICS-43434's usable sample-rate range is roughly 23-51 kHz. Rates below it (e
 Set your WiFi credentials, then deploy:
 
 ```sh
-cp .env.example .env   # fill in WIFI_SSID and WIFI_PASSPHRASE
-npx mikro flash        # only needed once per board
-npx mikro dev          # develop on connected device
+cp .env.example .env     # fill in WIFI_SSID and WIFI_PASSPHRASE
+npx mikro flash          # only needed once per board
+npx mikro dev --env-file .env  # copy .env to the board and start the app
 ```
 
 The device prints the stream URL on connect. Open `http://<ip>/stream.wav` in a browser to listen, or use ffplay/VLC. The ICS-43434 is quiet, so it streams faithful 16-bit levels; use the browser or player volume to monitor.

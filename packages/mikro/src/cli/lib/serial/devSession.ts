@@ -23,9 +23,16 @@ import {exhaustMapWithTrailing} from 'rxjs-exhaustmap-with-trailing'
 import type {LogLevel, Minifier, MinifyLevel} from '../../../_exports/index.ts'
 import {build, type BuildFeatures} from '../build.ts'
 import {writeDevManifest} from '../configSchema.ts'
-import {collectFiles, loadEnvFiles, validateNvsKeys} from '../deploy.ts'
+import {
+  collectFiles,
+  type DeviceEnv,
+  loadDeviceEnv,
+  loadEnvFiles,
+  validateNvsKeys,
+} from '../deploy.ts'
 import {formatDeployEvent} from '../deployProgress.ts'
 import {formatDuplicatePackagesNotice} from '../duplicatePackages.ts'
+import {type EnvPolicy, formatEnvDiff, planEnv} from '../envSync.ts'
 import {UserError} from '../errorMessage.ts'
 import {missingFeaturesError} from '../featureGate.ts'
 import {FirmwareIncompatibleError} from '../firmwareCompat.ts'
@@ -80,11 +87,15 @@ export function createDevSession(options: {
   /** Called with the duplicate-package notice when there is no `repl` to log it
    *  to: on the first build that has one, then only when the duplicates change. */
   onNotice?: (notice: string) => void
+  /** Called with `env_changed`, and with `env_diff` when the difference is new.
+   *  `state$` can skip these while it throttles `checking`. */
+  onEnvEvent?: (event: DeployEvent) => void
   minifier?: Minifier
   minifyLevel?: MinifyLevel
   logLevel?: LogLevel
-  envFile?: string
-  noAutoEnv?: boolean
+  envFile?: readonly string[]
+  /** `compare` is for a device, where the `envFile` files are still written. */
+  envPolicy: EnvPolicy
   /** Drives `MIKRO_ENV` and the `.env.<mode>` file picked up by
    *  `loadEnvFiles`. `mikro dev` passes `'development'` (default);
    *  `mikro sim dev` passes `'simulator'`. */
@@ -95,6 +106,7 @@ export function createDevSession(options: {
     repl,
     externalDeploys$,
     onNotice,
+    onEnvEvent,
     entry,
     forceDeploy,
     minify,
@@ -105,7 +117,7 @@ export function createDevSession(options: {
     minifyLevel,
     logLevel,
     envFile,
-    noAutoEnv,
+    envPolicy,
     mode = 'development',
   } = options
   const buildDir = getDevBuildDir()
@@ -181,6 +193,21 @@ export function createDevSession(options: {
 
   // Every save rebuilds: repeat the duplicate-package notice only when it changes.
   let lastNotice: string | undefined
+  // The same for how .env differs from the device.
+  let lastEnvNotice: string | undefined
+  // The `--env-file` variables last written to the device.
+  let writtenEnv: string | undefined
+
+  function reportEnvDiff(event: DeployEvent & {type: 'env_diff'}, env: DeviceEnv) {
+    // Named files are written when `mikro dev` starts, so it already has them.
+    const fix = env.policy === 'mirror' ? 'restart mikro dev' : `mikro dev ${env.writeOptions}`
+    const notice = formatEnvDiff(event.diff, env.files, fix)
+    if (notice !== undefined && notice.text !== lastEnvNotice) {
+      repl?.logEvent(notice)
+      onEnvEvent?.(event)
+    }
+    lastEnvNotice = notice?.text
+  }
 
   function buildAndDeploy$(trigger: Trigger): Observable<DevSessionState> {
     const buildStatus: DevStatus = trigger.isInitial ? {type: 'building'} : {type: 'rebuilding'}
@@ -235,20 +262,37 @@ export function createDevSession(options: {
         // The manifest (for ota.config()'s defaults) rides the file sync.
         await writeDevManifest({projectRoot, buildDir})
         const files = await collectFiles(buildDir)
-        const envVars = [
-          {key: 'MIKRO_ENV', value: mode, secret: false},
-          ...(await loadEnvFiles({
-            cwd: projectRoot,
-            mode,
-            envFile,
-            noAutoEnv,
-          })),
-        ]
-        validateNvsKeys(envVars)
-        return {files, envVars}
+        const envOptions = {cwd: projectRoot, mode, envFile}
+        if (envPolicy === 'mirror') {
+          const env = planEnv(await loadEnvFiles(envOptions), mode, 'mirror')
+          validateNvsKeys(env.envVars ?? [])
+          return {files, env}
+        }
+        const deviceEnv = await loadDeviceEnv(envOptions)
+        const {vars, policy} = deviceEnv
+        // Written once, then only when edited: a save must not undo `/env`.
+        const contents = JSON.stringify(vars)
+        const writing = policy === 'mirror' && contents !== writtenEnv ? contents : undefined
+        const env = planEnv(vars, mode, writing === undefined ? 'compare' : 'mirror')
+        return {files, env, writing, deviceEnv}
       }).pipe(
-        switchMap(({files, envVars}) =>
-          session.deploy({files, envVars, force: forceDeploy || trigger.force, restart: true}).pipe(
+        switchMap(({files, env, writing, deviceEnv}) => {
+          const options = {
+            files,
+            ...env,
+            force: forceDeploy || trigger.force,
+            restart: true,
+          }
+          return session.deploy(options).pipe(
+            tap((event) => {
+              if (event.type === 'env_diff' && deviceEnv) reportEnvDiff(event, deviceEnv)
+              if (event.type === 'env_changed') onEnvEvent?.(event)
+              if (writing === undefined) return
+              if (event.type === 'env_changed') {
+                repl?.logEvent({type: 'info', text: formatDeployEvent(event)!})
+              }
+              if (event.type === 'complete') writtenEnv = writing
+            }),
             // Throttle only `checking` events so fast checksum scans don't flicker;
             // other event types pass through instantly via EMPTY.
             throttle((event) => (event.type === 'checking' ? timer(80) : EMPTY), {
@@ -264,8 +308,8 @@ export function createDevSession(options: {
               if (msg !== null) repl.setDeployStatus(msg)
             }),
             map((event): DevSessionState => ({status: {type: 'deploying', event}})),
-          ),
-        ),
+          )
+        }),
       ),
 
       // Done

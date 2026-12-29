@@ -58,15 +58,21 @@ and offer shapes follow the OTA registry protocol; see the
 
 ## Environment variables
 
-Reads `WIFI_SSID` and `WIFI_PASSPHRASE` via `env.require()`. For local development, create
-a `.env` file:
+Reads `WIFI_SSID` and `WIFI_PASSPHRASE` via `env.require()`. Create a `.env`
+file:
 
 ```
 WIFI_SSID=YourNetwork
 WIFI_PASSPHRASE=YourPassword
 ```
 
-To set them on the device (persisted in NVS):
+`--env-file` copies it to the device, and deletes the device's other variables:
+
+```sh
+npx mikro deploy --env-file .env
+```
+
+Or set them one by one:
 
 ```sh
 npx mikro env set WIFI_SSID YourNetwork --no-secret

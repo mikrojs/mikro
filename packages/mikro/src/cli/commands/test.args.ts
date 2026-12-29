@@ -20,14 +20,9 @@ export const args = command(
         description: message`Serial port of device`,
       }),
     ),
-    env: optional(
+    env: multiple(
       option('--env-file', path({metavar: 'FILE', type: 'file', mustExist: true}), {
-        description: message`Path to .env file`,
-      }),
-    ),
-    noAutoEnv: optional(
-      flag('--no-auto-env', {
-        description: message`Skip auto-loading of .env and .env.test from the project root`,
+        description: message`Make the device's variables match this .env file, deleting the ones not in it. Repeat it to layer files, highest priority last`,
       }),
     ),
     noMinify: optional(flag('--no-minify', {description: message`Skip minification`})),

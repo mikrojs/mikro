@@ -1,4 +1,4 @@
-import {command, constant, message, optional} from '@optique/core'
+import {command, constant, message, multiple, optional} from '@optique/core'
 import {object} from '@optique/core/constructs'
 import {argument, flag, option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
@@ -9,14 +9,9 @@ export const args = command(
   object({
     subcommand: constant('deploy' as const),
     entry: optional(argument(path({metavar: 'ENTRY', mustExist: true, type: 'file'}))),
-    env: optional(
+    env: multiple(
       option('--env-file', path({metavar: 'FILE', type: 'file', mustExist: true}), {
-        description: message`Path to .env file with environment variables`,
-      }),
-    ),
-    noAutoEnv: optional(
-      flag('--no-auto-env', {
-        description: message`Skip auto-loading of .env and .env.simulator from the project root`,
+        description: message`Read this file instead of .env and .env.simulator. Repeat it to layer files, highest priority last`,
       }),
     ),
     erase: optional(

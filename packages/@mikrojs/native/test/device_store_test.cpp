@@ -130,6 +130,13 @@ static int fake_kv_delete(const char* ns, const char* key) {
     return s_kv.erase(std::string(ns) + "/" + key) > 0 ? 1 : 0;
 }
 
+static bool fake_env_get(const char* key, char* out, size_t cap) {
+    auto it = s_env.find(key);
+    if (it == s_env.end() || it->second.value.size() >= cap) return false;
+    memcpy(out, it->second.value.c_str(), it->second.value.size() + 1);
+    return true;
+}
+
 static const char* s_fw_hash = nullptr;
 
 static const char* fake_firmware_hash(void) {
@@ -174,6 +181,7 @@ struct StoreFixture {
         store.env_delete = fake_env_delete;
         store.kv_set = fake_kv_set;
         store.kv_delete = fake_kv_delete;
+        store.env_get = fake_env_get;
         MIK_SetDeviceStore(&store);
     }
 
@@ -489,16 +497,53 @@ TEST_CASE_FIXTURE(StoreFixture, "a command whose hook the store leaves out is re
     store.env_delete = nullptr;
     store.kv_set = nullptr;
     store.kv_delete = nullptr;
+    store.env_get = nullptr;
     const std::string payload = config_set_payload(0, "KEY", "value");
 
     for (uint8_t cmd : {MIK_CMD_CONFIG_SET, MIK_CMD_CONFIG_DELETE, MIK_CMD_KV_SET,
-                        MIK_CMD_KV_DELETE}) {
+                        MIK_CMD_KV_DELETE, MIK_CMD_CONFIG_COMPARE}) {
         CAPTURE(cmd);
         Reply reply = config(cmd, payload);
         CHECK(reply.type == MIK_MSG_ERR);
         CHECK(reply.payload.find("not supported") != std::string::npos);
     }
     CHECK(config(MIK_CMD_CONFIG_LIST).type == MIK_MSG_CONFIG_ENTRIES);
+}
+
+TEST_CASE_FIXTURE(StoreFixture, "firmware dispatches every command the config handler answers" *
+                                    doctest::test_suite("device_store")) {
+    for (int cmd = 0; cmd <= 0xFF; cmd++) {
+        CAPTURE(cmd);
+        const uint8_t type = static_cast<uint8_t>(cmd);
+        CHECK(mik__is_config_command(type) == (config(type).type != 0));
+    }
+}
+
+static std::string compare_payload(const std::string& key, const std::string& value) {
+    std::string p;
+    put_u16(p, key.size());
+    p += key;
+    put_u16(p, value.size());
+    return p + value;
+}
+
+TEST_CASE_FIXTURE(StoreFixture, "config compare answers for a secret without sending it" *
+                                    doctest::test_suite("device_store")) {
+    s_env["TOKEN"] = {"abc", true};
+    const std::string same(1, '\x01');
+    const std::string differs(1, '\x00');
+    CHECK(config(MIK_CMD_CONFIG_COMPARE, compare_payload("TOKEN", "abc")).payload == same);
+    CHECK(config(MIK_CMD_CONFIG_COMPARE, compare_payload("TOKEN", "abd")).payload == differs);
+    CHECK(config(MIK_CMD_CONFIG_COMPARE, compare_payload("TOKEN", "ab")).payload == differs);
+    CHECK(config(MIK_CMD_CONFIG_COMPARE, compare_payload("TOKEN", "")).payload == differs);
+    CHECK(config(MIK_CMD_CONFIG_COMPARE, compare_payload("OTHER", "")).payload == differs);
+    /* A value too long to be stored. */
+    CHECK(config(MIK_CMD_CONFIG_COMPARE, compare_payload("TOKEN", std::string(2000, 'x'))).payload ==
+          differs);
+    /* The value length says more than the payload holds. */
+    std::string cut = compare_payload("TOKEN", "abc");
+    cut.pop_back();
+    CHECK(config(MIK_CMD_CONFIG_COMPARE, cut).type == MIK_MSG_ERR);
 }
 
 /* ── Test supervisor ─────────────────────────────────────────────── */

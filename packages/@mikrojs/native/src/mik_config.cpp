@@ -73,6 +73,48 @@ static std::vector<uint8_t> build_config_entries_cbor() {
     return buf;
 }
 
+/* Payload: u16le key_len | key | u16le val_len | value. Not inlined, so that its
+ * buffers stay out of the other commands' stack frame. */
+[[gnu::noinline]] static bool handle_compare(MIKReplTransport* transport,
+                                             const MIKDeviceStore* store, uint32_t payload_len) {
+    constexpr uint32_t kMax = 2 + 64 + 2 + 512;
+    if (payload_len < 4) {
+        mik__proto_drain(transport, payload_len);
+        mik__proto_send_err(transport, "config header too short");
+        return true;
+    }
+    if (payload_len > kMax) {
+        /* Longer than any stored value, so it differs. */
+        mik__proto_drain(transport, payload_len);
+        uint8_t same = 0;
+        mik__proto_send(transport, MIK_MSG_OK, &same, 1);
+        return true;
+    }
+    char payload[kMax];
+    if (!mik__proto_read_exact(transport, reinterpret_cast<uint8_t*>(payload), payload_len)) {
+        return false;
+    }
+    auto u16 = [&](size_t at) {
+        return static_cast<size_t>(static_cast<uint8_t>(payload[at]) |
+                                   (static_cast<uint8_t>(payload[at + 1]) << 8));
+    };
+    size_t key_len = u16(0);
+    if (key_len >= 64 || key_len + 4 > payload_len ||
+        u16(2 + key_len) != payload_len - key_len - 4) {
+        mik__proto_send_err(transport, "malformed config compare");
+        return true;
+    }
+    size_t val_len = u16(2 + key_len);
+    const char* value = payload + 4 + key_len;
+    payload[2 + key_len] = '\0'; /* ends the key; the value length is read above */
+
+    char stored[512];
+    uint8_t same = store->env_get(payload + 2, stored, sizeof(stored)) &&
+                   strlen(stored) == val_len && memcmp(stored, value, val_len) == 0;
+    mik__proto_send(transport, MIK_MSG_OK, &same, 1);
+    return true;
+}
+
 bool MIK_HandleConfigCommand(MIKReplTransport* transport, uint8_t cmd_type, uint32_t payload_len) {
     const MIKDeviceStore* store = mik__device_store();
     if (!store) {
@@ -84,7 +126,8 @@ bool MIK_HandleConfigCommand(MIKReplTransport* transport, uint8_t cmd_type, uint
     if ((cmd_type == MIK_CMD_CONFIG_SET && !store->env_set) ||
         (cmd_type == MIK_CMD_CONFIG_DELETE && !store->env_delete) ||
         (cmd_type == MIK_CMD_KV_SET && !store->kv_set) ||
-        (cmd_type == MIK_CMD_KV_DELETE && !store->kv_delete)) {
+        (cmd_type == MIK_CMD_KV_DELETE && !store->kv_delete) ||
+        (cmd_type == MIK_CMD_CONFIG_COMPARE && !store->env_get)) {
         mik__proto_drain(transport, payload_len);
         mik__proto_send_err(transport, "not supported on this device");
         return true;
@@ -322,6 +365,9 @@ bool MIK_HandleConfigCommand(MIKReplTransport* transport, uint8_t cmd_type, uint
             mik__proto_send(transport, MIK_MSG_OK, &byte, 1);
             return true;
         }
+
+        case MIK_CMD_CONFIG_COMPARE:
+            return handle_compare(transport, store, payload_len);
 
         default:
             mik__proto_drain(transport, payload_len);

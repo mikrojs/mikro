@@ -3,8 +3,9 @@ import * as pathlib from 'node:path'
 import type {InferValue} from '@optique/core/parser'
 
 import {agentEmit, agentResult, isAgentMode} from '../lib/agent.ts'
-import {loadEnvFiles, validateNvsKeys} from '../lib/deploy.ts'
-import {formatDeployEvent} from '../lib/deployProgress.ts'
+import {loadDeviceEnv} from '../lib/deploy.ts'
+import {emitEnvEvent, formatDeployEvent} from '../lib/deployProgress.ts'
+import {formatEnvDiff} from '../lib/envSync.ts'
 import {parseMinifier, parseMinifyLevel} from '../lib/parseMinifier.ts'
 import {parseSize} from '../lib/parseSize.ts'
 import {getDevBuildDir, resolveProjectRoot} from '../lib/projectRoot.ts'
@@ -110,16 +111,13 @@ export async function run(config: InferValue<typeof args>): Promise<void> {
     }
   })
 
-  const envVars = await loadEnvFiles({
+  const {vars, policy, files, writeOptions} = await loadDeviceEnv({
     cwd: resolveProjectRoot(),
     mode: 'test',
     envFile: config.env,
-    noAutoEnv: config.noAutoEnv === true,
   })
-  validateNvsKeys(envVars)
-  if (envVars.length > 0) {
-    log(`Loaded ${envVars.length} env var(s) from file`)
-  }
+  // --isolate deploys once per file; say it once.
+  let lastEnvNotice: string | undefined
   const timeoutMs = config.timeout ? parseInt(config.timeout, 10) : 60_000
 
   const options: TestRunOptions = {
@@ -127,7 +125,8 @@ export async function run(config: InferValue<typeof args>): Promise<void> {
     bytecode: !config.noBytecode,
     minifier: parseMinifier(config.minifier),
     minifyLevel: parseMinifyLevel(config.minifyLevel),
-    envVars,
+    envVars: vars,
+    envPolicy: policy,
     timeout: timeoutMs,
     buildDir: getDevBuildDir(),
     mikroEnv: 'test',
@@ -213,6 +212,14 @@ export async function run(config: InferValue<typeof args>): Promise<void> {
         log(`  ${formatBootLine(result, '-u')}`)
       },
       onDeployEvent: (event) => {
+        if (event.type === 'env_diff') {
+          const notice = formatEnvDiff(event.diff, files, `mikro test ${writeOptions}`)
+          if (notice === undefined || notice.text === lastEnvNotice) return
+          lastEnvNotice = notice.text
+          if (jsonOutput) emitEnvEvent(event)
+          else log(notice.text)
+          return
+        }
         if (jsonOutput) {
           if (event.type === 'uploading' || event.type === 'checking') {
             agentEmit({
@@ -222,6 +229,7 @@ export async function run(config: InferValue<typeof args>): Promise<void> {
               total: event.total,
             })
           }
+          emitEnvEvent(event)
           return
         }
         const msg = formatDeployEvent(event)

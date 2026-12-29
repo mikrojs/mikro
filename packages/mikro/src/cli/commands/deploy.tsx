@@ -8,8 +8,9 @@ import {DevicePicker} from '../components/DevicePicker.tsx'
 import type {PortInfo} from '../hooks/useDevices.ts'
 import {agentEmit, agentResult, isAgentMode} from '../lib/agent.ts'
 import {clearStaleConfigState} from '../lib/configSchema.ts'
-import {loadEnvFiles, validateNvsKeys} from '../lib/deploy.ts'
-import {formatDeployEvent} from '../lib/deployProgress.ts'
+import {loadDeviceEnv} from '../lib/deploy.ts'
+import {emitEnvEvent, formatDeployEvent} from '../lib/deployProgress.ts'
+import {formatEnvDiff, planEnv} from '../lib/envSync.ts'
 import {UserError} from '../lib/errorMessage.ts'
 import {useExitKeys} from '../lib/exitKeys.tsx'
 import {agentFeatures, missingFeaturesError} from '../lib/featureGate.ts'
@@ -23,7 +24,7 @@ import {getPredeployCommands, runHooks} from '../lib/runHooks.ts'
 import {FirmwareGate} from '../lib/serial/FirmwareGate.tsx'
 import {InkReplConsole} from '../lib/serial/InkReplConsole.tsx'
 import {openSession} from '../lib/serial/openSession.ts'
-import type {ConnectReplOptions, ReplSession} from '../lib/session.ts'
+import type {ConnectReplOptions, EnvDiff, ReplSession} from '../lib/session.ts'
 import type {args} from './deploy.args.ts'
 import {packProject} from './ota/pack.ts'
 
@@ -84,22 +85,13 @@ export async function run(
   log(`Packed build: ${formatSize(artifact.size)} (${formatSize(artifact.unpackedSize)} unpacked)`)
 
   // Load env vars
-  const envVars = [
-    {key: 'MIKRO_ENV', value: 'production', secret: false},
-    ...(await loadEnvFiles({
-      cwd: resolveProjectRoot(),
-      mode: 'production',
-      envFile: config.env,
-      noAutoEnv: config.noAutoEnv === true,
-    })),
-  ]
-  validateNvsKeys(envVars)
-  if (envVars.length > 0) {
-    const envCount = envVars.filter((v) => !v.secret).length
-    const secretCount = envVars.filter((v) => v.secret).length
-    if (envCount > 0) log(`Loaded ${envCount} env variable(s)`)
-    if (secretCount > 0) log(`Loaded ${secretCount} secret(s)`)
-  }
+  const {vars, policy, files, writeOptions} = await loadDeviceEnv({
+    cwd: resolveProjectRoot(),
+    mode: 'production',
+    envFile: config.env,
+  })
+  const env = planEnv(vars, 'production', policy)
+  let envDiff: EnvDiff | undefined
 
   // Connect to device
   const handles = await openSession({
@@ -132,17 +124,19 @@ export async function run(
     const last = await lastValueFrom(
       session
         .deployBuild(artifact.outPath, artifact.checksum, {
-          envVars,
+          ...env,
           restart: doRestart,
         })
         .pipe(
           tap((event) => {
+            if (event.type === 'env_diff') envDiff = event.diff
             if (jsonOutput) {
               // Same event as the per-file deploys, naming the local tarball
               // (the result's build.path) rather than the device staging path.
               if (event.type === 'uploading_build') {
                 agentEmit({type: 'deploy_uploading', file: artifact.outPath, index: 0, total: 1})
               }
+              emitEnvEvent(event)
               return
             }
             const msg = formatDeployEvent(event)
@@ -211,6 +205,8 @@ export async function run(
   } else {
     log(`Staged build on ${devicePath}; installs at the next device boot`)
   }
+  const envNotice = envDiff && formatEnvDiff(envDiff, files, `mikro deploy ${writeOptions}`)
+  if (envNotice) log(`\n${envNotice.text}`)
 
   if (config.console) {
     return {session, devicePath}

@@ -7,7 +7,8 @@ import {agentEmit, agentError, agentResult, isAgentMode} from '../../lib/agent.t
 import {build} from '../../lib/build.ts'
 import {writeDevManifest} from '../../lib/configSchema.ts'
 import {collectFiles, loadEnvFiles} from '../../lib/deploy.ts'
-import {formatDeployEvent} from '../../lib/deployProgress.ts'
+import {emitEnvEvent, formatDeployEvent} from '../../lib/deployProgress.ts'
+import {planEnv} from '../../lib/envSync.ts'
 import {openSim} from '../../lib/openSim.ts'
 import {parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.ts'
 import {getDevBuildDir, resolveProjectRoot} from '../../lib/projectRoot.ts'
@@ -16,8 +17,7 @@ import {SimAlreadyRunningError} from '../../lib/simPid.ts'
 
 interface RunConfig {
   entry?: string
-  env?: string
-  noAutoEnv?: boolean
+  env?: readonly string[]
   erase?: boolean
   noRestart?: boolean
   noMinify?: boolean
@@ -54,22 +54,22 @@ export async function run(config: RunConfig): Promise<void> {
     const totalBytes = files.reduce((sum, f) => sum + f.data.length, 0)
     log(`Built ${files.length} file(s), ${totalBytes} bytes total`)
 
-    const envVars = [
-      {key: 'MIKRO_ENV', value: 'simulator', secret: false},
-      ...(await loadEnvFiles({
+    const env = planEnv(
+      await loadEnvFiles({
         cwd: resolveProjectRoot(),
         mode: 'simulator',
         envFile: config.env,
-        noAutoEnv: config.noAutoEnv === true,
-      })),
-    ]
+      }),
+      'simulator',
+      'mirror',
+    )
 
     log('Connecting to simulator…')
     const {session, transport} = await openSim({startDir: pathlib.dirname(entry)})
 
     try {
       const last = await lastValueFrom(
-        session.deploy({files, envVars, erase: doErase, restart: doRestart}).pipe(
+        session.deploy({files, ...env, erase: doErase, restart: doRestart}).pipe(
           tap((event) => {
             if (jsonOutput) {
               if (event.type === 'uploading' || event.type === 'checking') {
@@ -80,6 +80,7 @@ export async function run(config: RunConfig): Promise<void> {
                   total: event.total,
                 })
               }
+              emitEnvEvent(event)
               return
             }
             const msg = formatDeployEvent(event)

@@ -83,7 +83,7 @@ Variable names can be up to 15 characters (NVS key limit). Use short, descriptiv
 
 ### With `.env` files
 
-`mikro dev`, `mikro deploy`, `mikro test` (and their `mikro sim …` counterparts) automatically load `.env` files from the project root. Files use standard dotenv format:
+You can keep a set of variables in `.env` files and copy them to the device with [`--env-file`](#env-file). Without it, `mikro dev`, `mikro deploy` and `mikro test` load the files from the project root, but only report how they differ from the device. Files use standard dotenv format:
 
 ```sh
 # .env
@@ -97,17 +97,55 @@ WIFI_SSID=MyNetwork
 
 Every entry is treated as a secret by default. Add a `# @no-secret` comment line directly above an entry to mark just that one variable as visible in `mikro env list`. A blank line breaks the association.
 
+#### Copying to the device {#env-file}
+
+The device owns its variables: a deploy does not change them, so one you set with `mikro env set` stays. When the files and the device differ, the command says how:
+
+```
+$ mikro deploy
+The device does not match .env:
+  API_KEY  not on the device
+  API_URL  different value or secret flag
+  DEBUG    only on the device
+To make it match, deleting DEBUG: mikro deploy --env-file .env
+```
+
+`--env-file FILE` makes the device's variables match the file as part of the deploy.
+
+::: warning
+`--env-file` **deletes** the variables that are not in the file, without asking. The device does not send secret values back, so a deleted secret can only be restored from your own copy.
+:::
+
+```sh
+# Copy .env and deploy
+mikro deploy --env-file .env
+
+# Layer several files; a later file overrides an earlier one
+mikro deploy --env-file .env --env-file .env.production
+```
+
+Only the files you name are read. A file without variables is an error, so it cannot empty the device.
+
+The variables are written before the app is uploaded. If the upload or install then fails, the previous app stays, but reads the new variables from its next start.
+
+`mikro dev --env-file` copies the file on the first deploy, and again on the next deploy after you edit it. A variable you set with `/env` in the console stays until then. Editing a file whose path starts with a dot, such as `.env`, does not start a deploy by itself.
+
+To compare a secret, the CLI sends the value from `.env` and the device answers whether it is the same. A variable that is a secret on only one side counts as different. Older firmware cannot answer, so the CLI lists its secrets as "may differ".
+
+[`MIKRO_ENV`](#mikro-env) is written on every deploy and is never deleted. A project without `.env` files gets no comparison.
+
+The simulator copies the files on every run and deletes the variables that are not in them.
+
 #### Precedence
 
-Files are loaded in the order below and **merged per key**: a variable set in a later source overrides the same variable from an earlier one, while keys a later source doesn't mention are left untouched. The last source therefore has the highest priority.
+Without `--env-file`, files are loaded in the order below and **merged per key**: a variable set in a later source overrides the same variable from an earlier one, while keys a later source doesn't mention are left untouched. The last source therefore has the highest priority.
 
 1. `.env` (lowest priority)
 2. `.env.<mode>`: where `<mode>` matches the `MIKRO_ENV` value that the command sets (see [Built-in variables](#mikro-env) below). For example: `.env.development` for `mikro dev` and `mikro sim profile`, `.env.production` for `mikro deploy`, `.env.test` for `mikro test`, and `.env.simulator` for `mikro sim dev`, `mikro sim deploy`, and `mikro sim test`.
-3. `--env-file FILE`: an extra file passed explicitly, layered on top (highest priority)
 
-Auto-discovered files (1 and 2) are skipped if they do not exist. An explicit `--env-file` fails if the file does not exist. `--no-auto-env` skips steps 1 and 2, leaving only `--env-file` if given.
+Files that do not exist are skipped. `--env-file` replaces both files, on a device and in the simulator. Repeat it to layer several, the last one with the highest priority. It fails if the file does not exist.
 
-`MIKRO_OTA_TOKEN` is stripped automatically when `.env` files are loaded for device deploys so workstation OTA registry credentials are never written to device NVS.
+`MIKRO_OTA_TOKEN` is stripped automatically when `.env` files are loaded, so workstation OTA registry credentials are never written to device NVS.
 
 ::: warning Never commit .env files
 The `create-mikro` scaffold gitignores `.env*`. Commit `.env.example` instead to share the shape of the variables your project expects.
@@ -115,19 +153,7 @@ The `create-mikro` scaffold gitignores `.env*`. Commit `.env.example` instead to
 
 #### Variable name limit
 
-Names must be 15 characters or fewer. The CLI errors with the full list of offending names before deploy if any are too long. This is the [NVS key limit](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/storage/nvs_flash.html) on device.
-
-#### Opting out
-
-Pass `--no-auto-env` to skip auto-discovery. A file passed via `--env-file` still loads:
-
-```sh
-# Skip auto-discovery entirely (deploy with no project env vars)
-mikro deploy --no-auto-env
-
-# Skip auto-discovery, but still load this one file (e.g. in CI)
-mikro deploy --no-auto-env --env-file=ci.env
-```
+Names must be 15 characters or fewer. `--env-file` fails with a list of the names that are too long, and writes nothing. This is the [NVS key limit](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/storage/nvs_flash.html) on device.
 
 ## Built-in variables
 
@@ -183,4 +209,4 @@ The `secret` flag describes the _intent_ of a value. It controls whether the val
 
 ## Simulator
 
-`mikro sim dev`, `mikro sim deploy`, and `mikro sim test` auto-load `.env` and `.env.simulator` from the project root, with the same precedence rules as the device commands. Sim env vars persist in `.mikro/nvs.json` and can be inspected or edited with `mikro sim env list|get|set|delete`.
+`mikro sim dev`, `mikro sim deploy`, and `mikro sim test` load `.env` and `.env.simulator` from the project root and copy them to the simulator, with the same precedence rules as the device commands. Sim env vars persist in `.mikro/nvs.json` and can be inspected or edited with `mikro sim env list|get|set|delete`.

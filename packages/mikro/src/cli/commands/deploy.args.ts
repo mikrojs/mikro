@@ -1,4 +1,4 @@
-import {command, constant, message, optional} from '@optique/core'
+import {command, constant, message, multiple, optional} from '@optique/core'
 import {object} from '@optique/core/constructs'
 import {argument, flag, option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
@@ -21,14 +21,9 @@ export const args = command(
         description: message`Attach console after deploy and restart device`,
       }),
     ),
-    env: optional(
+    env: multiple(
       option('--env-file', path({metavar: 'FILE', type: 'file', mustExist: true}), {
-        description: message`Path to .env file with environment variables`,
-      }),
-    ),
-    noAutoEnv: optional(
-      flag('--no-auto-env', {
-        description: message`Skip auto-loading of .env and .env.production from the project root`,
+        description: message`Make the device's variables match this .env file, deleting the ones not in it. Repeat it to layer files, highest priority last`,
       }),
     ),
     noRestart: optional(

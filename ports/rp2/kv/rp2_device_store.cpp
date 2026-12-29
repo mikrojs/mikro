@@ -118,6 +118,10 @@ static bool rp2_env_delete(const char* key) {
     return existed;
 }
 
+static bool rp2_env_get(const char* key, char* out, size_t cap) {
+    return cap >= kEnvValueMax && env_read(key, out);
+}
+
 static MIKOtaKvStatus rp2_kv_get(const char* ns, const char* key, uint8_t* out,
                                  size_t* inout_len) {
     int len = mik__rp2_kv_get(ns, key, out, out ? *inout_len : 0);
@@ -188,6 +192,7 @@ const MIKDeviceStore mik__rp2_device_store = {
     .env_each = rp2_env_each,
     .env_set = rp2_env_set,
     .env_delete = rp2_env_delete,
+    .env_get = rp2_env_get,
     .kv_set = mik__rp2_kv_set,
     .kv_delete = mik__rp2_kv_delete,
     .kv_get = rp2_kv_get,

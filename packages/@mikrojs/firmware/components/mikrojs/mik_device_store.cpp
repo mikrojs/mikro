@@ -40,6 +40,14 @@ static void esp_env_each(MIKEnvEachFn fn, void* ud) {
     nvs_close(handle);
 }
 
+static bool esp_env_get(const char* key, char* out, size_t cap) {
+    nvs_handle_t handle;
+    if (nvs_open(MIK__NVS_NS_ENV, NVS_READONLY, &handle) != ESP_OK) return false;
+    esp_err_t err = nvs_get_str(handle, key, out, &cap);
+    nvs_close(handle);
+    return err == ESP_OK;
+}
+
 static bool esp_kv_set(const char* ns, const char* key, const uint8_t* blob, size_t len) {
     nvs_handle_t handle;
     esp_err_t err = nvs_open(ns, NVS_READWRITE, &handle);
@@ -160,6 +168,7 @@ const MIKDeviceStore MIK_Esp32DeviceStore = {
     .env_each = esp_env_each,
     .env_set = mik__nvs_env_set,
     .env_delete = mik__nvs_env_delete,
+    .env_get = esp_env_get,
     .kv_set = esp_kv_set,
     .kv_delete = esp_kv_delete,
     .kv_get = esp_kv_get,

@@ -5,7 +5,9 @@ import {SerialPort} from 'serialport'
 
 import {formatDeviceList} from './deviceLabel.ts'
 import {matchPortToken} from './deviceName.ts'
+import {displayPath} from './displayPath.ts'
 import {parseDotenv} from './dotenv.ts'
+import {type EnvPolicy, MODE_KEY, NVS_KEY_MAX_LENGTH} from './envSync.ts'
 import {UserError} from './errorMessage.ts'
 import {TOKEN_ENV} from './registryConfig.ts'
 import {TROUBLESHOOTING_URL} from './troubleshooting.tsx'
@@ -107,10 +109,8 @@ export interface LoadEnvOptions {
   cwd: string
   /** Mode name used to discover .env.<mode> (e.g. 'development', 'production', 'test'). */
   mode: string
-  /** Explicit --env-file FILE path (additive, layered after auto-discovery). */
-  envFile?: string
-  /** When true, skips auto-discovery of .env / .env.<mode>. Explicit files still load. */
-  noAutoEnv?: boolean
+  /** Explicit --env-file FILE paths, read instead of the discovered ones. */
+  envFile?: readonly string[]
 }
 
 async function readDotenvFile(path: string): Promise<EnvVar[]> {
@@ -124,11 +124,11 @@ async function readDotenvFile(path: string): Promise<EnvVar[]> {
 
 /**
  * Load env vars from .env files with precedence (later overrides earlier):
- *   1. <cwd>/.env                  (auto, skipped when noAutoEnv)
- *   2. <cwd>/.env.<mode>           (auto, skipped when noAutoEnv)
- *   3. opts.envFile                (explicit --env-file, error if missing)
+ *   1. <cwd>/.env
+ *   2. <cwd>/.env.<mode>
+ * or, when given, from opts.envFile alone (explicit --env-file).
  *
- * Auto-discovered files are silently skipped if missing.
+ * Auto-discovered files are silently skipped if missing; explicit ones are not.
  * Returned array is deduped by key with last-wins semantics.
  *
  * Vars are marked secret by default. Add a `# @no-secret` comment line
@@ -136,33 +136,65 @@ async function readDotenvFile(path: string): Promise<EnvVar[]> {
  */
 /**
  * Names that configure the CLI on this workstation and must never reach a
- * device. Everything else in `.env` is deployed, so a workstation credential
- * left there would be written to NVS on every board — and `MIKRO_OTA_TOKEN` is
- * a fleet-wide publish and enroll credential, so one compromised board would
- * hand over every other. Its name is exactly at the NVS key limit, so nothing
- * else stops it.
+ * device. `--env-file` writes everything else in the file, so a workstation
+ * credential left there would be written to NVS on every board — and
+ * `MIKRO_OTA_TOKEN` is a fleet-wide publish and enroll credential, so one
+ * compromised board would hand over every other. Its name is exactly at the NVS
+ * key limit, so nothing else stops it.
  */
 const HOST_ONLY_ENV = new Set([TOKEN_ENV])
 
 export async function loadEnvFiles(opts: LoadEnvOptions): Promise<EnvVar[]> {
-  const vars: EnvVar[] = []
+  return readEnvFiles(await findEnvFiles(opts))
+}
 
-  if (!opts.noAutoEnv) {
-    const base = pathlib.join(opts.cwd, '.env')
-    if (await fileExists(base)) {
-      vars.push(...(await readDotenvFile(base)))
+export interface DeviceEnv {
+  vars: EnvVar[]
+  policy: EnvPolicy
+  /** The files it read, as shown to the user. */
+  files: string[]
+  /** The options that make the device match the files it read. */
+  writeOptions: string
+}
+
+/** The variables for a deploy to a device. The files named with `--env-file` are
+ *  written, and only those; without any, the project's own are compared. */
+export async function loadDeviceEnv(opts: LoadEnvOptions): Promise<DeviceEnv> {
+  const named = opts.envFile !== undefined && opts.envFile.length > 0
+  const files = await findEnvFiles(opts)
+  const vars = await readEnvFiles(files)
+  const names = files.map(displayPath)
+  if (named) {
+    // It would delete every variable on the device.
+    if (vars.every((v) => v.key === MODE_KEY)) {
+      throw new UserError(`No variables in ${names.join(' and ')}`)
     }
-    const modeFile = pathlib.join(opts.cwd, `.env.${opts.mode}`)
-    if (await fileExists(modeFile)) {
-      vars.push(...(await readDotenvFile(modeFile)))
-    }
+    validateNvsKeys(vars)
   }
+  return {
+    vars,
+    policy: named ? 'mirror' : 'compare',
+    files: names,
+    writeOptions: names.map((name) => `--env-file ${name}`).join(' '),
+  }
+}
 
-  if (opts.envFile) {
-    if (!(await fileExists(opts.envFile))) {
-      throw new UserError(`Env file not found: ${opts.envFile}`)
-    }
-    vars.push(...(await readDotenvFile(opts.envFile)))
+/** The files `loadEnvFiles` reads, lowest priority first. */
+async function findEnvFiles(opts: LoadEnvOptions): Promise<readonly string[]> {
+  if (opts.envFile !== undefined && opts.envFile.length > 0) return opts.envFile
+  const files: string[] = []
+  for (const name of ['.env', `.env.${opts.mode}`]) {
+    const path = pathlib.join(opts.cwd, name)
+    if (await fileExists(path)) files.push(path)
+  }
+  return files
+}
+
+async function readEnvFiles(files: readonly string[]): Promise<EnvVar[]> {
+  const vars: EnvVar[] = []
+  for (const file of files) {
+    if (!(await fileExists(file))) throw new UserError(`Env file not found: ${file}`)
+    vars.push(...(await readDotenvFile(file)))
   }
 
   // Dedup by key, last wins.
@@ -171,9 +203,6 @@ export async function loadEnvFiles(opts: LoadEnvOptions): Promise<EnvVar[]> {
   for (const key of HOST_ONLY_ENV) merged.delete(key)
   return Array.from(merged.values())
 }
-
-/** Maximum length of an env var name persisted to ESP32 NVS. */
-export const NVS_KEY_MAX_LENGTH = 15
 
 /**
  * Validate that all env var keys fit within NVS's name length limit.

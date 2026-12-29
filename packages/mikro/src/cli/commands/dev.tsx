@@ -5,6 +5,7 @@ import {filter, firstValueFrom, map, Subject, type Subscription} from 'rxjs'
 import {DevicePicker} from '../components/DevicePicker.tsx'
 import {EntryGate} from '../components/EntryGate.tsx'
 import {agentEmit} from '../lib/agent.ts'
+import {emitEnvEvent} from '../lib/deployProgress.ts'
 import {parseLogLevel, parseMinifier, parseMinifyLevel} from '../lib/parseMinifier.ts'
 import {resolveEntry} from '../lib/resolveEntry.ts'
 import {createDevSession, type DevSessionHandle} from '../lib/serial/devSession.ts'
@@ -46,9 +47,10 @@ export async function run(config: InferValue<typeof args>) {
           minifyLevel: parseMinifyLevel(config.minifyLevel),
           logLevel: parseLogLevel(config.logLevel),
           envFile: config.env,
-          noAutoEnv: config.noAutoEnv === true,
+          envPolicy: 'compare',
           externalDeploys$: deploys$.asObservable(),
           onNotice: (text) => agentEmit({type: 'warn', text}),
+          onEnvEvent: emitEnvEvent,
         })
 
         // Translate DevSessionState transitions into agent NDJSON events.
@@ -143,7 +145,7 @@ function DevMode(props: Props & {entry: string}) {
         minifyLevel,
         logLevel,
         envFile: props.args.env,
-        noAutoEnv: props.args.noAutoEnv === true,
+        envPolicy: 'compare',
       })
       return {run$: dev.state$, dispose: () => dev.close()}
     },
@@ -158,7 +160,6 @@ function DevMode(props: Props & {entry: string}) {
       minifyLevel,
       logLevel,
       props.args.env,
-      props.args.noAutoEnv,
     ],
   )
 

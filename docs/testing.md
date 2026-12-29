@@ -289,7 +289,7 @@ mikro test 'test/math.test.ts'
 
 ### With environment variables
 
-`mikro test` auto-loads `.env` and `.env.test` from the project root. Pass `--env-file FILE` to layer an extra file on top, or `--no-auto-env` to skip auto-discovery. See [Environment Variables](/environment-variables) for the full precedence rules.
+Tests read the variables that are on the device. `mikro test` compares them with `.env` and `.env.test` from the project root and [reports the differences](/environment-variables#env-file). To copy the files to the device before the tests run, pass `--env-file .env --env-file .env.test`; this deletes the device's other variables.
 
 The `MIKRO_ENV` variable is automatically set to `"test"` during test runs. Use it for conditional behavior:
 

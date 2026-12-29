@@ -1,4 +1,4 @@
-import {command, constant, message, optional} from '@optique/core'
+import {command, constant, message, multiple, optional} from '@optique/core'
 import {object} from '@optique/core/constructs'
 import {argument, flag, option} from '@optique/core/primitives'
 import {string} from '@optique/core/valueparser'
@@ -34,14 +34,9 @@ export const args = command(
         description: message`Log level: none, error, warn, info, debug. Console calls below this level are eliminated at build time.`,
       }),
     ),
-    env: optional(
+    env: multiple(
       option('--env-file', path({metavar: 'FILE', type: 'file', mustExist: true}), {
-        description: message`Path to .env file with environment variables`,
-      }),
-    ),
-    noAutoEnv: optional(
-      flag('--no-auto-env', {
-        description: message`Skip auto-loading of .env and .env.simulator from the project root`,
+        description: message`Read this file instead of .env and .env.simulator. Repeat it to layer files, highest priority last`,
       }),
     ),
     noWatch: optional(

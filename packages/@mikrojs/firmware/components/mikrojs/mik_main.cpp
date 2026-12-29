@@ -181,8 +181,8 @@ static bool platform_command_handler(MIKReplTransport* transport, uint8_t cmd_ty
         return true;
     }
 
-    /* Config + kv provisioning commands (0x40-0x44) */
-    if (cmd_type >= MIK_CMD_CONFIG_LIST && cmd_type <= MIK_CMD_KV_DELETE) {
+    /* Config + kv provisioning commands */
+    if (mik__is_config_command(cmd_type)) {
         return MIK_HandleConfigCommand(transport, cmd_type, payload_len);
     }
 
