@@ -43,6 +43,7 @@ import {
 import {
   buildFrame,
   CMD_COMPLETE,
+  CMD_CONFIG_COMPARE,
   CMD_CONFIG_DELETE,
   CMD_CONFIG_LIST,
   CMD_CONFIG_SET,
@@ -872,6 +873,14 @@ function handleConfigDelete(payload: Buffer): void {
   send(MSG_OK, Buffer.from([existed ? 1 : 0]))
 }
 
+function handleConfigCompare(payload: Buffer): void {
+  const keyLen = payload.readUInt16LE(0)
+  const key = payload.subarray(2, 2 + keyLen).toString('utf-8')
+  const value = payload.subarray(4 + keyLen).toString('utf-8')
+  const entry = readStore(configPath).entries[key]
+  send(MSG_OK, Buffer.from([entry !== undefined && entry.value === value ? 1 : 0]))
+}
+
 // ── KV provisioning handlers ────────────────────────────────────────
 // Mirror the firmware's kv namespaces: values are CBOR-encoded blobs,
 // persisted where the sim's `mikro/kv/nvs` builtin reads them (nvs_kv.json
@@ -1192,8 +1201,8 @@ async function handleFrame(frame: Frame): Promise<void> {
     return
   }
 
-  // Config + kv provisioning commands (0x40-0x44)
-  if (type >= 0x40 && type <= 0x44) {
+  // Config + kv provisioning commands (0x40-0x45)
+  if (type >= 0x40 && type <= 0x45) {
     switch (type) {
       case CMD_CONFIG_LIST:
         handleConfigList()
@@ -1209,6 +1218,9 @@ async function handleFrame(frame: Frame): Promise<void> {
         break
       case CMD_KV_DELETE:
         handleKvDelete(payload)
+        break
+      case CMD_CONFIG_COMPARE:
+        handleConfigCompare(payload)
         break
     }
     return

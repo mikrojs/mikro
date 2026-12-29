@@ -13,10 +13,9 @@ export const args = command(
         description: message`Test file paths and/or glob patterns. Pass one or more. Default: **/*.test.ts`,
       }),
     ),
-    env: optional(option('--env-file', path({metavar: 'FILE', type: 'file', mustExist: true}))),
-    noAutoEnv: optional(
-      flag('--no-auto-env', {
-        description: message`Skip auto-loading of .env and .env.simulator from the project root`,
+    env: multiple(
+      option('--env-file', path({metavar: 'FILE', type: 'file', mustExist: true}), {
+        description: message`Read this file instead of .env and .env.simulator. Repeat it to layer files, highest priority last`,
       }),
     ),
     noMinify: optional(flag('--no-minify', {description: message`Skip minification`})),

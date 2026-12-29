@@ -94,7 +94,7 @@ if (!connected.ok) {
 
 ## Walkthrough
 
-1. **Credentials.** `env.require()` reads `WIFI_SSID` and `WIFI_PASSPHRASE` from `.env`, throwing a clear error if they're missing.
+1. **Credentials.** `env.require()` reads `WIFI_SSID` and `WIFI_PASSPHRASE` from the device's environment variables, throwing a clear error if they're missing.
 
 2. **Connect, then serve.** `wifi.connect()` joins the network and returns the device's IP. The server is created only after a successful connection.
 
@@ -135,30 +135,32 @@ WIFI_SSID=your-network
 WIFI_PASSPHRASE=your-password
 ```
 
+Then flash the board and start the app. `--env-file` copies `.env` to the board:
+
 ::: code-group
 
 ```sh [pnpm]
 pnpm install
 pnpm mikro flash  # only needed once per board
-pnpm mikro dev
+pnpm mikro dev --env-file .env
 ```
 
 ```sh [npm]
 npm install
 npx mikro flash  # only needed once per board
-npx mikro dev
+npx mikro dev --env-file .env
 ```
 
 ```sh [yarn]
 yarn install
 yarn mikro flash  # only needed once per board
-yarn mikro dev
+yarn mikro dev --env-file .env
 ```
 
 ```sh [bun]
 bun install
 bunx mikro flash  # only needed once per board
-bunx mikro dev
+bunx mikro dev --env-file .env
 ```
 
 :::

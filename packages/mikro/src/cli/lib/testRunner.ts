@@ -20,6 +20,7 @@ import type {Minifier, MinifyLevel} from '../../_exports/index.ts'
 import {type BuildFeatures, buildTests, firmwareNeeds, loadConfig} from './build.ts'
 import {collectFiles, type EnvVar} from './deploy.ts'
 import {formatDuplicatePackagesNotice} from './duplicatePackages.ts'
+import {type EnvPolicy, planEnv} from './envSync.ts'
 import {UserError} from './errorMessage.ts'
 import {deviceFeatures, missingFeaturesError} from './featureGate.ts'
 import {
@@ -120,7 +121,9 @@ export interface TestRunOptions {
   bytecode: boolean
   minifier?: Minifier
   minifyLevel?: MinifyLevel
+  /** Loaded from `.env` files. */
   envVars: EnvVar[]
+  envPolicy: EnvPolicy
   timeout: number
   buildDir: string
   /** Value of MIKRO_ENV to set during the test run (e.g. 'test', 'simulator'). */
@@ -264,7 +267,7 @@ export async function runTestManifest(
     session
       .deploy({
         files,
-        envVars: [{key: 'MIKRO_ENV', value: options.mikroEnv, secret: false}, ...options.envVars],
+        ...planEnv(options.envVars, options.mikroEnv, options.envPolicy),
         restart: true,
         // Each test run needs a fresh runtime so the supervisor re-evaluates
         // the manifest. Without this, a re-run with unchanged files + env

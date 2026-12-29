@@ -105,9 +105,9 @@ export const CMD_DEPLOY_ERASE_ALL = 0x31
  *  CMD_DEPLOY_KEEP_MANY. 2: CMD_DEPLOY_ERASE_ALL, and the app in /build: deploy
  *  names are relative to it. 3: CMD_MATTER_DECOMMISSION, and Matter reads the
  *  mik.sys `matter_code` key. 4: MSG_READY's features name ip and neopixel,
- *  which older firmware has without listing them. Deploys need 2. Mirrors
- *  MIK_PROTO_REV. */
-export const PROTOCOL_REV = 4
+ *  which older firmware has without listing them. 5: CMD_CONFIG_COMPARE.
+ *  Deploys need 2. Mirrors MIK_PROTO_REV. */
+export const PROTOCOL_REV = 5
 
 export const CMD_CONFIG_LIST = 0x40
 export const CMD_CONFIG_SET = 0x41
@@ -118,6 +118,10 @@ export const CMD_CONFIG_DELETE = 0x42
  *  never synced or cleared by deploys). */
 export const CMD_KV_SET = 0x43
 export const CMD_KV_DELETE = 0x44
+/** Is the env var's stored value this one? Works for secrets, whose value is
+ *  never sent back. Payload: u16le key_len | key | u16le val_len | value. Reply
+ *  is MSG_OK with u8 same. */
+export const CMD_CONFIG_COMPARE = 0x45
 /** Matter images only: runs matter.decommission() once Matter has started.
  *  Replies MSG_OK, MSG_ERR "NotStarted" when Matter is not running, or MSG_ERR
  *  with why the provisioned code could not be erased; other firmware does not answer. */
@@ -387,6 +391,17 @@ export function buildConfigSetCommand(key: string, value: string, secret: boolea
   offset += 2
   valBytes.copy(payload, offset)
   return buildFrame(CMD_CONFIG_SET, payload)
+}
+
+/** Build CONFIG_COMPARE payload: u16le key_len | key | u16le val_len | value */
+export function buildConfigCompareCommand(key: string, value: string): Buffer {
+  const parts = [key, value].flatMap((text) => {
+    const bytes = Buffer.from(text, 'utf-8')
+    const len = Buffer.alloc(2)
+    len.writeUInt16LE(bytes.length, 0)
+    return [len, bytes]
+  })
+  return buildFrame(CMD_CONFIG_COMPARE, Buffer.concat(parts))
 }
 
 /** Build CONFIG_DELETE payload: u16le key_len | key */

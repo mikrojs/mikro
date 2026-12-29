@@ -45,6 +45,7 @@ import {
 import {customFirmwareOf, genericBoardOf} from './bundledFirmware.ts'
 import {DEVICE_BUILD_UPLOAD} from './deviceDirs.ts'
 import {decodeDeviceName} from './deviceName.ts'
+import {diffEnv} from './envSync.ts'
 import {describeError, UserError} from './errorMessage.ts'
 import {
   checkFirmwareCompat,
@@ -58,6 +59,7 @@ import {
 import {detectPreferredPm} from './pkgManager.ts'
 import {
   buildCompleteCommand,
+  buildConfigCompareCommand,
   buildConfigDeleteCommand,
   buildConfigListCommand,
   buildConfigSetCommand,
@@ -283,9 +285,28 @@ export interface EnvVar {
   secret: boolean
 }
 
-export interface DeployOptions {
-  files: DeployFile[]
+/** Names of the variables that differ between `.env` files and the device. */
+export interface EnvDiff {
+  missing: string[]
+  /** In value or secret flag. */
+  different: string[]
+  /** Secrets on the device, whose values it does not send. */
+  unknown: string[]
+  /** Only on the device. */
+  extra: string[]
+}
+export interface EnvOptions {
+  /** Variables to write. The device's other variables stay. */
   envVars?: EnvVar[]
+  /** Delete the variables that are not in `envVars`. */
+  pruneEnv?: boolean
+  /** Report how these differ from the device's variables, in an `env_diff`
+   *  event. The ones in `envVars` are written, so they are left out. */
+  compareEnv?: EnvVar[]
+}
+
+export interface DeployOptions extends EnvOptions {
+  files: DeployFile[]
   force?: boolean
   erase?: boolean
   restart?: boolean
@@ -306,6 +327,8 @@ export type DeployEvent =
   /** Build-deploy only: the packed .tgz is streaming to the device. */
   | {type: 'uploading_build'}
   | {type: 'env_changed'; changed: string[]; removed: string[]}
+  /** Only with `compareEnv`. */
+  | {type: 'env_diff'; diff: EnvDiff}
   | {type: 'restarting'}
   /** Build-deploy only: the device is rebooting and installing the staged
    *  build; covers the install boot plus the restart into the new app. */
@@ -370,7 +393,7 @@ export interface ReplSession {
   deployBuild(
     tgzPath: string,
     checksum: string,
-    options?: {envVars?: EnvVar[]; restart?: boolean; timeout?: number},
+    options?: EnvOptions & {restart?: boolean; timeout?: number},
   ): Observable<DeployEvent>
 
   /** Erase the deployed app on the device without re-deploying anything.
@@ -708,15 +731,18 @@ export function connectRepl(
     return parseChecksumListPayload(resp.payload)
   }
 
-  /** Bring the device's env vars in line with `envVars`: set what differs
-   *  from the device's listing, delete what the listing has and `envVars`
-   *  does not. A secret is listed without its value, so it is always sent and
-   *  the device reports whether it changed. Returns the keys that changed and
+  /** Set the `envVars` that differ from the device's listing, and with
+   *  `pruneEnv` delete what the listing has and `envVars` does not. A secret is
+   *  listed without its value, so it is always sent and the device reports
+   *  whether it changed. Returns the keys that changed and
    *  the keys removed, from the device's own changed/existed bits. */
-  async function syncEnv(envVars: EnvVar[]): Promise<{changed: string[]; removed: string[]}> {
+  async function syncEnv(
+    {envVars = [], pruneEnv = false, compareEnv}: EnvOptions,
+    protocolRev: number,
+  ): Promise<{changed: string[]; removed: string[]; diff?: EnvDiff}> {
     const changed: string[] = []
     const removed: string[] = []
-    if (envVars.length === 0) return {changed, removed}
+    if (envVars.length === 0 && compareEnv === undefined) return {changed, removed}
 
     const tooLong = envVars.filter((v) => Buffer.byteLength(v.key, 'utf-8') > 15)
     if (tooLong.length > 0) {
@@ -738,7 +764,7 @@ export function connectRepl(
     }
 
     const desiredKeys = new Set(envVars.map((v) => v.key))
-    for (const entry of deviceEntries) {
+    for (const entry of pruneEnv ? deviceEntries : []) {
       if (desiredKeys.has(entry.key)) continue
       const payload = await sendExpectOk(
         buildConfigDeleteCommand(entry.key),
@@ -746,7 +772,21 @@ export function connectRepl(
       )
       if (payload.length > 0 && payload[0] === 1) removed.push(entry.key)
     }
-    return {changed, removed}
+    if (compareEnv === undefined) return {changed, removed}
+    const notWritten = <T extends {key: string}>(vars: T[]) =>
+      vars.filter((v) => !desiredKeys.has(v.key))
+    const local = notWritten(compareEnv)
+    const sameSecret = new Map<string, boolean>()
+    // Older firmware ignores the command, and its secrets stay unknown.
+    for (const v of protocolRev >= 5 ? local : []) {
+      if (onDevice.get(v.key)?.secret !== true) continue
+      const payload = await sendExpectOk(
+        buildConfigCompareCommand(v.key, v.value),
+        `config compare '${v.key}'`,
+      )
+      sameSecret.set(v.key, payload[0] === 1)
+    }
+    return {changed, removed, diff: diffEnv(local, notWritten(deviceEntries), sameSecret)}
   }
 
   /**
@@ -878,7 +918,6 @@ export function connectRepl(
   ): AsyncGenerator<DeployEvent> {
     const {
       files,
-      envVars = [],
       force = false,
       erase = false,
       restart: shouldRestart = true,
@@ -932,7 +971,8 @@ export function connectRepl(
         }
       }
 
-      const {changed: envChanged, removed: envRemoved} = await syncEnv(envVars)
+      const {changed: envChanged, removed: envRemoved, diff} = await syncEnv(options, protocolRev)
+      if (diff !== undefined) yield {type: 'env_diff', diff}
 
       const envActuallyChanged = envChanged.length > 0 || envRemoved.length > 0
       // The device holds files the build no longer has. Staging only what the
@@ -1059,7 +1099,7 @@ export function connectRepl(
   function deployBuild(
     tgzPath: string,
     checksum: string,
-    options: {envVars?: EnvVar[]; restart?: boolean; timeout?: number} = {},
+    options: EnvOptions & {restart?: boolean; timeout?: number} = {},
   ): Observable<DeployEvent> {
     const readyTimeoutMs = options.timeout ?? READY_TIMEOUT_MS
     return concat(
@@ -1075,11 +1115,11 @@ export function connectRepl(
   async function* deployBuildAfterReady(
     tgzPath: string,
     checksum: string,
-    options: {envVars?: EnvVar[]; restart?: boolean; timeout?: number},
+    options: EnvOptions & {restart?: boolean; timeout?: number},
     protocolRev: number,
   ): AsyncGenerator<DeployEvent> {
     assertCanDeploy(protocolRev)
-    const {envVars = [], restart: shouldRestart = true} = options
+    const {restart: shouldRestart = true} = options
     const data = await readFile(tgzPath)
 
     let didRestart = false
@@ -1091,7 +1131,8 @@ export function connectRepl(
       await sendExpectOk(buildRuntimePauseCommand(), 'runtime pause', JS_YIELD_TIMEOUT_MS)
       paused = true
 
-      const {changed: envChanged, removed: envRemoved} = await syncEnv(envVars)
+      const {changed: envChanged, removed: envRemoved, diff} = await syncEnv(options, protocolRev)
+      if (diff !== undefined) yield {type: 'env_diff', diff}
       if (envChanged.length > 0 || envRemoved.length > 0) {
         yield {type: 'env_changed', changed: envChanged, removed: envRemoved}
       }

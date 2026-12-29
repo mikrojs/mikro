@@ -15,7 +15,8 @@ npm run dev
 ```
 
 WiFi credentials come from `WIFI_SSID` / `WIFI_PASSPHRASE` — already in NVS if
-the device ran another example, otherwise put them in `.env` here.
+the device ran another example, otherwise put them in `.env`
+here and run `pnpm mikro dev --env-file .env`.
 
 Each round prints one line:
 

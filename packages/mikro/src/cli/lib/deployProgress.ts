@@ -1,4 +1,14 @@
+import {agentEmit} from './agent.ts'
 import type {DeployEvent} from './session.ts'
+
+/** Emit what a deploy did to, or found about, the env vars as NDJSON. Other
+ *  events, and a comparison that found no difference, emit nothing. */
+export function emitEnvEvent(event: DeployEvent): void {
+  if (event.type === 'env_changed') agentEmit({...event})
+  else if (event.type === 'env_diff' && Object.values(event.diff).some((keys) => keys.length > 0)) {
+    agentEmit({type: 'env_diff', ...event.diff})
+  }
+}
 
 /**
  * Format a DeployEvent as a single-line progress string, or null if the
@@ -21,6 +31,9 @@ export function formatDeployEvent(event: DeployEvent): string | null {
       for (const k of event.removed) parts.push(`-${k}`)
       return `Env updated: ${parts.join(' ')}`
     }
+    // Printed by the command, which knows how to copy the variables.
+    case 'env_diff':
+      return null
     case 'restarting':
       return 'Restarting device…'
     case 'installing':

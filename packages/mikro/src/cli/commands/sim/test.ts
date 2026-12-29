@@ -30,9 +30,8 @@ const bold = (s: string) => `\x1b[1m${s}\x1b[0m`
 
 interface RunConfig {
   filters?: readonly string[]
-  env?: string
+  env?: readonly string[]
   secrets?: string
-  noAutoEnv?: boolean
   noMinify?: boolean
   minifier?: string
   minifyLevel?: string
@@ -108,7 +107,6 @@ export async function run(config: RunConfig): Promise<void> {
     cwd: resolveProjectRoot(),
     mode: 'simulator',
     envFile: config.env,
-    noAutoEnv: config.noAutoEnv === true,
   })
   if (envVars.length > 0) log(`Loaded ${envVars.length} env var(s) from file`)
   const timeoutMs = config.timeout ? parseInt(config.timeout, 10) : 60_000
@@ -119,6 +117,7 @@ export async function run(config: RunConfig): Promise<void> {
     minifier: parseMinifier(config.minifier),
     minifyLevel: parseMinifyLevel(config.minifyLevel),
     envVars,
+    envPolicy: 'mirror',
     timeout: timeoutMs,
     buildDir: getDevBuildDir(),
     mikroEnv: 'simulator',

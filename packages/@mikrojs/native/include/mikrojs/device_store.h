@@ -35,6 +35,9 @@ typedef struct MIKDeviceStore {
     bool (*env_set)(const char* key, const char* value, bool secret, bool* out_changed);
     /* Returns true if the key existed. */
     bool (*env_delete)(const char* key);
+    /* Reads a value into `out`, NUL-terminated. Unlike env_each it reads
+     * secrets too, for MIK_CMD_CONFIG_COMPARE. False: absent, failed or too long. */
+    bool (*env_get)(const char* key, char* out, size_t cap);
     /* ns is "mik.kv" or "mik.sys"; blob is one CBOR value. */
     bool (*kv_set)(const char* ns, const char* key, const uint8_t* blob, size_t len);
     /* 1 existed, 0 absent, -1 failed. */

@@ -104,8 +104,8 @@ matter.onEvent.subscribe((event) => {
   }
 })
 
-// The controller delivers WiFi credentials during BLE pairing. With WIFI_SSID in
-// .env the app joins WiFi first instead, and the device pairs over the network
+// The controller delivers WiFi credentials during BLE pairing. With WIFI_SSID
+// set the app joins WiFi first instead, and the device pairs over the network
 // with BLE switched off.
 const {WIFI_SSID, WIFI_PASSPHRASE} = import.meta.env
 if (WIFI_SSID) {

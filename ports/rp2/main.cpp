@@ -74,7 +74,7 @@ static bool command_handler(MIKReplTransport* transport, uint8_t cmd_type, uint3
         cmd_type == MIK_CMD_DEPLOY_KEEP_MANY) {
         return MIK_HandleDeployCommand(transport, cmd_type, payload_len);
     }
-    if (cmd_type >= MIK_CMD_CONFIG_LIST && cmd_type <= MIK_CMD_KV_DELETE) {
+    if (mik__is_config_command(cmd_type)) {
         return MIK_HandleConfigCommand(transport, cmd_type, payload_len);
     }
 

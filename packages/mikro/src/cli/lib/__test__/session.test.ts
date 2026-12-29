@@ -13,6 +13,7 @@ import {UserError} from '../errorMessage.ts'
 import {FirmwareIncompatibleError} from '../firmwareCompat.ts'
 import {
   buildFrame,
+  CMD_CONFIG_COMPARE,
   CMD_CONFIG_DELETE,
   CMD_CONFIG_LIST,
   CMD_CONFIG_SET,
@@ -45,6 +46,7 @@ import {
   type ConnectReplOptions,
   type DeployEvent,
   type DeployFile,
+  type DeployOptions,
   DeviceTimeoutError,
   type ReplEvent,
   type ReplSession,
@@ -1211,50 +1213,91 @@ describe('session', () => {
       ])
     })
 
-    it('sets only the env vars the device does not already hold', async () => {
-      const files = app(1)
-      const {events, frames} = await runDeploy(
-        {
-          files,
-          envVars: [
-            {key: 'SAME', value: 'a', secret: false},
-            {key: 'NEW', value: 'b', secret: false},
-            {key: 'TOKEN', value: 's', secret: true},
-          ],
-          restart: false,
-        },
-        (type, _, sendFrame) => {
-          if (type === CMD_DEPLOY_CHECKSUM_LIST) sendFrame(MSG_OK, checksumList(files))
-          else if (type === CMD_CONFIG_LIST) {
-            // A secret is listed without its value.
-            sendFrame(
-              MSG_CONFIG_ENTRIES,
-              Buffer.from(
-                encodeCbor([
-                  {key: 'SAME', value: 'a', secret: false},
-                  {key: 'TOKEN', value: '', secret: true},
-                  {key: 'STALE', value: 'x', secret: false},
-                ]),
-              ),
-            )
-          } else if (type === CMD_CONFIG_SET || type === CMD_CONFIG_DELETE) {
-            sendFrame(MSG_OK, Buffer.from([1]))
-          } else sendFrame(MSG_OK)
-        },
-      )
+    describe('env', () => {
+      const LOCAL = [
+        {key: 'SAME', value: 'a', secret: false},
+        {key: 'NEW', value: 'b', secret: false},
+        {key: 'TOKEN', value: 's', secret: true},
+      ]
 
-      const set = frames
-        .filter((f) => f.type === CMD_CONFIG_SET)
-        .map((f) => configKey(f.payload, 1))
-      expect(set).to.deep.equal(['NEW', 'TOKEN'])
-      const deleted = frames
-        .filter((f) => f.type === CMD_CONFIG_DELETE)
-        .map((f) => configKey(f.payload, 0))
-      expect(deleted).to.deep.equal(['STALE'])
-      expect(events).to.deep.include({
-        type: 'env_changed',
-        changed: ['NEW', 'TOKEN'],
-        removed: ['STALE'],
+      // A secret is listed without its value.
+      const ON_DEVICE = [
+        {key: 'SAME', value: 'a', secret: false},
+        {key: 'TOKEN', value: '', secret: true},
+        {key: 'STALE', value: 'x', secret: false},
+      ]
+
+      async function deployEnv(
+        options: Partial<DeployOptions>,
+        ready = {proto: 4},
+        onDevice = ON_DEVICE,
+      ) {
+        const files = app(1)
+        const {events, frames} = await runDeploy(
+          {files, ...options, restart: false},
+          (type, _, sendFrame) => {
+            if (type === CMD_DEPLOY_CHECKSUM_LIST) sendFrame(MSG_OK, checksumList(files))
+            else if (type === CMD_CONFIG_LIST) {
+              sendFrame(MSG_CONFIG_ENTRIES, Buffer.from(encodeCbor(onDevice)))
+            } else if (type === CMD_CONFIG_SET || type === CMD_CONFIG_DELETE) {
+              sendFrame(MSG_OK, Buffer.from([1]))
+            } else if (type === CMD_CONFIG_COMPARE) {
+              sendFrame(MSG_OK, Buffer.from([0]))
+            } else sendFrame(MSG_OK)
+          },
+          ready,
+        )
+        const keys = (type: number, at: number) =>
+          frames.filter((f) => f.type === type).map((f) => configKey(f.payload, at))
+        return {
+          events,
+          set: keys(CMD_CONFIG_SET, 1),
+          deleted: keys(CMD_CONFIG_DELETE, 0),
+          compared: keys(CMD_CONFIG_COMPARE, 0),
+        }
+      }
+
+      it('sets what the device does not hold and keeps its other variables', async () => {
+        const {events, set, deleted} = await deployEnv({envVars: LOCAL})
+        expect(set).to.deep.equal(['NEW', 'TOKEN'])
+        expect(deleted).to.deep.equal([])
+        expect(events).to.deep.include({
+          type: 'env_changed',
+          changed: ['NEW', 'TOKEN'],
+          removed: [],
+        })
+      })
+
+      it('deletes the other variables with pruneEnv', async () => {
+        const {deleted} = await deployEnv({envVars: LOCAL, pruneEnv: true})
+        expect(deleted).to.deep.equal(['STALE'])
+      })
+
+      it('reports differences without writing them', async () => {
+        const {events, set, deleted} = await deployEnv({compareEnv: LOCAL})
+        expect(set).to.deep.equal([])
+        expect(deleted).to.deep.equal([])
+        expect(events).to.deep.include({
+          type: 'env_diff',
+          diff: {missing: ['NEW'], different: [], unknown: ['TOKEN'], extra: ['STALE']},
+        })
+      })
+
+      it('asks newer firmware whether a secret is the same', async () => {
+        const {events, compared} = await deployEnv({compareEnv: LOCAL}, {proto: PROTOCOL_REV})
+        expect(compared).to.deep.equal(['TOKEN'])
+        expect(events).to.deep.include({
+          type: 'env_diff',
+          diff: {missing: ['NEW'], different: ['TOKEN'], unknown: [], extra: ['STALE']},
+        })
+      })
+
+      it('leaves written variables out of the differences', async () => {
+        const {events} = await deployEnv({envVars: LOCAL, compareEnv: LOCAL})
+        expect(events).to.deep.include({
+          type: 'env_diff',
+          diff: {missing: [], different: [], unknown: [], extra: ['STALE']},
+        })
       })
     })
   })

@@ -11,6 +11,7 @@ import {build} from '../../lib/build.ts'
 import {connectSim} from '../../lib/connectSim.ts'
 import {collectFiles, loadEnvFiles} from '../../lib/deploy.ts'
 import {DEVICE_APP_DIR} from '../../lib/deviceDirs.ts'
+import {planEnv} from '../../lib/envSync.ts'
 import {describeError, UserError} from '../../lib/errorMessage.ts'
 import {parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.ts'
 import {parseSize} from '../../lib/parseSize.ts'
@@ -55,8 +56,7 @@ interface RunConfig {
   minifier?: string
   minifyLevel?: string
   json?: boolean
-  env?: string
-  noAutoEnv?: boolean
+  env?: readonly string[]
 }
 
 export async function run(config: RunConfig): Promise<void> {
@@ -101,15 +101,15 @@ async function runImpl(config: RunConfig): Promise<void> {
   const files = await collectFiles(buildDir)
   log(`Built ${files.length} file(s)`)
 
-  const envVars = [
-    {key: 'MIKRO_ENV', value: 'development', secret: false},
-    ...(await loadEnvFiles({
+  const env = planEnv(
+    await loadEnvFiles({
       cwd: resolveProjectRoot(),
       mode: 'development',
       envFile: config.env,
-      noAutoEnv: config.noAutoEnv === true,
-    })),
-  ]
+    }),
+    'development',
+    'mirror',
+  )
 
   const sim = await loadSimConfig(pathlib.dirname(entry))
 
@@ -130,7 +130,7 @@ async function runImpl(config: RunConfig): Promise<void> {
   const stage = connectSim(sim, {memLimitOverride: profileMemLimit})
   try {
     const last = await lastValueFrom(
-      stage.session.deploy({files, envVars, erase: true, restart: false}),
+      stage.session.deploy({files, ...env, erase: true, restart: false}),
     )
     if (last.type !== 'complete') throw new Error('Deploy did not complete')
   } finally {

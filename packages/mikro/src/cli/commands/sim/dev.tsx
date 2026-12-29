@@ -13,6 +13,7 @@ import {
   createAgentStdinReader,
   forwardSessionToAgent,
 } from '../../lib/agent.ts'
+import {emitEnvEvent} from '../../lib/deployProgress.ts'
 import {useExitKeys} from '../../lib/exitKeys.tsx'
 import {openSim} from '../../lib/openSim.ts'
 import {parseLogLevel, parseMinifier, parseMinifyLevel} from '../../lib/parseMinifier.ts'
@@ -34,8 +35,7 @@ interface DevConfig {
   noBytecode?: boolean
   noHooks?: boolean
   logLevel?: string
-  env?: string
-  noAutoEnv?: boolean
+  env?: readonly string[]
   noWatch?: boolean
   agent?: boolean
 }
@@ -58,7 +58,7 @@ function devSessionOptions(config: DevConfig) {
     minifyLevel: parseMinifyLevel(config.minifyLevel),
     logLevel: parseLogLevel(config.logLevel),
     envFile: config.env,
-    noAutoEnv: config.noAutoEnv === true,
+    envPolicy: 'mirror' as const,
     mode: 'simulator' as const,
   }
 }
@@ -99,8 +99,9 @@ export async function run(config: DevConfig): Promise<void> {
     minifyLevel: opts.minifyLevel,
     logLevel: opts.logLevel,
     envFile: opts.envFile,
-    noAutoEnv: opts.noAutoEnv,
+    envPolicy: opts.envPolicy,
     externalDeploys$: deploys$.asObservable(),
+    onEnvEvent: emitEnvEvent,
     mode: opts.mode,
   })
 
@@ -318,7 +319,7 @@ function SimDevMode(props: DevModeProps) {
         minifyLevel: opts.minifyLevel,
         logLevel: opts.logLevel,
         envFile: opts.envFile,
-        noAutoEnv: opts.noAutoEnv,
+        envPolicy: opts.envPolicy,
         mode: opts.mode,
       })
 
@@ -373,7 +374,6 @@ function SimDevMode(props: DevModeProps) {
     opts.minifyLevel,
     opts.logLevel,
     opts.envFile,
-    opts.noAutoEnv,
   ])
 
   if (error && !conn) {
